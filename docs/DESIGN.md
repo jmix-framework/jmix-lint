@@ -280,6 +280,9 @@ Known differences from Studio:
 Other good candidates outside entities (bytecode or XML only): `JmixUnusedSaveResult`,
 `JmixRepositoryIdType`, `JmixDesignTimeRoleDuplicatedCode`, `JmixDuplicatedMenuItem`.
 
+All Studio inspections that are candidates, with effort and migration notes, are listed in
+[INSPECTIONS.md](INSPECTIONS.md).
+
 ## Output and agent usage
 
 - Console: a summary line plus one line per finding (`file:line: SEVERITY [RuleId] message`).
