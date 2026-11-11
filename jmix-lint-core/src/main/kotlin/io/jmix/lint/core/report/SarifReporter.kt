@@ -1,0 +1,80 @@
+package io.jmix.lint.core.report
+
+import io.jmix.lint.core.Finding
+import io.jmix.lint.core.JmixLint
+import io.jmix.lint.core.LintResult
+import java.net.URI
+
+/**
+ * SARIF 2.1.0 report for CI and code-scanning tools. File URIs are relative to `%SRCROOT%`
+ * (the root project directory), so reports don't depend on where the project is checked out.
+ */
+object SarifReporter {
+    const val FILE_NAME = "jmix-lint.sarif"
+
+    private const val SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
+    private const val SRC_ROOT = "%SRCROOT%"
+
+    fun render(result: LintResult): String {
+        val ruleIndexes = result.rules.withIndex().associate { (index, rule) -> rule.id to index }
+        val driver = linkedMapOf<String, Any?>(
+            "name" to JmixLint.NAME,
+            "version" to JmixLint.version,
+            "rules" to result.rules.map { rule ->
+                linkedMapOf<String, Any?>(
+                    "id" to rule.id,
+                    "shortDescription" to mapOf("text" to rule.name),
+                    "fullDescription" to mapOf("text" to rule.description),
+                    "defaultConfiguration" to mapOf("level" to rule.defaultSeverity.sarifLevel),
+                )
+            },
+        )
+        val invocation = linkedMapOf<String, Any?>(
+            "executionSuccessful" to result.ruleFailures.isEmpty(),
+            "toolExecutionNotifications" to result.ruleFailures.map { failure ->
+                linkedMapOf<String, Any?>(
+                    "level" to "error",
+                    "message" to mapOf("text" to failure.message),
+                    "associatedRule" to mapOf("id" to failure.ruleId),
+                )
+            },
+        )
+        val run = linkedMapOf<String, Any?>(
+            "tool" to mapOf("driver" to driver),
+            "invocations" to listOf(invocation),
+            "results" to result.findings.map { sarifResult(it, ruleIndexes[it.ruleId]) },
+            "properties" to mapOf("module" to result.module),
+        )
+        return Json.write(
+            linkedMapOf<String, Any?>(
+                "\$schema" to SCHEMA,
+                "version" to "2.1.0",
+                "runs" to listOf(run),
+            )
+        )
+    }
+
+    private fun sarifResult(finding: Finding, ruleIndex: Int?): Map<String, Any?> = linkedMapOf(
+        "ruleId" to finding.ruleId,
+        "ruleIndex" to ruleIndex,
+        "level" to finding.severity.sarifLevel,
+        "message" to mapOf("text" to finding.message),
+        "locations" to sarifLocation(finding)?.let { listOf(it) },
+    )
+
+    private fun sarifLocation(finding: Finding): Map<String, Any?>? {
+        val physical = finding.location?.let { location ->
+            linkedMapOf<String, Any?>(
+                "artifactLocation" to mapOf("uri" to toUri(location.file), "uriBaseId" to SRC_ROOT),
+                "region" to location.line?.let { line ->
+                    linkedMapOf<String, Any?>("startLine" to line, "startColumn" to location.column)
+                },
+            )
+        }
+        val logical = finding.target?.let { listOf(mapOf("fullyQualifiedName" to it)) }
+        if (physical == null && logical == null) return null
+        return linkedMapOf("physicalLocation" to physical, "logicalLocations" to logical)
+    }
+
+    private fun toUri(relativePath: String): String = URI(null, null, relativePath, null).toASCIIString()
+}

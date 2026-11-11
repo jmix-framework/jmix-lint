@@ -1,0 +1,95 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
+plugins {
+    `kotlin-dsl`
+    id("com.gradle.plugin-publish") version "2.2.1"
+    id("com.gradleup.shadow") version "9.6.1"
+}
+
+java {
+    sourceCompatibility = JavaVersion.VERSION_17
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
+val javassistVersion = providers.gradleProperty("javassistVersion").get()
+val junitVersion = providers.gradleProperty("junitVersion").get()
+
+dependencies {
+    implementation(project(":jmix-lint-core"))
+    testImplementation(gradleTestKit())
+}
+
+gradlePlugin {
+    plugins {
+        register("jmixLint") {
+            id = "io.jmix.lint"
+            implementationClass = "io.jmix.lint.gradle.JmixLintPlugin"
+            displayName = "Jmix Lint"
+            description = "Checks Jmix projects with a subset of the Jmix Studio inspections"
+        }
+    }
+}
+
+// The published plugin is a single shaded jar: the engine and its libraries are bundled, and Javassist
+// is relocated so it can't clash with the Javassist that the io.jmix plugin puts on the build classpath.
+tasks.shadowJar {
+    archiveClassifier.set("")
+    // Let the Kotlin module metadata transformer see every file; real duplicates fail the build instead.
+    duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    failOnDuplicateEntries = true
+    exclude("META-INF/maven/**")
+    relocate("javassist", "io.jmix.lint.shaded.javassist")
+    dependencies {
+        // Provided by Gradle at runtime
+        exclude(dependency("org.jetbrains.kotlin:.*"))
+        exclude(dependency("org.jetbrains:annotations"))
+    }
+    manifest {
+        attributes(mapOf("Implementation-Title" to "Jmix Lint", "Implementation-Version" to project.version))
+    }
+}
+
+// TestKit tests load the shaded jar, so they exercise the relocation too.
+tasks.pluginUnderTestMetadata {
+    pluginClasspath.setFrom(tasks.shadowJar)
+}
+
+// A local repository for tests that resolve the plugin the way users do, from published metadata.
+val functionalTestRepo = layout.buildDirectory.dir("functional-test-repo").get().asFile
+
+publishing {
+    repositories {
+        maven {
+            name = "functionalTest"
+            url = uri(functionalTestRepo)
+        }
+    }
+}
+
+testing {
+    suites {
+        named<JvmTestSuite>("test") {
+            useJUnitJupiter(junitVersion)
+        }
+    }
+}
+
+tasks.test {
+    dependsOn("publishAllPublicationsToFunctionalTestRepository")
+    inputs.files(tasks.shadowJar)
+        .withPropertyName("pluginJar")
+        .withNormalizer(ClasspathNormalizer::class.java)
+    systemProperty("jmixLint.testRepo", functionalTestRepo.absolutePath)
+    systemProperty("jmixLint.version", project.version.toString())
+    systemProperty("jmixLint.javassistVersion", javassistVersion)
+    systemProperty(
+        "jmixLint.jakartaPersistenceVersion",
+        providers.gradleProperty("jakartaPersistenceVersion").get(),
+    )
+}

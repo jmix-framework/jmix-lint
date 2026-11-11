@@ -1,0 +1,85 @@
+package io.jmix.lint.core.rules
+
+import io.jmix.lint.core.Finding
+import io.jmix.lint.core.LintContext
+import io.jmix.lint.core.LintEngine
+import io.jmix.lint.core.Rule
+import javassist.ClassPool
+import javassist.CtField
+import javassist.CtNewMethod
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.stream.Collectors
+
+/**
+ * Runs rules against the fixture classes in `io.jmix.lint.fixtures.<package>` (test sources, Java and
+ * Kotlin). Fixtures mark every line where a finding is expected with `// expect: <RuleId>`.
+ */
+object RuleFixtures {
+
+    private val projectDir = Path.of(System.getProperty("jmixLint.projectDir"))
+    private val classesDirs = paths("jmixLint.testClassesDirs")
+    private val sourceDirs = paths("jmixLint.testSourceDirs")
+
+    /** Findings of [rule] for classes in the fixture package. */
+    fun run(rule: Rule, fixturePackage: String, classesDirs: List<Path> = this.classesDirs): List<Finding> {
+        val context = LintContext(projectDir, classesDirs, sourceDirs)
+        val result = LintEngine(listOf(rule)).run(context)
+        assertTrue(result.ruleFailures.isEmpty()) { "Rule failed: ${result.ruleFailures}" }
+        val prefix = "io.jmix.lint.fixtures.$fixturePackage."
+        return result.findings.filter { it.target?.startsWith(prefix) == true }
+    }
+
+    /** Checks that [rule] reports exactly the lines marked with `// expect: <RuleId>`, once each. */
+    fun assertMatchesExpectations(
+        rule: Rule,
+        fixturePackage: String,
+        classesDirs: List<Path> = this.classesDirs,
+    ): List<Finding> {
+        val expected = expected(rule.info.id, fixturePackage)
+        assertTrue(expected.isNotEmpty()) { "No '// expect: ${rule.info.id}' markers in fixture package $fixturePackage" }
+        val findings = run(rule, fixturePackage, classesDirs)
+        val actual = findings.map { "${it.location?.file}:${it.location?.line}" }
+        assertEquals(expected, actual.sorted()) { findings.joinToString("\n") }
+        return findings
+    }
+
+    /**
+     * Writes an enhanced copy of the compiled class to [targetDir], the way the Jmix and EclipseLink
+     * enhancers change entities: marker interfaces, generated fields and generated methods.
+     */
+    fun enhance(className: String, targetDir: Path) {
+        val pool = ClassPool(true)
+        classesDirs.forEach { pool.insertClassPath(it.toString()) }
+        val ctClass = pool.get(className)
+        ctClass.addInterface(pool.makeInterface("io.jmix.core.entity.JmixEntityEntryEnhanced"))
+        ctClass.addInterface(pool.makeInterface("org.eclipse.persistence.internal.weaving.PersistenceWeaved"))
+        ctClass.addField(CtField.make("protected Object _persistence_session;", ctClass))
+        ctClass.addField(CtField.make("private Object _jmixEntityEntry;", ctClass))
+        ctClass.addMethod(CtNewMethod.make("public Object __getEntityEntry() { return _jmixEntityEntry; }", ctClass))
+        ctClass.addMethod(CtNewMethod.make("public int hashCode() { return 1; }", ctClass))
+        ctClass.addMethod(CtNewMethod.make("public String toString() { return \"enhanced\"; }", ctClass))
+        ctClass.writeFile(targetDir.toString())
+    }
+
+    private fun expected(ruleId: String, fixturePackage: String): List<String> {
+        val packageDir = "io/jmix/lint/fixtures/" + fixturePackage.replace('.', '/')
+        return sourceDirs.map { it.resolve(packageDir) }
+            .filter { Files.isDirectory(it) }
+            .flatMap { dir -> Files.list(dir).use { it.collect(Collectors.toList()) } }
+            .flatMap { file ->
+                Files.readAllLines(file).mapIndexedNotNull { index, line ->
+                    if (line.contains("// expect: $ruleId")) "${relative(file)}:${index + 1}" else null
+                }
+            }
+            .sorted()
+    }
+
+    private fun relative(file: Path): String = projectDir.relativize(file).toString().replace(File.separatorChar, '/')
+
+    private fun paths(property: String): List<Path> =
+        System.getProperty(property).split(File.pathSeparator).filter { it.isNotBlank() }.map { Path.of(it) }
+}
