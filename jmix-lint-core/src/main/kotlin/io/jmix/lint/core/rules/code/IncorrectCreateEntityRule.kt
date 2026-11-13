@@ -23,6 +23,8 @@ class IncorrectCreateEntityRule : Rule {
         return classes.projectClasses.asSequence()
             .flatMap { it.instructions }
             .filterIsInstance<ObjectCreation>()
+            // A `new` without a line is compiler-generated, such as the one in a Kotlin data class's copy().
+            .filter { it.line != null }
             .filter { it.className != Jmix.KEY_VALUE_ENTITY }
             .mapNotNull { creation ->
                 val entity = classes.find(creation.className)?.takeIf { it.isJmixEntity } ?: return@mapNotNull null

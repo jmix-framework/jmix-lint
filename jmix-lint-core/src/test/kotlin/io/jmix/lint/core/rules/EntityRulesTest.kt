@@ -96,6 +96,14 @@ class EntityRulesTest {
     }
 
     @Test
+    fun `equals and hashCode generated for a Kotlin data class`(@TempDir enhancedDir: Path) {
+        RuleFixtures.enhance("io.jmix.lint.fixtures.dataclass.DataEntityKt", enhancedDir)
+
+        assertEquals(emptyList<Any>(), RuleFixtures.run(ManualEqualsHashCodeRule(), "dataclass"))
+        assertEquals(emptyList<Any>(), RuleFixtures.run(ManualEqualsHashCodeRule(), "dataclass", listOf(enhancedDir)))
+    }
+
+    @Test
     fun `enum attribute declared with the enum type`() {
         val messages = assertMatchesExpectations(DeclaringEnumClassRule(), "enumclass")
             .associate { it.target to it.message }

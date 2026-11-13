@@ -23,6 +23,9 @@ open class PlainFieldEntityKt {
     @JmixProperty
     var computed: String? = null
 
+    @kotlin.jvm.Transient
+    var cache: Any? = null
+
     val lazyValue: String by lazy { "value" }
 
     companion object {

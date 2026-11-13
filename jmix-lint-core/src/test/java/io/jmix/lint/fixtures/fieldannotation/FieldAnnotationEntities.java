@@ -30,6 +30,8 @@ class PlainFieldEntity {
     @Transient
     @JmixProperty
     private String computed;
+
+    private transient Object cache;
 }
 
 @JmixEntity

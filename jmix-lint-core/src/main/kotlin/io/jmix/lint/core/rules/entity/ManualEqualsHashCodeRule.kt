@@ -24,8 +24,9 @@ class ManualEqualsHashCodeRule : Rule {
             .filter { it.isJpaEntity }
             .flatMap { it.methods }
             .filter { it.name == "equals" || it.name == "hashCode" }
-            // In an enhanced class, the enhancer may have added them; only those in the source count.
-            .filter { !it.declaringClass.isEnhanced || context.sources.declares(it) }
+            // Only those written in the source count, as in Studio: the enhancer may have added them, and
+            // Kotlin generates them for a data class.
+            .filter { context.sources.declares(it) }
             .map { finding(MESSAGE, context.locate(it), it.displayName) }
 
     private companion object {

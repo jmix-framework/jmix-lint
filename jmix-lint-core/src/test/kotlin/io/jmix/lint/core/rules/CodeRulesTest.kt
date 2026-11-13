@@ -54,6 +54,14 @@ class CodeRulesTest {
     }
 
     @Test
+    fun `entity created in the copy() of a Kotlin data class`(@TempDir enhancedDir: Path) {
+        RuleFixtures.enhance("io.jmix.lint.fixtures.dataclass.DataEntityKt", enhancedDir)
+
+        assertEquals(emptyList<Any>(), RuleFixtures.run(IncorrectCreateEntityRule(), "dataclass"))
+        assertEquals(emptyList<Any>(), RuleFixtures.run(IncorrectCreateEntityRule(), "dataclass", listOf(enhancedDir)))
+    }
+
+    @Test
     fun `repository ID type differs from the entity ID type`() {
         val messages = assertMatchesExpectations(RepositoryIdTypeRule(), "repository")
             .associate { it.target to it.message }

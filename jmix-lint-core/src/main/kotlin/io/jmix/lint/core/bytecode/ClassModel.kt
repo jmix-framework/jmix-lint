@@ -161,6 +161,9 @@ class FieldInfo internal constructor(override val declaringClass: ClassInfo, fie
 
     val isFinal: Boolean = field.accessFlags and AccessFlag.FINAL != 0
 
+    /** The Java `transient` modifier (`@kotlin.jvm.Transient` in Kotlin), not JPA's `@Transient`. */
+    val isTransient: Boolean = field.accessFlags and AccessFlag.TRANSIENT != 0
+
     override val annotations: List<AnnotationInfo> = Annotations.read(field::getAttribute)
 
     override fun toString(): String = displayName
@@ -264,9 +267,11 @@ internal object Enhancement {
     fun isGeneratedField(field: JavassistField): Boolean = GENERATED_PREFIXES.any { field.name.startsWith(it) }
 
     /**
-     * Enhancers compile the methods they add (such as `equals()` and `hashCode()`) without line numbers,
-     * while javac and kotlinc always emit them by default. Methods they only modify, such as setters,
-     * keep their line numbers.
+     * Enhancers compile the methods they add (such as `equals()` and `hashCode()`) without line numbers.
+     * Methods they only modify, such as setters, keep their line numbers. javac and kotlinc emit line
+     * numbers for code written in the source, but kotlinc emits none for the members it generates, such as
+     * the `equals()`, `hashCode()`, `toString()`, `copy()` and `componentN()` of a `data class`; those are
+     * dropped too.
      */
     fun isGeneratedMethod(method: JavassistMethod): Boolean {
         if (GENERATED_PREFIXES.any { method.name.startsWith(it) }) return true

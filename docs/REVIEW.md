@@ -2,8 +2,8 @@
 
 What the review of 2026-11-12 found and nobody has fixed yet. The items that were fixed (class lookup,
 task wiring, malformed XML, duplicate findings, `saveWithoutReload()`, silent up-to-date runs,
-suppressions, declaration positions and columns) are described in [DESIGN.md](DESIGN.md) and not
-repeated here. Items keep their numbers when others are deleted.
+suppressions, declaration positions and columns, Kotlin data-class entities, `transient` fields) are
+described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when others are deleted.
 
 State of the code these notes describe: commit `cf8b4ab` plus the split into `jmixLintAnalyze` and
 `jmixLint`. Delete an item when it is fixed, and move anything decided into DESIGN.md.
@@ -30,73 +30,6 @@ Give stub annotations the `@Target` of the real ones (`FIELD` and `METHOD` for t
 Without it, Kotlin puts an annotation written on a constructor property on the constructor parameter
 instead of the field, and the entity rules report things that aren't there.
 
-## 2. Kotlin data-class entities: generated methods have no line numbers
-
-**What happens.** DESIGN.md ("Build integration") and the KDoc of `Enhancement.isGeneratedMethod` in
-`ClassModel.kt` say that javac and kotlinc always emit line numbers, so a method without them in an
-enhanced class was added by the enhancer. For Kotlin this is wrong: the `equals()`, `hashCode()`,
-`toString()` and `copy()` that the compiler generates for a `data class` have no line number table.
-
-Consequences for a `@JmixEntity @Entity data class`:
-
-- **Raw classes (Jmix 3.0 and later).** `JmixManualEqualsHashcodeListener` reports `equals()` and
-  `hashCode()`, as DESIGN.md's "Known differences" intends, but without a line. `JmixIncorrectCreateEntity`
-  also reports the generated `copy()`, because it contains `new DataEntity(...)`: a finding on code the
-  developer didn't write and can't change, also without a line.
-- **Classes enhanced in place (Jmix 2.x).** The class implements an enhancement marker interface, so
-  `isGeneratedMethod` drops every method without line numbers, the data-class ones included. Both
-  findings disappear. The documented behaviour ("also reports the `equals()` / `hashCode()` that Kotlin
-  generates for a `data class` entity") holds on Jmix 3 only.
-
-**Checked.** Run. A data-class entity compiled with Kotlin 2.0.21 (`javap -l` shows no
-`LineNumberTable` for the four methods), linted as it is and again after adding the
-`io.jmix.core.entity.JmixEntityEntryEnhanced` interface with Javassist. First run: one
-`JmixIncorrectCreateEntity` and two `JmixManualEqualsHashcodeListener`, all without a line. Second run:
-none of the three.
-
-```kotlin
-@JmixEntity
-@Entity
-data class DataEntity(
-    @Id @Column(name = "ID") var id: Long? = null,
-    @Column(name = "NAME") var name: String? = null,
-)
-```
-
-There is no fixture for this: `EqualsEntitiesKt.kt` has a hand-written `equals()` only.
-
-**Why it matters.** Low frequency (Jmix advises against data classes for entities), but the result
-depends on the Jmix version, one finding is a false positive, and the stated rule about line numbers
-is what the enhancement filter rests on.
-
-**Suggested fix.**
-
-- Correct the statement in DESIGN.md and in the KDoc.
-- `JmixIncorrectCreateEntity`: skip instructions in methods that have no line numbers, or at least
-  `copy` and `copy$default` of a Kotlin class. A `new` the developer wrote always has a line.
-- `JmixManualEqualsHashcodeListener`: decide what the rule should say for a data class, then make both
-  Jmix versions agree. One option: report the class once ("data class entity: Kotlin generates
-  `equals()` and `hashCode()` from all properties"), found through `kotlin.Metadata` or through `copy` +
-  `component1`, independent of line numbers.
-- Add a Kotlin data-class fixture, raw and enhanced (`RuleFixtures.enhance`).
-
-## 4. `JmixEntityFieldWithoutAnnotation` reports `transient` fields
-
-**What happens.** A field with the Java `transient` modifier and no annotation is reported ("Field
-'cache' has no JPA annotation"). JPA doesn't persist `transient` fields, so there is nothing to
-annotate. The rule checks `isStatic` and the annotations only (`needsPersistenceAnnotation`);
-`FieldInfo` has no `isTransient`. Kotlin's `@kotlin.jvm.Transient` compiles to the same modifier and
-would be reported too (**Reasoned**).
-
-**Checked.** Run, with `private transient Object cache;` in a JPA entity.
-
-**Same in Studio.** `EntityFieldWithoutAnnotation.isNeedsPersistenceAnnotation` has the same condition,
-so this is a faithful port. Changing it here is a deliberate difference; changing it in Studio as well
-keeps the two in line.
-
-**Suggested fix.** Add `FieldInfo.isTransient` (access flag `TRANSIENT`) and skip such fields. List it
-under "Known differences" in DESIGN.md unless Studio changes too.
-
 ## 5. `JmixInvalidEventListener` in final classes
 
 **What happens.** The rule reports every `final` method annotated with `@EventListener` or
@@ -121,8 +54,6 @@ without `@Transactional`. Studio has the same behaviour, so this would be anothe
 
 ## 6. Documentation that no longer matches the code
 
-- **DESIGN.md, "Build integration"** and the KDoc of `Enhancement.isGeneratedMethod`: "javac and kotlinc
-  emit them by default". See item 2.
 - **DESIGN.md, "Open questions"**: "runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules" is a data point
   from 2026-11-11. It hasn't been repeated with the 27 rules and the two tasks.
 - **DESIGN.md, "Known differences"**: two entries describe differences that uncommitted changes in the

@@ -78,7 +78,8 @@ object RuleFixtures {
 
     /**
      * Writes an enhanced copy of the compiled class to [targetDir], the way the Jmix and EclipseLink
-     * enhancers change entities: marker interfaces, generated fields and generated methods.
+     * enhancers change entities: marker interfaces, generated fields and generated methods. Like the Jmix
+     * enhancer, it adds `hashCode()` and `toString()` only if the class doesn't declare them.
      */
     fun enhance(className: String, targetDir: Path) {
         val pool = ClassPool(true)
@@ -89,8 +90,13 @@ object RuleFixtures {
         ctClass.addField(CtField.make("protected Object _persistence_session;", ctClass))
         ctClass.addField(CtField.make("private Object _jmixEntityEntry;", ctClass))
         ctClass.addMethod(CtNewMethod.make("public Object __getEntityEntry() { return _jmixEntityEntry; }", ctClass))
-        ctClass.addMethod(CtNewMethod.make("public int hashCode() { return 1; }", ctClass))
-        ctClass.addMethod(CtNewMethod.make("public String toString() { return \"enhanced\"; }", ctClass))
+        val declared = ctClass.declaredMethods.map { it.name }
+        if ("hashCode" !in declared) {
+            ctClass.addMethod(CtNewMethod.make("public int hashCode() { return 1; }", ctClass))
+        }
+        if ("toString" !in declared) {
+            ctClass.addMethod(CtNewMethod.make("public String toString() { return \"enhanced\"; }", ctClass))
+        }
         ctClass.writeFile(targetDir.toString())
     }
 

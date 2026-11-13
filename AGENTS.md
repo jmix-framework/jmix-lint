@@ -47,7 +47,10 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
 - Classes may be **enhanced**: always for other modules and jars, and for the module itself on Jmix
   2.x, which enhances in place. `ClassInfo` already drops most generated members; a rule about methods
   enhancement can add (`equals`, `hashCode`, `toString`, `writeObject`, `readObject`) must also check
-  `context.sources.declares(...)` for enhanced classes. See "Build integration" in the design doc.
+  `context.sources.declares(...)`. The members Kotlin generates (a `data class`'s `equals()`, `copy()`
+  and so on) have no line numbers and are dropped from enhanced classes only, so a rule about code the
+  developer wrote checks `declares(...)` or skips instructions without a line. See "Build integration"
+  in the design doc.
 - A rule must never fail the whole run. Report findings; let the engine record unexpected exceptions.
 - New rules start with `WARNING` severity; moving to `ERROR` happens in a later release (see "Running
   with `check`" in the design doc). The same applies when a rule starts reporting more cases.

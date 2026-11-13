@@ -69,12 +69,18 @@ So the class model always drops what enhancement adds (`ClassInfo.isEnhanced` de
 
 - fields and methods named `_persistence_*`, `__*` or `_jmix*`;
 - methods without line numbers: the enhancer (Javassist 3.24) compiles the `equals()`, `hashCode()`,
-  `toString()`, `writeObject()` and `readObject()` it adds without them, while javac and kotlinc emit
-  them by default.
+  `toString()`, `writeObject()` and `readObject()` it adds without them. javac and kotlinc emit line
+  numbers for code written in the source, but kotlinc emits none for members it generates: the
+  `equals()`, `hashCode()`, `toString()`, `copy()` and `componentN()` of a `data class`, and the
+  no-argument constructor of a class whose constructor parameters all have defaults (checked with
+  `javap -l`, Kotlin 2.0.21 and 2.4.10). In an enhanced class those are dropped too.
 
 Newer Javassist versions do emit line numbers, so a rule about methods that enhancement can add must also
-check that the source declares them (`SourceLocator.declares`), as `JmixManualEqualsHashcodeListener`
-does.
+check that the source declares them (`SourceLocator.declares`). In raw classes (Jmix 3) the members Kotlin
+generates are kept, without line numbers. So rules about code the developer wrote ignore generated code
+in both cases, and Jmix 2.x and 3 agree: `JmixManualEqualsHashcodeListener` reports only methods the
+source declares (so nothing for a data class, as in Studio), and `JmixIncorrectCreateEntity` skips a
+`new` without a line (the one in a data class's `copy()`).
 
 Checked on a real project: `jmix-petclinic-2` (Jmix 2.5.0, Gradle 8.12.1, 63 classes, 9 entities). The
 first run reported 34 false positives from in-place enhancement (EclipseLink fields, generated
@@ -289,7 +295,8 @@ How a rule is built:
   (`isJmixEntity`, `isDtoEntity`, `allMembers`, annotation name constants for `jakarta` and `javax`).
 - Method bodies are read through `ClassInfo.instructions`: method calls (with whether the result is
   dropped) and `new`, with their line numbers. Lambda bodies are synthetic methods of the enclosing
-  class, so they are included; methods added by entity enhancement are not.
+  class, so they are included; methods added by entity enhancement are not. An instruction without a
+  line is in code the compiler generated, such as a Kotlin data class's `copy()`.
 - Generic supertypes are resolved with `ProjectClasses.typeArguments`, through intermediate generic
   interfaces such as `UuidEntityRepository<T> extends JmixDataRepository<T, UUID>`.
 - Resources are read through `context.resources` (`ProjectResources`): XML with the line and column of
@@ -319,8 +326,8 @@ Entities, checked from one class plus its superclasses:
 | `JmixFetchEntityAttribute` | `EAGER` relations, implicit `EAGER` on to-one, `LAZY` `@Basic` |
 | `JmixDuplicatedVersionAnnotation` | More than one `@Version`, declared or inherited |
 | `JmixMandatoryAttributeUnlinkPolicy` | Mandatory owned to-one reference with `UNLINK` delete policy |
-| `JmixEntityFieldWithoutAnnotation` | Field of a JPA entity, embeddable or mapped superclass without a JPA annotation or `@JmixProperty` |
-| `JmixManualEqualsHashcodeListener` | `equals()` / `hashCode()` declared in a JPA entity |
+| `JmixEntityFieldWithoutAnnotation` | Field of a JPA entity, embeddable or mapped superclass without a JPA annotation or `@JmixProperty`, except static and `transient` fields |
+| `JmixManualEqualsHashcodeListener` | `equals()` / `hashCode()` written in the source of a JPA entity |
 | `JmixDeclaringEnumClass` | `@Column` field typed with an `EnumClass` enum instead of its id type |
 | `JmixMappedSuperclassEntityWithoutInheritors` | `@MappedSuperclass` entity that no entity in the module extends |
 
@@ -359,9 +366,6 @@ Resources:
 
 Known differences from Studio:
 
-- `JmixManualEqualsHashcodeListener` also reports the `equals()` / `hashCode()` that Kotlin generates for
-  a `data class` entity. Studio skips them (they have no source), but they break entity identity just
-  the same.
 - Field names containing `$` (compiler-generated, such as Kotlin's `name$delegate`) are ignored by
   `JmixEntityFieldWithoutAnnotation`.
 - `JmixUnusedSaveResult` isn't reported when the `DataManager` on the project's classpath has no

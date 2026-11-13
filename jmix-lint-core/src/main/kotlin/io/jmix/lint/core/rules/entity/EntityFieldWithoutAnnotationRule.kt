@@ -19,7 +19,8 @@ class EntityFieldWithoutAnnotationRule : Rule {
         name = "Entity field without JPA annotation",
         description = "Reports fields of JPA entities, embeddables and mapped superclasses that carry no JPA " +
             "annotation and no @JmixProperty. The JPA provider still persists such a field under a default " +
-            "column name; mark it explicitly, or with @Transient if it must not be stored.",
+            "column name; mark it explicitly, or with @Transient if it must not be stored. Static and " +
+            "transient fields aren't persisted and aren't reported.",
         defaultSeverity = Severity.WARNING,
     )
 
@@ -32,6 +33,7 @@ class EntityFieldWithoutAnnotationRule : Rule {
 
     private fun needsPersistenceAnnotation(field: FieldInfo): Boolean =
         !field.isStatic &&
+            !field.isTransient &&
             // Compiler-generated fields, such as Kotlin's `name$delegate`, have no counterpart in the source.
             '$' !in field.name &&
             field.annotations.none { annotation ->
