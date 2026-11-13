@@ -3,12 +3,32 @@ package io.jmix.lint.core.resource
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 
-class PropertiesDocument(val file: ResourceFile, val entries: List<PropertyEntry>) {
+/**
+ * @property leadingComments comments before the first property, or all comments of a file without properties
+ */
+class PropertiesDocument(val file: ResourceFile, val entries: List<PropertyEntry>, val leadingComments: List<String>) {
     val keys: Set<String> by lazy { entries.map { it.key }.toSet() }
+
+    /** The property whose lines include [line]. */
+    fun entryAt(line: Int): PropertyEntry? = entries.firstOrNull { line in it.line..it.endLine }
 }
 
-/** A property with the line where it starts. */
-class PropertyEntry(val key: String, val value: String, val line: Int)
+/**
+ * A property with the position of its key.
+ *
+ * @property endLine last line, continuation lines included
+ * @property precedingComments comment lines, with `#` or `!`, between the previous property and this one
+ */
+class PropertyEntry(
+    val key: String,
+    val value: String,
+    val line: Int,
+    val column: Int = 1,
+    val endLine: Int = line,
+    val precedingComments: List<String> = emptyList(),
+)
+
+internal class ParsedProperties(val entries: List<PropertyEntry>, val leadingComments: List<String>)
 
 /** Reads `.properties` files the way `java.util.Properties` does, keeping line numbers. Jmix message files are UTF-8. */
 internal object PropertiesParser {
@@ -19,27 +39,39 @@ internal object PropertiesParser {
         } catch (e: Exception) {
             ""
         }
-        return PropertiesDocument(file, parse(text))
+        val parsed = read(text)
+        return PropertiesDocument(file, parsed.entries, parsed.leadingComments)
     }
 
-    fun parse(text: String): List<PropertyEntry> {
-        val lines = text.lines()
+    fun parse(text: String): List<PropertyEntry> = read(text).entries
+
+    fun read(text: String): ParsedProperties {
+        val lines = text.removePrefix("\uFEFF").lines()
         val result = mutableListOf<PropertyEntry>()
+        var comments = mutableListOf<String>()
+        var leadingComments: List<String>? = null
         var index = 0
         while (index < lines.size) {
             val startLine = index + 1
+            val column = lines[index].length - lines[index].trimStart().length + 1
             var logical = lines[index].trimStart()
             index++
-            if (logical.isEmpty() || logical.startsWith("#") || logical.startsWith("!")) continue
+            if (logical.isEmpty()) continue
+            if (logical.startsWith("#") || logical.startsWith("!")) {
+                comments += logical
+                continue
+            }
             while (endsWithContinuation(logical) && index < lines.size) {
                 logical = logical.dropLast(1) + lines[index].trimStart()
                 index++
             }
             if (endsWithContinuation(logical)) logical = logical.dropLast(1)
             val (key, value) = split(logical)
-            result += PropertyEntry(unescape(key), unescape(value), startLine)
+            if (leadingComments == null) leadingComments = comments
+            result += PropertyEntry(unescape(key), unescape(value), startLine, column, index, comments)
+            comments = mutableListOf()
         }
-        return result
+        return ParsedProperties(result, leadingComments ?: comments)
     }
 
     private fun endsWithContinuation(line: String): Boolean = line.takeLastWhile { it == '\\' }.length % 2 == 1

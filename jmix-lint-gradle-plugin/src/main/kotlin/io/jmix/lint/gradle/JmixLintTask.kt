@@ -44,11 +44,13 @@ abstract class JmixLintTask : DefaultTask() {
         val reportFile = jsonReport.get().asFile.toPath()
         val report = read(reportFile)
 
+        report.warnings.forEach { logger.warn("Jmix Lint: $it") }
         report.findings.forEach { logger.lifecycle(format(it)) }
         report.ruleFailures.forEach { logger.warn("Jmix Lint rule ${it.ruleId} failed: ${it.message}") }
+        val suppressed = if (report.suppressedCount > 0) ", ${report.suppressedCount} suppressed" else ""
         logger.lifecycle(
             "Jmix Lint: ${report.ruleCount} rules, ${report.count(Severity.ERROR)} errors, " +
-                "${report.count(Severity.WARNING)} warnings, ${report.count(Severity.INFO)} infos. " +
+                "${report.count(Severity.WARNING)} warnings, ${report.count(Severity.INFO)} infos$suppressed. " +
                 "Report: $reportFile"
         )
 
@@ -69,7 +71,13 @@ abstract class JmixLintTask : DefaultTask() {
         return "$where: ${finding.severity} [${finding.ruleId}] ${finding.message}"
     }
 
-    private class Report(val ruleCount: Int, val findings: List<Finding>, val ruleFailures: List<RuleFailure>) {
+    private class Report(
+        val ruleCount: Int,
+        val findings: List<Finding>,
+        val ruleFailures: List<RuleFailure>,
+        val suppressedCount: Int,
+        val warnings: List<String>,
+    ) {
         fun count(severity: Severity): Int = findings.count { it.severity == severity }
     }
 
@@ -93,6 +101,8 @@ abstract class JmixLintTask : DefaultTask() {
             ruleFailures = json.objects("ruleFailures").map {
                 RuleFailure(it.string("ruleId").orEmpty(), it.string("message").orEmpty())
             },
+            suppressedCount = (json["suppressed"] as? List<*>).orEmpty().size,
+            warnings = json.objects("warnings").mapNotNull { it.string("message") },
         )
     }
 

@@ -25,12 +25,12 @@ class MenuItemIconRule : Rule {
                     when {
                         child == null -> finding(
                             "<${icon.name}> tag should have exactly one subtag",
-                            context.locate(document.file, icon.line),
+                            context.locate(document.file, icon),
                             target,
                         )
                         child.hasAttribute(ICON) && child.attribute(ICON).isNullOrBlank() -> finding(
                             "Icon attribute can not be empty",
-                            context.locate(document.file, child.line),
+                            context.locate(document.file, child, ICON),
                             target,
                         )
                         else -> null

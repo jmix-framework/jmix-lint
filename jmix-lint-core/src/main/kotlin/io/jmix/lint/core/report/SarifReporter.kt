@@ -3,6 +3,7 @@ package io.jmix.lint.core.report
 import io.jmix.lint.core.Finding
 import io.jmix.lint.core.JmixLint
 import io.jmix.lint.core.LintResult
+import io.jmix.lint.core.suppression.Suppression
 import java.net.URI
 
 /**
@@ -38,11 +39,15 @@ object SarifReporter {
                     "associatedRule" to mapOf("id" to failure.ruleId),
                 )
             },
+            "toolConfigurationNotifications" to result.warnings.map { warning ->
+                linkedMapOf<String, Any?>("level" to "warning", "message" to mapOf("text" to warning))
+            },
         )
         val run = linkedMapOf<String, Any?>(
             "tool" to mapOf("driver" to driver),
             "invocations" to listOf(invocation),
-            "results" to result.findings.map { sarifResult(it, ruleIndexes[it.ruleId]) },
+            "results" to result.findings.map { sarifResult(it, ruleIndexes[it.ruleId]) } +
+                result.suppressed.map { sarifResult(it.finding, ruleIndexes[it.finding.ruleId], it.suppression) },
             "properties" to mapOf("module" to result.module),
         )
         return Json.write(
@@ -54,12 +59,13 @@ object SarifReporter {
         )
     }
 
-    private fun sarifResult(finding: Finding, ruleIndex: Int?): Map<String, Any?> = linkedMapOf(
+    private fun sarifResult(finding: Finding, ruleIndex: Int?, suppression: Suppression? = null): Map<String, Any?> = linkedMapOf(
         "ruleId" to finding.ruleId,
         "ruleIndex" to ruleIndex,
         "level" to finding.severity.sarifLevel,
         "message" to mapOf("text" to finding.message),
         "locations" to sarifLocation(finding)?.let { listOf(it) },
+        "suppressions" to suppression?.let { listOf(linkedMapOf("kind" to it.kind, "justification" to it.marker)) },
     )
 
     private fun sarifLocation(finding: Finding): Map<String, Any?>? {

@@ -13,7 +13,8 @@ import java.util.stream.Collectors
  * Finds where classes and members found in bytecode are declared in source files.
  *
  * Bytecode only names the source file and has line numbers for method bodies, so declarations are
- * found with simple patterns. A line that can't be found is reported as `null`; the file still helps.
+ * looked up in the [SourceOutline] of the file. A declaration that can't be found is `null`; the file
+ * still helps.
  */
 class SourceLocator(private val sourceDirs: List<Path>) {
 
@@ -21,15 +22,63 @@ class SourceLocator(private val sourceDirs: List<Path>) {
         sourceDirs.filter { Files.isDirectory(it) }
             .flatMap { dir ->
                 Files.walk(dir).use { paths ->
-                    paths.filter { Files.isRegularFile(it) && isSourceFile(it) }.collect(Collectors.toList())
+                    paths.filter { Files.isRegularFile(it) && SourceLanguage.of(it) != null }.collect(Collectors.toList())
                 }
             }
             .groupBy { it.fileName.toString() }
     }
 
-    private val linesCache = HashMap<Path, List<String>>()
+    private val outlines = HashMap<Path, SourceOutline?>()
 
-    fun sourceFile(classInfo: ClassInfo): Path? {
+    private val sourceFiles = HashMap<String, Path?>()
+
+    fun sourceFile(classInfo: ClassInfo): Path? = sourceFiles.getOrPut(classInfo.name) { findSourceFile(classInfo) }
+
+    /** The outline of a Java or Kotlin file; null if it can't be read. */
+    fun outline(file: Path): SourceOutline? = outlines.getOrPut(file.toAbsolutePath().normalize()) {
+        val language = SourceLanguage.of(file) ?: return@getOrPut null
+        try {
+            SourceOutline.parse(String(Files.readAllBytes(file), StandardCharsets.UTF_8), language)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    /** The declaration of the class; null for anonymous and local classes and Kotlin file facades. */
+    fun declaration(classInfo: ClassInfo): SourceDeclaration? =
+        sourceFile(classInfo)?.let(::outline)?.let { type(it, classInfo) }
+
+    /**
+     * The declaration of the field or method. Kotlin property accessors and backing fields resolve to the
+     * property.
+     */
+    fun declaration(member: MemberInfo): SourceDeclaration? {
+        val file = sourceFile(member.declaringClass) ?: return null
+        val outline = outline(file) ?: return null
+        val scope = scope(outline, file, member.declaringClass)
+        if (scope.isEmpty()) return null
+        val kotlin = outline.language == SourceLanguage.KOTLIN
+        return when (member) {
+            is FieldInfo -> field(scope, if (kotlin) member.name.removeSuffix("\$delegate") else member.name)
+            is MethodInfo -> method(scope, member, kotlin) ?: if (kotlin) accessorProperty(scope, member.name) else null
+        }
+    }
+
+    /**
+     * True if the member is written in its class's source file. Used to tell a method written in the
+     * source from one that entity enhancement added to an enhanced class.
+     */
+    fun declares(member: MemberInfo): Boolean {
+        val declaration = declaration(member) ?: return false
+        return when (member) {
+            is FieldInfo -> declaration.kind == DeclarationKind.FIELD
+            is MethodInfo -> declaration.kind == DeclarationKind.FUNCTION
+        }
+    }
+
+    fun lineCount(file: Path): Int = outline(file)?.lineCount ?: 0
+
+    private fun findSourceFile(classInfo: ClassInfo): Path? {
         val fileName = classInfo.sourceFileName ?: return null
         val packagePath = classInfo.packageName.replace('.', '/')
         sourceDirs.map { it.resolve(packagePath).resolve(fileName) }
@@ -37,72 +86,60 @@ class SourceLocator(private val sourceDirs: List<Path>) {
             ?.let { return it }
         // Kotlin files don't have to live in their package's directory.
         val candidates = filesByName[fileName].orEmpty()
+            .filter { outline(it)?.packageName.let { name -> name == null || name == classInfo.packageName } }
         return candidates.singleOrNull()
-            ?: candidates.firstOrNull { file -> classLine(lines(file), classInfo) != null }
+            ?: candidates.firstOrNull { file -> outline(file)?.let { type(it, classInfo) } != null }
     }
 
-    fun line(classInfo: ClassInfo): Int? {
-        val file = sourceFile(classInfo) ?: return null
-        return classLine(lines(file), classInfo)
+    /** The type whose binary name is the class's: `Outer$Inner` is the type `Inner` in `Outer`. */
+    private fun type(outline: SourceOutline, classInfo: ClassInfo): SourceDeclaration? {
+        val path = classInfo.name.substringAfterLast('.').split('$')
+        // Kotlin interfaces keep the bodies of their methods in a nested `DefaultImpls` class
+        return outline.type(if (path.size > 1 && path.last() == "DefaultImpls") path.dropLast(1) else path)
     }
 
-    fun line(member: MemberInfo): Int? =
-        declarationLine(member) ?: (member as? MethodInfo)?.takeIf { sourceFile(it.declaringClass) != null }?.firstLine
+    /** Declarations that can be members of the class. */
+    private fun scope(outline: SourceOutline, file: Path, classInfo: ClassInfo): List<SourceDeclaration> {
+        val type = type(outline, classInfo)
+        if (outline.language == SourceLanguage.JAVA) return type?.children.orEmpty()
+        if (type != null) {
+            // Constants, @JvmField properties and @JvmStatic functions of a companion are members of its class too
+            return type.children + type.children.filter { it.isCompanion }.flatMap { it.children }
+        }
+        // A file facade: `CustomerKt`, or the name given by @file:JvmName
+        val facade = file.fileName.toString().removeSuffix(".kt") + "Kt"
+        val jvmName = outline.fileAnnotations.firstOrNull { it.simpleName == "JvmName" }?.stringArguments?.firstOrNull()
+        return if (classInfo.simpleName == facade || classInfo.simpleName == jvmName) {
+            outline.declarations.filter { it.kind != DeclarationKind.TYPE }
+        } else {
+            emptyList()
+        }
+    }
+
+    private fun field(scope: List<SourceDeclaration>, name: String): SourceDeclaration? =
+        scope.firstOrNull { it.kind == DeclarationKind.FIELD && it.name == name }
 
     /**
-     * True if the member is declared in its class's source file. Used to tell a method written in the
-     * source from one that entity enhancement added to an enhanced class.
+     * The function with the method's name. Overloads are told apart by the line of the method body, then
+     * by the number of parameters.
      */
-    fun declares(member: MemberInfo): Boolean = declarationLine(member) != null
+    private fun method(scope: List<SourceDeclaration>, method: MethodInfo, kotlin: Boolean): SourceDeclaration? {
+        // Kotlin mangles names of internal functions (`name$module`) and of functions with value class parameters (`name-hash`)
+        val name = if (kotlin) method.name.substringBefore('$').substringBefore('-') else method.name
+        val candidates = scope.filter { it.kind == DeclarationKind.FUNCTION && it.name == name }
+        if (candidates.size <= 1) return candidates.firstOrNull()
+        method.firstLine?.let { line -> candidates.firstOrNull { line in it.startLine..it.endLine }?.let { return it } }
+        return candidates.firstOrNull { it.parameterCount == method.parameterTypeNames.size } ?: candidates.first()
+    }
 
-    fun lineCount(file: Path): Int = lines(file).size
-
-    /** The first line of [file] that contains [text]. */
-    fun lineContaining(file: Path, text: String): Int? =
-        lines(file).indexOfFirst { text in it }.takeIf { it >= 0 }?.plus(1)
-
-    private fun declarationLine(member: MemberInfo): Int? {
-        val file = sourceFile(member.declaringClass) ?: return null
-        val lines = lines(file)
-        val from = classLine(lines, member.declaringClass) ?: 1
-        val pattern = when (member) {
-            is FieldInfo -> fieldPattern(member, isKotlin(file))
-            is MethodInfo -> methodPattern(member, isKotlin(file))
+    /** The Kotlin property of a getter or setter: `getName` and `setName` of `name`, `isActive` of `isActive`. */
+    private fun accessorProperty(scope: List<SourceDeclaration>, methodName: String): SourceDeclaration? {
+        val base = when {
+            methodName.startsWith("get") || methodName.startsWith("set") -> methodName.substring(3)
+            methodName.startsWith("is") -> return field(scope, methodName)
+            else -> return null
         }
-        return findLine(lines, pattern, from)
-    }
-
-    private fun classLine(lines: List<String>, classInfo: ClassInfo): Int? {
-        val name = Regex.escape(classInfo.simpleName)
-        return findLine(lines, Regex("""\b(class|interface|enum|object|record)\s+$name\b"""), 1)
-    }
-
-    private fun fieldPattern(field: FieldInfo, kotlin: Boolean): Regex {
-        val name = Regex.escape(field.name)
-        if (kotlin) return Regex("""\b(val|var)\s+$name\b""")
-        val type = Regex.escape(field.typeName.substringBefore('[').substringAfterLast('.').substringAfterLast('$'))
-        return Regex("""^(?!\s*(return|throw|else)\b).*\b$type\s*(<.*>)?\s*(\[\s*])*\s+$name\s*[=;,]""")
-    }
-
-    private fun methodPattern(method: MethodInfo, kotlin: Boolean): Regex {
-        val name = Regex.escape(method.name)
-        if (kotlin) return Regex("""\bfun\s+(<[^>]*>\s*)?([\w.]+\.)?$name\s*\(""")
-        return Regex("""^(?!\s*(return|throw|new|else)\b)\s*[\w@$.<>\[\],?\s]*[\w>\]]\s+$name\s*\(""")
-    }
-
-    private fun findLine(lines: List<String>, pattern: Regex, from: Int): Int? {
-        for (index in (from - 1).coerceAtLeast(0) until lines.size) {
-            if (pattern.containsMatchIn(lines[index])) return index + 1
-        }
-        return null
-    }
-
-    private fun lines(file: Path): List<String> =
-        linesCache.getOrPut(file) { Files.readAllLines(file, StandardCharsets.UTF_8) }
-
-    private companion object {
-        fun isSourceFile(path: Path): Boolean = path.fileName.toString().let { it.endsWith(".java") || it.endsWith(".kt") }
-
-        fun isKotlin(path: Path): Boolean = path.fileName.toString().endsWith(".kt")
+        if (base.isEmpty()) return null
+        return listOf(base.replaceFirstChar { it.lowercaseChar() }, base, "is$base").firstNotNullOfOrNull { field(scope, it) }
     }
 }

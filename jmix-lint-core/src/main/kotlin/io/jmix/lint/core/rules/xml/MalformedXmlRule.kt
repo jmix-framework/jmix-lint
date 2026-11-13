@@ -25,7 +25,7 @@ class MalformedXmlRule : Rule {
         CHECKED_ROOT_ELEMENTS.flatMap { context.resources.xmlErrors(it) }.map { error ->
             finding(
                 "File is not well-formed XML: ${error.message}",
-                context.locate(error.file, error.line),
+                context.locate(error.file, error.line, error.column),
                 error.file.resourcePath,
             )
         }

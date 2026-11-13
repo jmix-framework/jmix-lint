@@ -26,7 +26,7 @@ class FetchPlanNameAttributeRule : Rule {
             unnamed.map {
                 finding(
                     "\"name\" attribute is not specified",
-                    context.locate(document.file, it.line),
+                    context.locate(document.file, it),
                     "${document.file.resourcePath}#${it.name}@${it.line}",
                 )
             }

@@ -106,7 +106,7 @@ class JmixLintPluginFunctionalTest {
         assertEquals(TaskOutcome.FROM_CACHE, third.task(":jmixLintAnalyze")?.outcome)
         for (result in listOf(first, second, third)) {
             assertEquals(TaskOutcome.SUCCESS, result.task(":jmixLint")?.outcome)
-            assertTrue(result.output.contains("src/main/resources/com/company/menu.xml:3: WARNING [JmixLintMalformedXml]"))
+            assertTrue(MALFORMED_MENU_FINDING.containsMatchIn(result.output)) { result.output }
             assertTrue(result.output.contains("0 errors, 1 warnings, 0 infos. Report: "))
         }
     }
@@ -191,12 +191,13 @@ class JmixLintPluginFunctionalTest {
 
         assertTrue(
             warnings.output.contains(
-                "src/main/java/com/company/entity/Customer.java:9: WARNING [JmixEntityIdMissing] Entity has no id attribute"
+                "src/main/java/com/company/entity/Customer.java:9:14: WARNING [JmixEntityIdMissing] Entity has no id attribute"
             )
         )
         val json = projectDir.resolve("build/reports/jmix-lint/jmix-lint.json").readText()
         assertTrue(json.contains("\"ruleId\": \"JmixEntityIdMissing\""))
         assertTrue(json.contains("\"line\": 9"))
+        assertTrue(json.contains("\"column\": 14"))
 
         projectDir.resolve("build.gradle").appendText(
             "\njmixLint {\n    failOnSeverity = io.jmix.lint.core.Severity.WARNING\n}\n"
@@ -204,6 +205,34 @@ class JmixLintPluginFunctionalTest {
         val failure = runner("jmixLint").buildAndFail()
 
         assertTrue(failure.output.contains("Jmix Lint found 2 problem(s) with severity WARNING or higher"))
+    }
+
+    @Test
+    fun `prints the number of suppressed findings and warns about unknown disabled rules`() {
+        projectDir.resolve("src/main/resources/com/company/menu.xml").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                <menu-config xmlns="http://jmix.io/schema/flowui/menu">
+                    <!--suppress JmixDuplicatedMenuItem -->
+                    <item id="customers"/>
+                    <item id="customers"/>
+                </menu-config>
+                """.trimIndent() + "\n"
+            )
+        }
+        projectDir.resolve("build.gradle").appendText("\njmixLint {\n    disabledRules.add('JmixTypo')\n}\n")
+
+        val result = runner("jmixLint").build()
+
+        assertTrue(result.output.contains("Jmix Lint: Unknown rule id 'JmixTypo' in disabledRules")) { result.output }
+        assertTrue(
+            result.output.contains("src/main/resources/com/company/menu.xml:4:11: WARNING [JmixDuplicatedMenuItem]")
+        ) { result.output }
+        assertFalse(result.output.contains("menu.xml:3:")) { result.output }
+        assertTrue(result.output.contains("0 errors, 1 warnings, 0 infos, 1 suppressed. Report: ")) { result.output }
+        val json = projectDir.resolve("build/reports/jmix-lint/jmix-lint.json").readText()
+        assertTrue(json.contains("\"marker\": \"<!--suppress JmixDuplicatedMenuItem -->\"")) { json }
     }
 
     @Test
@@ -262,6 +291,11 @@ class JmixLintPluginFunctionalTest {
     }
 
     /** A finding that needs no library: a menu file with a tag that isn't closed. */
+    private companion object {
+        /** The parser reports the column where it found the error. */
+        val MALFORMED_MENU_FINDING = Regex("""src/main/resources/com/company/menu\.xml:3:\d+: WARNING \[JmixLintMalformedXml]""")
+    }
+
     private fun writeMalformedMenu() {
         projectDir.resolve("src/main/resources/com/company/menu.xml").apply {
             parentFile.mkdirs()

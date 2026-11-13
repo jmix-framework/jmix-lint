@@ -25,7 +25,7 @@ class DuplicateMessageKeyRule : Rule {
                     others.filter { entry.key in context.resources.properties(it).keys }.map { other ->
                         finding(
                             "Message property '${entry.key}' conflicts with property with the same key in file '${other.fileName}'",
-                            context.locate(file, entry.line),
+                            context.locate(file, entry.line, entry.column),
                             "${file.resourcePath}#${entry.key}",
                         )
                     }

@@ -1,7 +1,10 @@
 package io.jmix.lint.core
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
 
 class LintEngineTest {
@@ -80,6 +83,68 @@ class LintEngineTest {
 
         assertEquals("src/main/java/A.java", root.relativePath(rootDir.resolve("src/main/java/A.java")))
         assertEquals("modules/core/src/main/java/A.java", core.relativePath(coreDir.resolve("src/main/java/A.java")))
+    }
+
+    @Test
+    fun `resolves the files of locations back to paths`() {
+        val rootDir = Path.of("project").toAbsolutePath()
+        val coreDir = rootDir.resolve("modules/core")
+        val core = LintContext(coreDir, emptyList(), module = ":core", moduleDir = "modules/core")
+        val file = coreDir.resolve("src/main/java/A.java")
+
+        assertEquals(file, core.resolve(core.relativePath(file)))
+        assertEquals(null, core.resolve("other/src/main/java/A.java"))
+    }
+
+    @Test
+    fun `warns about unknown rule ids in disabledRules`() {
+        val rule = fixedRule("JmixKnown")
+
+        val result = LintEngine(listOf(rule)).run(context, disabledRules = setOf("JmixKnown", "JmixTypo"))
+
+        assertEquals(listOf("Unknown rule id 'JmixTypo' in disabledRules"), result.warnings)
+    }
+
+    @Test
+    fun `suppresses findings in properties files like IntelliJ IDEA`(@TempDir dir: Path) {
+        val file = dir.resolve("messages.properties")
+        Files.writeString(
+            file,
+            """
+            # suppress inspection "JmixFileWide" for whole file
+
+            first=1
+            # suppress inspection "JmixSecond"
+            second=2
+            # suppress inspection "JmixFileWide"
+            third=3
+            """.trimIndent(),
+        )
+        val context = LintContext(dir, emptyList(), resourceDirs = listOf(dir))
+        fun at(ruleId: String, line: Int) = Finding(ruleId, Severity.WARNING, "$ruleId@$line", Location("messages.properties", line))
+        val rule = object : Rule {
+            override val info = RuleInfo("JmixProperties", "Properties", "Test")
+            override fun check(context: LintContext) = listOf(
+                at("JmixFileWide", 3),
+                at("JmixFileWide", 5),
+                at("JmixSecond", 5),
+                at("JmixSecond", 7),
+                at("JmixOther", 5),
+            )
+        }
+
+        val result = LintEngine(listOf(rule)).run(context)
+
+        assertEquals(listOf("JmixOther@5", "JmixSecond@7"), result.findings.map { it.message })
+        assertEquals(
+            listOf(
+                "JmixFileWide@3 by # suppress inspection \"JmixFileWide\" for whole file",
+                "JmixFileWide@5 by # suppress inspection \"JmixFileWide\" for whole file",
+                "JmixSecond@5 by # suppress inspection \"JmixSecond\"",
+            ),
+            result.suppressed.map { "${it.finding.message} by ${it.suppression.marker}" },
+        )
+        assertTrue(result.suppressed.all { it.suppression.kind == "inSource" })
     }
 
     @Test

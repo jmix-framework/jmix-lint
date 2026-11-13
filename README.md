@@ -4,7 +4,7 @@ Checks Jmix projects for common mistakes from the command line, using a subset o
 Jmix Studio inspections. Built for AI agents and CI; the same rule IDs
 as in Studio.
 
-> Status: early development. Nine entity rules so far, all reported as warnings; see
+> Status: early development. 27 rules so far, all reported as warnings; see
 > [docs/DESIGN.md](docs/DESIGN.md#rules) for the list.
 
 ## Usage
@@ -18,7 +18,7 @@ plugins {
 jmixLint {
     failOnSeverity = io.jmix.lint.core.Severity.ERROR // default
     ignoreFailures = false                            // default
-    disabledRules = ['JmixEntityIdMissing']
+    disabledRules = ['JmixEntityIdMissing']        // an unknown id is reported as a warning
     runOnCheck = false                                // default; true runs jmixLint with check/build
 }
 ```
@@ -36,5 +36,40 @@ root project:
 - `jmix-lint.sarif` — SARIF 2.1.0 for CI and code-scanning tools
 
 `jmixLint` reads the compiled classes **before** entity enhancement and never triggers it.
+
+## Suppressing findings
+
+Rule IDs are the Jmix Studio inspection names, and findings are suppressed the way IntelliJ IDEA
+suppresses inspections, so one marker works in the IDE and here:
+
+```java
+//noinspection JmixUnusedSaveResult
+dataManager.save(order);
+
+@SuppressWarnings("JmixEntityIdMissing")
+@JmixEntity
+public class Draft { ... }
+```
+
+```kotlin
+@Suppress("JmixUnusedSaveResult")
+fun store(order: Order) {
+    dataManager.save(order)
+}
+```
+
+```xml
+<!--suppress JmixDuplicatedMenuItem -->
+<item view="Order.list"/>
+```
+
+```properties
+# suppress inspection "DuplicateMessageKeyInspection"
+title=Orders
+```
+
+Suppressed findings don't fail the build. `jmixLint` counts them in its summary line, and the reports
+list them with the marker that suppresses them. See [Suppressions](docs/DESIGN.md#suppressions) for
+every form and the differences from the IDE.
 
 See [docs/DESIGN.md](docs/DESIGN.md) for how it works and [AGENTS.md](AGENTS.md) for contributing.

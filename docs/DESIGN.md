@@ -25,8 +25,8 @@ What the engine reads:
 | Input | Used for | How |
 |---|---|---|
 | Compiled classes, **before** entity enhancement | Entity, controller, role, repository rules; code patterns | Bytecode, read with Javassist (Java and Kotlin compile to the same format) |
-| XML descriptors, `fetch-plans.xml`, `menu.xml` | Descriptor, fetch plan and menu rules | StAX parser that keeps line/column |
-| Source files | Only where bytecode can't help (e.g. Lombok annotations, which have source retention) | Light parsing |
+| XML descriptors, `fetch-plans.xml`, `menu.xml` | Descriptor, fetch plan and menu rules | SAX parser; positions of elements and attributes found in the text; comments kept for suppressions |
+| Java and Kotlin source files | Positions of declarations; suppression markers; later, what bytecode can't show (e.g. Lombok annotations, which have source retention) | Own tokenizer and declaration outline, no parser library (see "Source files") |
 
 Alternatives considered:
 
@@ -272,7 +272,8 @@ Later:
   `JmixLintMalformedXml`: in the IDE the XML editor reports such errors, here nothing else would.
 - The engine reports identical findings (same rule, message, location and target) once. Bytecode can hold
   one statement several times: javac copies a `finally` block into every path that leaves the `try`
-  block. Two real occurrences on one line are merged too, since findings have no column.
+  block. Two real occurrences of the same call on one line are merged too: the column of an instruction
+  comes from the source line (the first occurrence of the called name), not from bytecode.
 - A rule reports findings; it never throws to stop the run. If a rule crashes, the engine records a
   rule failure and continues.
 - Don't port these Studio inspections as they are:
@@ -291,18 +292,21 @@ How a rule is built:
   class, so they are included; methods added by entity enhancement are not.
 - Generic supertypes are resolved with `ProjectClasses.typeArguments`, through intermediate generic
   interfaces such as `UuidEntityRepository<T> extends JmixDataRepository<T, UUID>`.
-- Resources are read through `context.resources` (`ProjectResources`): XML with the line of each
-  element and attribute, and `.properties` files with the line of each key. Configuration files are
+- Resources are read through `context.resources` (`ProjectResources`): XML with the line and column of
+  each element and attribute, where each element ends and the comments before it, and `.properties`
+  files with the line and column of each key and the comments before it. Configuration files are
   recognized by their root element (`menu-config`, `fetchPlans`), not by the application properties
   that list them. A file that isn't well-formed is left out of `xmlDocuments` and listed, with the
   parser's message and line, in `xmlErrors`; `JmixLintMalformedXml` reports those. A rule that reads a new
   kind of XML file adds its root element to that rule. A UTF-8 byte order mark is accepted.
 - Message bundles come from `moduleMessages()`: the `messages` bundle in the package of the
   `@SpringBootApplication` or `@JmixModule` class, plus the packs listed in its `@MessageSourceBasenames`.
-- Findings point at the declaration line of the class, field or method. Bytecode has no positions for
-  them, so `SourceLocator` finds the line in the source file with simple patterns. Studio highlights
-  the exact annotation or attribute instead. Findings about instructions use the line from bytecode;
-  findings about XML point at the element, or at the attribute Studio highlights.
+- Findings point at the name of the class, field or method, with line and column. Bytecode has no
+  positions for declarations, so `SourceLocator` looks them up in the outline of the source file (see
+  "Source files"). Studio highlights the exact annotation or attribute instead. Findings about
+  instructions use the line from bytecode and the column of the called method's or created class's
+  name on that line. Findings about XML point at the element's `<`, or at the attribute Studio
+  highlights; `LintContext.locate(file, element, attribute)` builds both.
 
 ### Implemented (all `WARNING` for now)
 
@@ -406,13 +410,95 @@ Known differences from Studio:
 All Studio inspections that are candidates, with effort and migration notes, are listed in
 [INSPECTIONS.md](INSPECTIONS.md).
 
+## Source files
+
+Bytecode has no positions for declarations and no comments, and source-retention annotations such as
+`@SuppressWarnings` aren't in it at all. Source files are read with an own tokenizer and a declaration
+outline (`io.jmix.lint.core.source`), for Java and Kotlin, with no parser library:
+
+- `SourceLexer` splits a file into identifiers, literals, symbols and comments. It knows Java text
+  blocks, Kotlin raw strings and string templates (nested ones too), nested Kotlin block comments and
+  backtick names, so braces in strings and comments don't confuse what follows.
+- `SourceOutline` lists the declarations: types (nested ones as children), functions, constructors,
+  fields and properties (Kotlin primary-constructor properties, enum constants and record components
+  included), each with the position of its name, its first and last line, annotations with their
+  string arguments, and the Javadoc. Function bodies are skipped, so local declarations aren't listed.
+  It also has the package, imports, Kotlin `@file:` annotations, and for Java the comment and
+  annotations before the statement around a line.
+- `SourceLocator` maps bytecode to the outline: a class by its binary name (`Outer$Inner`, `DefaultImpls`),
+  overloads by the line of the method body, then by the number of parameters, Kotlin accessors and
+  backing fields to the property, companion constants and `@JvmStatic` functions to the companion,
+  top-level functions to the file facade (`FileKt` or `@file:JvmName`). `declares` still tells only
+  functions written in the source, not accessors.
+
+Checked on about 45,000 files (Jmix, Jmix Studio, parts of IntelliJ IDEA): no failures, about 4 s in
+all. Every class and function header found by a line pattern was in the outline, except in anonymous
+classes, initializer blocks and arguments of a superclass constructor, which the outline skips on
+purpose.
+
+Alternatives considered (2026-11-13):
+
+- **JavaParser** reads Java only, adds about 1.5 MB to relocate, and lags behind new Java versions.
+- **tree-sitter** (jtreesitter) needs JDK 23+ and native libraries for every platform; its Kotlin
+  grammar failed 39 of its own 438 test cases.
+- **Kotlin compiler PSI** is exact for Kotlin but adds tens of MB and would need the Worker API to
+  isolate it from the Kotlin compiler of the user's build.
+
+The tokenizer is about 250 lines and the outline about 1,000. If a case comes up that it gets wrong,
+fix it there and add the case to `SourceOutlineTest`.
+
+## Suppressions
+
+A finding is suppressed with the markers IntelliJ IDEA uses, so a finding suppressed for a Studio
+inspection in the IDE is suppressed for the rule with the same ID here. The rules follow IntelliJ
+IDEA 2026.2 (`JavaSuppressionUtil`, `KotlinK2SuppressionChecker`, `DefaultXmlSuppressionProvider`,
+`PropertiesInspectionSuppressor`); the KDoc of `InSourceSuppressions` lists them:
+
+- **Java**: `//noinspection <ids>` right before the innermost statement (local variable declarations
+  included); `@SuppressWarnings("<id>")` on a local variable or on any enclosing method, field or
+  class; `@noinspection <ids>` in their Javadoc; `ALL` matches any rule. `@Generated`
+  (`javax.annotation` or `javax.annotation.processing`) on an enclosing declaration suppresses all.
+  A line comment before a declaration does nothing, as in IntelliJ.
+- **Kotlin**: `@Suppress("<id>")` on any enclosing declaration, or `@file:Suppress`. The ID is compared
+  ignoring case. There is no `ALL`, and `//noinspection` does nothing.
+- **XML**: `<!--suppress <ids> -->` between the previous sibling element and the element of the
+  finding (comments before an ancestor don't count), or before the root element for the whole file.
+- **`.properties`**: a comment with `suppress` and `"<id>"` between the previous property and the
+  property of the finding, or one that also contains `file` before the first property.
+
+Decisions:
+
+- Suppressed findings are never printed and never fail the build. `jmixLint` adds ", N suppressed" to
+  its summary line. The JSON report lists them in `suppressed[]` with the marker
+  (`suppression: {kind, marker}`) and counts them in `summary.suppressed`. SARIF lists them among the
+  results with `suppressions: [{kind: "inSource", justification: <marker>}]`, so code-scanning tools
+  show them as suppressed.
+- Unknown IDs in markers are ignored: a marker can name IntelliJ inspections too. An unknown ID in
+  `disabledRules` is most likely a typo, so it is a warning, not an error: `jmixLint` prints it on every
+  run (JSON `warnings[]`, SARIF `toolConfigurationNotifications`).
+- In-source markers came first. A baseline file for existing findings can come later, as SARIF
+  suppressions of kind `external`.
+
+Known differences from IntelliJ:
+
+- Kotlin `@Suppress` on local declarations, statements and expressions isn't read: the outline skips
+  function bodies. Neither are annotations on members of Java anonymous and local classes.
+- `@SuppressWarnings` values must be string literals; constants aren't resolved.
+- `@Generated` on a package (`package-info.java`) isn't read.
+- `JmixLintMalformedXml` can't be suppressed: the file can't be parsed. It has no IDE counterpart either.
+- A finding without a line (a class whose source file wasn't found) can only be suppressed for the
+  whole file, in Kotlin, XML and `.properties` files.
+
 ## Output and agent usage
 
-- Console: a summary line plus one line per finding (`file:line: SEVERITY [RuleId] message`), printed
-  by `jmixLint` on every run, also when the analysis is up to date or comes from the build cache.
-- JSON: small, stable format for agents (`module`; `findings[]` with module, rule ID, severity,
-  message, file, line, column, target; `ruleFailures[]`). Paths are relative to the root project.
-- SARIF 2.1.0: for CI and code-scanning tools.
+- Console: a summary line plus one line per finding (`file:line:column: SEVERITY [RuleId] message`),
+  printed by `jmixLint` on every run, also when the analysis is up to date or comes from the build
+  cache. Configuration warnings come first; the summary line ends with ", N suppressed" if any are.
+- JSON: small, stable format for agents (`module`; `summary` with counts per severity and
+  `suppressed`; `findings[]` with module, rule ID, severity, message, file, line, column, target;
+  `suppressed[]`, the same plus `suppression`; `ruleFailures[]`; `warnings[]`). Paths are relative to
+  the root project; lines and columns start at 1.
+- SARIF 2.1.0: for CI and code-scanning tools. Suppressed findings are results with `suppressions`.
 - Agents run `./gradlew jmixLint --continue` and read every module's JSON report. If compilation
   fails, they fix that first: bytecode rules need compiled classes.
 

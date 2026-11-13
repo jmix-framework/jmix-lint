@@ -27,7 +27,7 @@ class DuplicatedMenuItemRule : Rule {
                     items.map { item ->
                         finding(
                             "Menu already contains menu item $identifier",
-                            context.locate(document.file, problemLine(item)),
+                            context.locate(document.file, item, PROBLEM_ATTRIBUTES.firstOrNull(item::hasAttribute)),
                             "${document.file.resourcePath}#$identifier",
                         )
                     }
@@ -42,9 +42,6 @@ class DuplicatedMenuItemRule : Rule {
         item.attribute("bean")?.takeIf { it.isNotBlank() }?.let { return "$it#${item.attribute("beanMethod").orEmpty()}" }
         return null
     }
-
-    private fun problemLine(item: XmlElement): Int =
-        PROBLEM_ATTRIBUTES.firstOrNull { item.hasAttribute(it) }?.let(item::attributeLine) ?: item.line
 
     private companion object {
         val ITEM_ELEMENTS = setOf("menu", "item")

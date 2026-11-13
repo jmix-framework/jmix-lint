@@ -1,8 +1,9 @@
 # Review: open items
 
 What the review of 2026-11-12 found and nobody has fixed yet. The items that were fixed (class lookup,
-task wiring, malformed XML, duplicate findings, `saveWithoutReload()`, silent up-to-date runs) are
-described in [DESIGN.md](DESIGN.md) and not repeated here.
+task wiring, malformed XML, duplicate findings, `saveWithoutReload()`, silent up-to-date runs,
+suppressions, declaration positions and columns) are described in [DESIGN.md](DESIGN.md) and not
+repeated here. Items keep their numbers when others are deleted.
 
 State of the code these notes describe: commit `cf8b4ab` plus the split into `jmixLintAnalyze` and
 `jmixLint`. Delete an item when it is fixed, and move anything decided into DESIGN.md.
@@ -28,42 +29,6 @@ Jmix, Spring and JPA types can be stubs with the real names, as in `jmix-lint-co
 Give stub annotations the `@Target` of the real ones (`FIELD` and `METHOD` for the JPA annotations).
 Without it, Kotlin puts an annotation written on a constructor property on the constructor parameter
 instead of the field, and the entity rules report things that aren't there.
-
-## 1. Suppressions are not read
-
-**What happens.** DESIGN.md ("Rules") says rule IDs are the Studio short names "so results,
-suppressions and docs match across the IDE and the linter". Nothing in the engine reads suppressions.
-A finding that a developer suppressed in the IDE is still reported by `jmixLint`. The only control is
-`jmixLint { disabledRules = [...] }`, which switches a rule off for the whole module.
-
-Also, a rule ID in `disabledRules` that doesn't exist is ignored without a message (**Run**:
-`disabledRules = ['JmixNoSuchRule']` changed nothing and printed nothing). A typo there leaves the rule
-on, and nobody notices. See `LintEngine.run`.
-
-**Why it matters.** An agent can't mark a false positive as accepted in one place. It either leaves the
-warning, which then shows on every run, or "fixes" code that was right. For people, the IDE and the
-linter disagree about what is suppressed.
-
-**Checked.** Read: no code looks for suppression markers.
-
-**Suggested fix.**
-
-- Honour the markers IntelliJ writes, since the IDs are the same. As far as I know they are the
-  following; confirm each against IntelliJ before implementing:
-  - Java: `@SuppressWarnings("RuleId")` on a class, field or method, and `//noinspection RuleId` on the
-    line before a statement;
-  - Kotlin: `@Suppress("RuleId")` and `//noinspection RuleId`;
-  - XML: `<!--suppress RuleId -->` before the element;
-  - `.properties`: `# suppress inspection "RuleId"` before the property.
-- `@SuppressWarnings` and `@Suppress` have source retention, so they aren't in bytecode. This needs the
-  source text: find the declaration with `SourceLocator` and look at the lines above it. The engine is
-  the natural place: after a rule returns its findings, drop those whose location is suppressed, so
-  rules don't change.
-- Warn about unknown IDs in `disabledRules` (in the analysis task, and in the JSON report so that
-  `jmixLint` can print it on every run).
-
-**To decide.** Whether a suppressed finding disappears or is kept in the JSON report with a
-`suppressed` flag. How this relates to the baseline file planned in DESIGN.md ("Running with `check`").
 
 ## 2. Kotlin data-class entities: generated methods have no line numbers
 
@@ -115,38 +80,6 @@ is what the enhancement filter rests on.
   `component1`, independent of line numbers.
 - Add a Kotlin data-class fixture, raw and enhanced (`RuleFixtures.enhance`).
 
-## 3. Class-level findings can point at a comment
-
-**What happens.** `SourceLocator.classLine` takes the first line of the file that matches
-`\b(class|interface|enum|object|record)\s+<Name>\b`. A Javadoc or comment above the declaration that
-mentions "class Customer" matches first.
-
-**Checked.** Run. For this file, `JmixEntityIdMissing` and `JmixInstanceName` were reported at line 8;
-the class is declared at line 14.
-
-```java
-/**
- * The class Customer is the root of the sales model.   <- line 8, reported
- * Unlike the legacy class Order it has no version.
- */
-@JmixEntity
-@Table(name = "CUSTOMER")
-@Entity
-public class Customer {                                  <- line 14
-```
-
-**Why it matters.** The line is a few lines off, in the same file, so it is a small error. But member
-lines are searched starting from the class line, and SARIF viewers and agents jump to it.
-
-**Suggested fix.** Skip lines that are comments: lines starting with `*`, `/*` or `//` after trimming,
-and anything inside a `/* ... */` block. The same file has two related, smaller cases (**Read**, except
-where noted):
-
-- A field declared together with another one (`private String note, comment;`) has no line: the
-  pattern expects the type right before the name. **Run**: `comment` was reported with the file only.
-- The Java field pattern accepts `Type name,`, so a constructor parameter with the same type and name
-  as a field, declared above the field, would be taken for the field.
-
 ## 4. `JmixEntityFieldWithoutAnnotation` reports `transient` fields
 
 **What happens.** A field with the Java `transient` modifier and no annotation is reported ("Field
@@ -188,12 +121,6 @@ without `@Transactional`. Studio has the same behaviour, so this would be anothe
 
 ## 6. Documentation that no longer matches the code
 
-- **README.md** says "Nine entity rules so far". There are 27 rules.
-- **DESIGN.md, "Approach" table**: "StAX parser that keeps line/column". The parser is SAX
-  (`XmlParser` in `Xml.kt`); element and attribute lines are found by searching the text backwards from
-  the position SAX reports. StAX only reads the root element name.
-- **Column.** The JSON format documents a `column` field ("Output and agent usage"), and `Location` has
-  one, but no rule sets it. Either drop it from the documented format or fill it for XML.
 - **DESIGN.md, "Build integration"** and the KDoc of `Enhancement.isGeneratedMethod`: "javac and kotlinc
   emit them by default". See item 2.
 - **DESIGN.md, "Open questions"**: "runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules" is a data point

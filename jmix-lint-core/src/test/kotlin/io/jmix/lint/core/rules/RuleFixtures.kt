@@ -18,7 +18,8 @@ import java.util.stream.Collectors
  * Runs rules against the fixtures in `io.jmix.lint.fixtures.<package>`: classes (test sources, Java and
  * Kotlin) and resources (`src/test/resources`). Fixtures mark every line where a finding is expected with
  * `expect: <RuleId>` in a comment, several per line if needed. Where a comment can't share the line, as in
- * `.properties` files, `expect-next: <RuleId>` marks the next line.
+ * `.properties` files, `expect-next: <RuleId>` marks the next line. `expect-suppressed: <RuleId>` marks a
+ * finding that a suppression marker in the source suppresses.
  */
 object RuleFixtures {
 
@@ -34,30 +35,44 @@ object RuleFixtures {
         Unit::class.java,
     ).map { Path.of(it.protectionDomain.codeSource.location.toURI()) }.distinct()
     private val marker = Regex("""(?<![\w-])expect(-next)?: (\w+)""")
+    private val suppressedMarker = Regex("""(?<![\w-])expect-suppressed(-next)?: (\w+)""")
 
     /** Findings of [rule] for classes in the fixture package. */
-    fun run(rule: Rule, fixturePackage: String, classesDirs: List<Path> = this.classesDirs): List<Finding> {
+    fun run(rule: Rule, fixturePackage: String, classesDirs: List<Path> = this.classesDirs): List<Finding> =
+        runWithSuppressed(rule, fixturePackage, classesDirs).first
+
+    /** Reported and suppressed findings of [rule] for classes in the fixture package. */
+    private fun runWithSuppressed(rule: Rule, fixturePackage: String, classesDirs: List<Path>): Pair<List<Finding>, List<Finding>> {
         val context = LintContext(projectDir, classesDirs, sourceDirs, resourceDirs, classpath)
         val result = LintEngine(listOf(rule)).run(context)
         assertTrue(result.ruleFailures.isEmpty()) { "Rule failed: ${result.ruleFailures}" }
         val prefix = "io.jmix.lint.fixtures.$fixturePackage."
         val directory = "/${packageDir(fixturePackage)}/"
-        return result.findings.filter {
-            it.target?.startsWith(prefix) == true || it.location?.file?.contains(directory) == true
+        val inPackage = { finding: Finding ->
+            finding.target?.startsWith(prefix) == true || finding.location?.file?.contains(directory) == true
         }
+        return result.findings.filter(inPackage) to result.suppressed.map { it.finding }.filter(inPackage)
     }
 
-    /** Checks that [rule] reports exactly the lines marked with `// expect: <RuleId>`, once each. */
+    /**
+     * Checks that [rule] reports exactly the lines marked with `// expect: <RuleId>`, and suppresses exactly
+     * those marked with `// expect-suppressed: <RuleId>`, once each.
+     */
     fun assertMatchesExpectations(
         rule: Rule,
         fixturePackage: String,
         classesDirs: List<Path> = this.classesDirs,
     ): List<Finding> {
-        val expected = expected(rule.info.id, fixturePackage)
-        assertTrue(expected.isNotEmpty()) { "No '// expect: ${rule.info.id}' markers in fixture package $fixturePackage" }
-        val findings = run(rule, fixturePackage, classesDirs)
-        val actual = findings.map { "${it.location?.file}:${it.location?.line}" }
-        assertEquals(expected, actual.sorted()) { findings.joinToString("\n") }
+        val expected = expected(marker, rule.info.id, fixturePackage)
+        val expectedSuppressed = expected(suppressedMarker, rule.info.id, fixturePackage)
+        assertTrue(expected.isNotEmpty() || expectedSuppressed.isNotEmpty()) {
+            "No '// expect: ${rule.info.id}' markers in fixture package $fixturePackage"
+        }
+        val (findings, suppressed) = runWithSuppressed(rule, fixturePackage, classesDirs)
+        assertEquals(expected, findings.map { "${it.location?.file}:${it.location?.line}" }.sorted()) { findings.joinToString("\n") }
+        assertEquals(expectedSuppressed, suppressed.map { "${it.location?.file}:${it.location?.line}" }.sorted()) {
+            "Suppressed:\n" + suppressed.joinToString("\n")
+        }
         return findings
     }
 
@@ -101,7 +116,7 @@ object RuleFixtures {
         }
     }
 
-    private fun expected(ruleId: String, fixturePackage: String): List<String> =
+    private fun expected(marker: Regex, ruleId: String, fixturePackage: String): List<String> =
         (sourceDirs + resourceDirs).map { it.resolve(packageDir(fixturePackage)) }
             .filter { Files.isDirectory(it) }
             .flatMap { dir -> Files.walk(dir).use { paths -> paths.filter { Files.isRegularFile(it) }.collect(Collectors.toList()) } }

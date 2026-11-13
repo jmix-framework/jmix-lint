@@ -36,7 +36,7 @@ class DuplicateFetchPlanNameRule : Rule {
                     fetchPlans.map {
                         finding(
                             "Fetch plan with same name already exist for entity",
-                            context.locate(document.file, it.attributeLine(NAME)),
+                            context.locate(document.file, it, NAME),
                             "${document.file.resourcePath}#${key.first}@${it.line}",
                         )
                     }

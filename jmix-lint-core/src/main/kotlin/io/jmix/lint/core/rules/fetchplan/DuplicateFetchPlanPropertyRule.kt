@@ -32,7 +32,7 @@ class DuplicateFetchPlanPropertyRule : Rule {
                             properties.map {
                                 finding(
                                     "Property \"$name\" is declared more than once",
-                                    context.locate(document.file, it.attributeLine(NAME)),
+                                    context.locate(document.file, it, NAME),
                                     "${document.file.resourcePath}#$name@${it.line}",
                                 )
                             }

@@ -46,6 +46,43 @@ class ResourceParsersTest {
         assertEquals(6, button.attributeLine("missing"))
         assertEquals("false", button.attribute("enabled"))
         assertEquals(listOf("layout", "button"), root.descendants().map { it.name }.toList())
+        assertEquals(listOf(1, 5, 9), listOf(root.column, layout.column, button.column))
+        assertEquals(7, root.attributeColumn("title"))
+        assertEquals(17, button.attributeColumn("enabled"))
+        assertEquals(10 to 8, root.endLine to root.endColumn)
+        assertEquals(8 to 34, button.endLine to button.endColumn)
+    }
+
+    @Test
+    fun `XML comments are kept with the element that follows them, and elements are found by position`() {
+        val document = XmlParser.parse(
+            write(
+                "menu.xml",
+                """
+                <?xml version="1.0" encoding="UTF-8"?>
+                <!--suppress JmixA -->
+                <menu-config>
+                    <!--suppress JmixB -->
+                    <menu id="first">
+                        <!-- inside first -->
+                    </menu>
+                    text
+                    <!--suppress JmixC-->
+                    <item id="second"
+                          view="Second"/>
+                </menu-config>
+                """.trimIndent(),
+            ),
+        )!!
+        val (first, second) = document.root.children
+
+        assertEquals(listOf("suppress JmixA "), document.prologComments)
+        assertEquals(listOf("suppress JmixB "), first.precedingComments)
+        assertEquals(listOf("suppress JmixC"), second.precedingComments)
+        assertEquals(second, document.elementAt(11, second.attributeColumn("view")))
+        assertEquals(second, document.elementAt(10, null))
+        assertEquals(first, document.elementAt(6, 9))
+        assertEquals(document.root, document.elementAt(8, 5))
     }
 
     @Test
@@ -103,6 +140,30 @@ class ResourceParsersTest {
             ),
             entries.map { Triple(it.key, it.value, it.line) },
         )
+        assertEquals(listOf(1, 3, 1, 1, 1, 1), entries.map { it.column })
+        assertEquals(7, entries.single { it.key == "multi" }.endLine)
+    }
+
+    @Test
+    fun `properties keep the comments before them`() {
+        val document = PropertiesParser.read(
+            """
+            # suppress inspection "JmixA" for whole file
+
+            # header
+            first=1
+            # suppress inspection "JmixB"
+
+            ! other
+            second=2
+            third=3
+            """.trimIndent()
+        )
+
+        assertEquals(listOf("# suppress inspection \"JmixA\" for whole file", "# header"), document.leadingComments)
+        assertEquals(document.leadingComments, document.entries[0].precedingComments)
+        assertEquals(listOf("# suppress inspection \"JmixB\"", "! other"), document.entries[1].precedingComments)
+        assertEquals(emptyList<String>(), document.entries[2].precedingComments)
     }
 
     private fun write(path: String, text: String): ResourceFile {

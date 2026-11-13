@@ -27,8 +27,15 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   library can clash. Add one only after agreeing on it, and relocate it in the plugin's `shadowJar`
   like Javassist (see "Packaging" in the design doc).
 - Rules read bytecode only through `ProjectClasses` (`io.jmix.lint.core.bytecode`), method bodies
-  through `ClassInfo.instructions`, and resources through `context.resources` (XML and `.properties`
-  with line numbers). Never use `javassist.*` or parse files in rules; extend those classes instead.
+  through `ClassInfo.instructions`, resources through `context.resources` (XML and `.properties` with
+  positions and comments), and Java/Kotlin sources through `context.sources` (`SourceLocator`, backed by
+  the tokenizer and declaration outline in `io.jmix.lint.core.source`). Never use `javassist.*` or parse
+  files in rules; extend those classes instead.
+- Build every location with `context.locate(...)`: for a class or member, an instruction, a string
+  literal in a class (`locateString`), or an XML element or attribute. That gives findings a line and
+  column, and lets suppression markers apply.
+- Suppressions follow IntelliJ IDEA exactly (`io.jmix.lint.core.suppression.InSourceSuppressions`; see
+  "Suppressions" in the design doc). The engine applies them after the rules; rules don't check them.
 - Both modules compile at Kotlin **API and language version 2.0**: the plugin runs on the Kotlin
   standard library of the user's Gradle, which can be much older than the one we build with. Don't
   raise it without raising the minimum Gradle version (see "Packaging" in the design doc).
@@ -55,8 +62,12 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
 - Resource fixtures (XML, `.properties`) go under `src/test/resources/io/jmix/lint/fixtures/<package>/`.
 - Mark every line where a finding is expected with `expect: <RuleId>` in a comment (`// expect: ...`,
   `<!-- expect: ... -->`; several per line are fine). In `.properties` files, where a comment can't share
-  the line, put `# expect-next: <RuleId>` on the line before. Then call
-  `RuleFixtures.assertMatchesExpectations(rule, "<package>")`. It checks files, lines and counts.
+  the line, put `# expect-next: <RuleId>` on the line before. Mark a finding that a suppression marker
+  in the fixture suppresses with `expect-suppressed: <RuleId>`. Then call
+  `RuleFixtures.assertMatchesExpectations(rule, "<package>")`. It checks files, lines and counts, of
+  reported and of suppressed findings.
+- Suppression cases live in the `suppression` fixture package (`SuppressionRulesTest`); outline cases in
+  `SourceOutlineTest`, location cases in `SourceLocatorTest` (`locations` fixtures).
 - Jmix, Spring and Vaadin types are stubbed under `src/test/java` with the real names and members;
   JPA and Bean Validation come from their real jars. Add a stub when a rule needs a new type.
 - Report file paths relative to the **root** project, with `/` separators: use

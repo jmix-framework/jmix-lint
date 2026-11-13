@@ -24,7 +24,7 @@ class FetchPlanClassAttributeRule : Rule {
                 .map {
                     finding(
                         "\"class\" or \"entity\" attribute required",
-                        context.locate(document.file, it.line),
+                        context.locate(document.file, it),
                         "${document.file.resourcePath}#fetchPlan@${it.line}",
                     )
                 }

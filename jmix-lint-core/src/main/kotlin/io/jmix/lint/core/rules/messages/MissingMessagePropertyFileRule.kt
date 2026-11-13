@@ -25,7 +25,7 @@ class MissingMessagePropertyFileRule : Rule {
             if (missing.isEmpty()) return@mapNotNull null
             finding(
                 "Missing message property file(s): '${missing.joinToString { "${bundle.name}_$it" }}'.",
-                context.locate(pack.declaringClass, "\"${pack.basename}\""),
+                context.locateString(pack.declaringClass, pack.basename),
                 "${pack.declaringClass.displayName}#${pack.basename}",
             )
         }.distinctBy { it.message to it.target }

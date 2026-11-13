@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!--suppress JmixFetchPlanClassAttribute -->
+<fetchPlans xmlns="http://jmix.io/schema/core/fetch-plans">
+    <fetchPlan name="noClass"> <!-- expect-suppressed: JmixFetchPlanClassAttribute -->
+        <property/> <!-- expect: JmixFetchPlanNameAttribute -->
+    </fetchPlan>
+</fetchPlans>

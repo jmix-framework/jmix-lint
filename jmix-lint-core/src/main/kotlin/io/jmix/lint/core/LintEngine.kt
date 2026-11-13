@@ -1,11 +1,18 @@
 package io.jmix.lint.core
 
+import io.jmix.lint.core.suppression.InSourceSuppressions
+import io.jmix.lint.core.suppression.SuppressedFinding
+
 data class RuleFailure(
     val ruleId: String,
     val message: String,
 )
 
 /**
+ * @property findings findings to report
+ * @property suppressed findings that a marker in the source suppresses; they are reported apart and
+ * never fail the build
+ * @property warnings problems with the configuration, such as an unknown rule id in `disabledRules`
  * @property module Gradle path of the checked module, e.g. `:core`
  */
 data class LintResult(
@@ -13,6 +20,8 @@ data class LintResult(
     val findings: List<Finding>,
     val ruleFailures: List<RuleFailure>,
     val module: String = ":",
+    val suppressed: List<SuppressedFinding> = emptyList(),
+    val warnings: List<String> = emptyList(),
 ) {
     fun count(severity: Severity): Int = findings.count { it.severity == severity }
 
@@ -22,6 +31,9 @@ data class LintResult(
 class LintEngine(private val rules: List<Rule>) {
 
     fun run(context: LintContext, disabledRules: Set<String> = emptySet()): LintResult {
+        val knownIds = rules.map { it.info.id }.toSet()
+        val warnings = disabledRules.filter { it !in knownIds }.sorted()
+            .map { "Unknown rule id '$it' in disabledRules" }
         val activeRules = rules.filter { it.info.id !in disabledRules }
         val findings = mutableListOf<Finding>()
         val failures = mutableListOf<RuleFailure>()
@@ -35,7 +47,19 @@ class LintEngine(private val rules: List<Rule>) {
         // The same statement can be found several times: javac copies a finally block into every path
         // that leaves the try block.
         val unique = findings.distinct().sortedWith(FINDING_ORDER)
-        return LintResult(activeRules.map { it.info }, unique, failures, context.module)
+        val suppressions = InSourceSuppressions(context)
+        val reported = mutableListOf<Finding>()
+        val suppressed = mutableListOf<SuppressedFinding>()
+        for (finding in unique) {
+            val suppression = try {
+                suppressions.find(finding)
+            } catch (e: Exception) {
+                // A file that can't be read suppresses nothing
+                null
+            }
+            if (suppression == null) reported += finding else suppressed += SuppressedFinding(finding, suppression)
+        }
+        return LintResult(activeRules.map { it.info }, reported, failures, context.module, suppressed, warnings)
     }
 
     private companion object {
