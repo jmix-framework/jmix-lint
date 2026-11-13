@@ -22,6 +22,16 @@ class LintEngineTest {
     }
 
     @Test
+    fun `reports identical findings once`() {
+        val finding = Finding("JmixRuleA", Severity.WARNING, "in finally", Location("a/A.java", 5), "a.A#save")
+        val rule = fixedRule("JmixRuleA", finding, finding.copy(), finding.copy(location = Location("a/A.java", 6)))
+
+        val result = LintEngine(listOf(rule)).run(context)
+
+        assertEquals(listOf(5, 6), result.findings.map { it.location?.line })
+    }
+
+    @Test
     fun `skips disabled rules`() {
         val enabled = fixedRule("JmixEnabled", Finding("JmixEnabled", Severity.ERROR, "reported"))
         val disabled = fixedRule("JmixDisabled", Finding("JmixDisabled", Severity.ERROR, "not reported"))

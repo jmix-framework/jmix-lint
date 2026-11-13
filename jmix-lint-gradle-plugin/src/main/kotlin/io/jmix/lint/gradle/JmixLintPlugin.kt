@@ -37,10 +37,12 @@ class JmixLintPlugin : Plugin<Project> {
             // points sourceSets.main.output.classesDirs to an enhanced copy, so depending on the compile
             // tasks only (not on 'classes') keeps entity enhancement out of the lint run.
             classesDirs.from(main.java.classesDirectory)
-            dependsOn(compileTaskNames.filter { it in project.tasks.names })
+            // Looked up when the task graph is built, not now: this block can run before a plugin applied
+            // later (Kotlin, io.jmix) has registered its tasks.
+            dependsOn(project.provider { compileTaskNames.filter { it in project.tasks.names } })
             // Jmix 2.x plugins enhance entities in place in the same directory; when enhancement runs in
             // the same build, read its result rather than racing it.
-            mustRunAfter(ENHANCE_TASK_NAMES.filter { it in project.tasks.names })
+            mustRunAfter(project.provider { ENHANCE_TASK_NAMES.filter { it in project.tasks.names } })
 
             sourceDirs.from(main.allJava.sourceDirectories)
             // Hand-written resources only. Generated ones under the build directory (Vaadin adds

@@ -57,6 +57,29 @@ class JmixLintPluginFunctionalTest {
     }
 
     @Test
+    fun `finds compile and enhancement tasks registered after jmixLint was configured`() {
+        // 'tasks.all' configures jmixLint as soon as it is registered, before the tasks below exist. Plugins
+        // applied after io.jmix.lint (Kotlin, io.jmix) register their tasks at that point too.
+        projectDir.resolve("build.gradle").writeText(
+            """
+            plugins {
+                id 'java'
+                id 'io.jmix.lint'
+            }
+
+            tasks.all { }
+            tasks.register('compileKotlin')
+            tasks.register('enhanceJmixMain')
+            """.trimIndent()
+        )
+
+        val executed = runner("jmixLint", "enhanceJmixMain", "--configuration-cache").build().tasks.map { it.path }
+
+        assertTrue(":compileKotlin" in executed) { executed.toString() }
+        assertTrue(executed.indexOf(":enhanceJmixMain") < executed.indexOf(":jmixLint")) { executed.toString() }
+    }
+
+    @Test
     fun `reuses the configuration cache and is up to date on the second run`() {
         runner("jmixLint", "--configuration-cache").build()
 

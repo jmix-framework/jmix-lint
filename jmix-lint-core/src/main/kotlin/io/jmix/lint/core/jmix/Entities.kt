@@ -1,6 +1,7 @@
 package io.jmix.lint.core.jmix
 
 import io.jmix.lint.core.bytecode.ClassInfo
+import io.jmix.lint.core.bytecode.FieldInfo
 import io.jmix.lint.core.bytecode.MemberInfo
 import io.jmix.lint.core.bytecode.ProjectClasses
 
@@ -28,3 +29,17 @@ val ClassInfo.members: List<MemberInfo>
 /** Declared members of the class and of all its superclasses that can be found. */
 fun ProjectClasses.allMembers(classInfo: ClassInfo): List<MemberInfo> =
     (listOf(classInfo) + superclasses(classInfo)).flatMap { it.members }
+
+/**
+ * Entity name as Jmix metadata sees it: `@JmixEntity(name)`, else `@Entity(name)`, else the simple
+ * class name.
+ */
+val ClassInfo.entityName: String
+    get() = annotation(Jmix.JMIX_ENTITY)?.string("name")?.takeIf { it.isNotBlank() }
+        ?: annotation(*Jpa.ENTITY)?.string("name")?.takeIf { it.isNotBlank() }
+        ?: simpleName
+
+/** The identifier field (`@Id`, `@EmbeddedId` or `@JmixId`), declared or inherited. */
+fun ProjectClasses.idField(entity: ClassInfo): FieldInfo? =
+    (listOf(entity) + superclasses(entity)).flatMap { it.fields }
+        .firstOrNull { it.hasAnnotation(*Jpa.ID, *Jpa.EMBEDDED_ID, Jmix.JMIX_ID) }

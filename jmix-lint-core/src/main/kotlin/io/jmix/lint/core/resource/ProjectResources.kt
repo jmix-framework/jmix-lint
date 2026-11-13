@@ -1,0 +1,71 @@
+package io.jmix.lint.core.resource
+
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.stream.Collectors
+
+/**
+ * A file in one of the module's resource directories.
+ *
+ * @property root the resource directory
+ */
+class ResourceFile(val root: Path, val path: Path) {
+
+    /** Path relative to the resource directory with `/` separators, as on the classpath, e.g. `com/company/app/menu.xml`. */
+    val resourcePath: String = root.relativize(path).toString().replace(File.separatorChar, '/')
+
+    val fileName: String
+        get() = path.fileName.toString()
+
+    override fun toString(): String = resourcePath
+}
+
+/**
+ * The module's resource files. Like [io.jmix.lint.core.bytecode.ProjectClasses], create one instance per
+ * lint run: parsed files are cached.
+ */
+class ProjectResources(private val resourceDirs: List<Path>) {
+
+    /** All files, sorted by resource path; a path in an earlier resource dir comes first. */
+    val files: List<ResourceFile> by lazy {
+        resourceDirs.filter { Files.isDirectory(it) }
+            .flatMap { dir ->
+                Files.walk(dir).use { paths ->
+                    paths.filter { Files.isRegularFile(it) }.map { ResourceFile(dir, it) }.collect(Collectors.toList())
+                }
+            }
+            .sortedBy { it.resourcePath }
+    }
+
+    private val rootElements = HashMap<Path, String?>()
+    private val xmlCache = HashMap<Path, ParsedXml>()
+    private val propertiesCache = HashMap<Path, PropertiesDocument>()
+
+    /** Files in the directory [resourceDir] (a resource path such as `com/company/app`), not recursive. */
+    fun filesIn(resourceDir: String): List<ResourceFile> {
+        val prefix = resourceDir.trim('/').let { if (it.isEmpty()) "" else "$it/" }
+        return files.filter { it.resourcePath.startsWith(prefix) && '/' !in it.resourcePath.substring(prefix.length) }
+    }
+
+    /**
+     * Parsed XML files whose root element has the local name [rootElement], e.g. `menu-config`. Files
+     * that aren't well-formed are left out; [xmlErrors] lists them.
+     */
+    fun xmlDocuments(rootElement: String): List<XmlDocument> = xmlFiles(rootElement).mapNotNull { xml(it) }
+
+    /** Why XML files with the root element [rootElement] can't be parsed, e.g. a tag that isn't closed. */
+    fun xmlErrors(rootElement: String): List<XmlError> = xmlFiles(rootElement).mapNotNull { parsed(it).error }
+
+    /** The parsed XML file; null if it isn't well-formed. */
+    fun xml(file: ResourceFile): XmlDocument? = parsed(file).document
+
+    private fun parsed(file: ResourceFile): ParsedXml = xmlCache.getOrPut(file.path) { XmlParser.read(file) }
+
+    private fun xmlFiles(rootElement: String): List<ResourceFile> =
+        files.filter { it.fileName.endsWith(".xml") }
+            .filter { file -> rootElements.getOrPut(file.path) { XmlParser.rootElementName(file.path) } == rootElement }
+
+    fun properties(file: ResourceFile): PropertiesDocument =
+        propertiesCache.getOrPut(file.path) { PropertiesParser.parse(file) }
+}

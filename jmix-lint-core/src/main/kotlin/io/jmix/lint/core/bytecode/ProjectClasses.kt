@@ -2,6 +2,7 @@ package io.jmix.lint.core.bytecode
 
 import javassist.ClassPool
 import javassist.CtClass
+import javassist.LoaderClassPath
 import javassist.NotFoundException
 import java.io.File
 import java.nio.file.Files
@@ -13,10 +14,17 @@ import java.util.stream.Collectors
  *
  * Rules use this class instead of Javassist directly, so the bytecode library stays an implementation
  * detail that can be replaced. Create one instance per lint run: classes are cached once read.
+ *
+ * Classes are looked up in the module's directories, then in the JDK that runs the lint, then in
+ * [classpath]. Nothing else the running JVM has loaded is visible.
  */
 class ProjectClasses(classesDirs: List<Path>, classpath: List<Path>) {
 
-    private val pool = ClassPool(true).also { pool ->
+    private val pool = ClassPool(false).also { pool ->
+        // Not ClassPool(true): its "system path" is the thread's context class loader, which inside Gradle
+        // holds Gradle's own classes and those of the build's plugins, and would hide the project's
+        // dependencies of the same name.
+        pool.appendClassPath(LoaderClassPath(ClassLoader.getPlatformClassLoader()))
         classpath.forEach { appendTo(pool, it, first = false) }
         classesDirs.forEach { appendTo(pool, it, first = true) }
     }
@@ -64,6 +72,48 @@ class ProjectClasses(classesDirs: List<Path>, classpath: List<Path>) {
             if (seen.add(name)) find(name)?.let { queue.addAll(it.interfaceNames) }
         }
         return false
+    }
+
+    /** True if [classInfo] extends the class [className], directly or through its superclasses. */
+    fun extends(classInfo: ClassInfo, className: String): Boolean = superclasses(classInfo).any { it.name == className }
+
+    /** True if [classInfo] is [typeName], or extends or implements it. */
+    fun isSubtype(classInfo: ClassInfo, typeName: String): Boolean =
+        classInfo.name == typeName || extends(classInfo, typeName) || implements(classInfo, typeName)
+
+    /**
+     * Type arguments with which [classInfo] extends or implements [typeName], directly or through generic
+     * supertypes. For `CustomerRepository extends JmixDataRepository<Customer, UUID>` and
+     * `io.jmix.core.repository.JmixDataRepository` this is `[com.company.Customer, java.util.UUID]`.
+     *
+     * An argument is null if it is a wildcard or a type variable without a value. The result is null if
+     * [typeName] isn't a supertype, and empty if it is used raw.
+     */
+    fun typeArguments(classInfo: ClassInfo, typeName: String): List<String?>? =
+        typeArguments(classInfo, typeName, emptyMap(), hashSetOf(classInfo.name))
+
+    private fun typeArguments(
+        classInfo: ClassInfo,
+        typeName: String,
+        bindings: Map<String, String?>,
+        seen: MutableSet<String>,
+    ): List<String?>? {
+        for (supertype in classInfo.genericSupertypes) {
+            val arguments = supertype.arguments.map { argument ->
+                when (argument) {
+                    is GenericType.TypeArgument.Named -> argument.name
+                    is GenericType.TypeArgument.Variable -> bindings[argument.name]
+                    GenericType.TypeArgument.Unknown -> null
+                }
+            }
+            if (supertype.name == typeName) return arguments
+            if (!seen.add(supertype.name)) continue
+            val superclass = find(supertype.name) ?: continue
+            val superBindings = superclass.typeParameterNames.withIndex()
+                .associate { (index, name) -> name to arguments.getOrNull(index) }
+            typeArguments(superclass, typeName, superBindings, seen)?.let { return it }
+        }
+        return null
     }
 
     fun annotationNames(className: String): Set<String> =

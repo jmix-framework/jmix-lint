@@ -1,5 +1,10 @@
 package io.jmix.lint.core
 
+import io.jmix.lint.core.rules.code.IncorrectCreateEntityRule
+import io.jmix.lint.core.rules.code.InvalidEventListenerRule
+import io.jmix.lint.core.rules.code.RepositoryIdTypeRule
+import io.jmix.lint.core.rules.code.RepositoryPageableParameterMissingRule
+import io.jmix.lint.core.rules.code.UnusedSaveResultRule
 import io.jmix.lint.core.rules.entity.DeclaringEnumClassRule
 import io.jmix.lint.core.rules.entity.DuplicatedVersionAnnotationRule
 import io.jmix.lint.core.rules.entity.EntityFieldWithoutAnnotationRule
@@ -9,9 +14,23 @@ import io.jmix.lint.core.rules.entity.InstanceNameRule
 import io.jmix.lint.core.rules.entity.MandatoryAttributeUnlinkPolicyRule
 import io.jmix.lint.core.rules.entity.ManualEqualsHashCodeRule
 import io.jmix.lint.core.rules.entity.MappedSuperclassWithoutInheritorsRule
+import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanNameRule
+import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanPropertyRule
+import io.jmix.lint.core.rules.fetchplan.FetchPlanClassAttributeRule
+import io.jmix.lint.core.rules.fetchplan.FetchPlanNameAttributeRule
+import io.jmix.lint.core.rules.menu.DuplicatedMenuItemRule
+import io.jmix.lint.core.rules.menu.MenuItemIconRule
+import io.jmix.lint.core.rules.messages.DuplicateMessageKeyRule
+import io.jmix.lint.core.rules.messages.MissingMessagePropertyFileRule
+import io.jmix.lint.core.rules.view.IncorrectCreateUiComponentRule
+import io.jmix.lint.core.rules.view.ThemeUtilityClassesRule
+import io.jmix.lint.core.rules.view.TransactionalAnnotationUsageRule
+import io.jmix.lint.core.rules.view.ViewControllerRouteRule
+import io.jmix.lint.core.rules.xml.MalformedXmlRule
 
 object BuiltInRules {
     val all: List<Rule> = listOf(
+        // Entities
         DeclaringEnumClassRule(),
         DuplicatedVersionAnnotationRule(),
         EntityFieldWithoutAnnotationRule(),
@@ -21,5 +40,29 @@ object BuiltInRules {
         MandatoryAttributeUnlinkPolicyRule(),
         ManualEqualsHashCodeRule(),
         MappedSuperclassWithoutInheritorsRule(),
+        // Application code
+        IncorrectCreateEntityRule(),
+        InvalidEventListenerRule(),
+        RepositoryIdTypeRule(),
+        RepositoryPageableParameterMissingRule(),
+        UnusedSaveResultRule(),
+        // Flow UI views
+        IncorrectCreateUiComponentRule(),
+        ThemeUtilityClassesRule(),
+        TransactionalAnnotationUsageRule(),
+        ViewControllerRouteRule(),
+        // Resources
+        MalformedXmlRule(),
+        // Menu
+        DuplicatedMenuItemRule(),
+        MenuItemIconRule(),
+        // Fetch plans
+        DuplicateFetchPlanNameRule(),
+        DuplicateFetchPlanPropertyRule(),
+        FetchPlanClassAttributeRule(),
+        FetchPlanNameAttributeRule(),
+        // Localization
+        DuplicateMessageKeyRule(),
+        MissingMessagePropertyFileRule(),
     )
 }

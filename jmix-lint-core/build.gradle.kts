@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.dsl.KotlinVersion
 
 plugins {
     `java-library`
@@ -14,6 +15,12 @@ java {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
+        // The plugin runs on the Kotlin standard library of the Gradle that runs the build, which can be
+        // older than the Kotlin it is compiled with. Kotlin 2.0 is embedded in Gradle 8.11 and 8.12.
+        apiVersion.set(KotlinVersion.KOTLIN_2_0)
+        languageVersion.set(KotlinVersion.KOTLIN_2_0)
+        // Kotlin warns that 2.0 is deprecated; it stays until the oldest supported Gradle moves on.
+        freeCompilerArgs.add("-Xsuppress-version-warnings")
     }
 }
 
@@ -54,4 +61,5 @@ tasks.test {
         "jmixLint.testSourceDirs",
         listOf("src/test/java", "src/test/kotlin").joinToString(File.pathSeparator) { file(it).absolutePath },
     )
+    systemProperty("jmixLint.testResourceDirs", file("src/test/resources").absolutePath)
 }

@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<fetchPlans xmlns="http://jmix.io/schema/core/fetch-plans">
+    <fetchPlan entity="fp_Customer" name="customer-full"> <!-- expect: JmixDuplicateFetchPlanName -->
+        <property name="name"/>
+        <property name="email"/> <!-- expect: JmixDuplicateFetchPlanProperty -->
+        <property name="email"/> <!-- expect: JmixDuplicateFetchPlanProperty -->
+        <property name="orders">
+            <property name="number"/> <!-- expect: JmixDuplicateFetchPlanProperty -->
+            <property name="number"/> <!-- expect: JmixDuplicateFetchPlanProperty -->
+            <property/> <!-- expect: JmixFetchPlanNameAttribute -->
+        </property>
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.fetchplans.PlanCustomer"
+               name="customer-full"> <!-- expect: JmixDuplicateFetchPlanName -->
+        <property name="name"/>
+    </fetchPlan>
+    <fetchPlan entity="PlanOrder" name="customer-full">
+        <property name="number"/>
+    </fetchPlan>
+    <fetchPlan entity="fp_Customer" name="customer-brief"/>
+    <fetchPlan name="no-entity"/> <!-- expect: JmixFetchPlanClassAttribute -->
+    <fetchPlan entity="fp_Customer"/> <!-- expect: JmixFetchPlanNameAttribute -->
+</fetchPlans>

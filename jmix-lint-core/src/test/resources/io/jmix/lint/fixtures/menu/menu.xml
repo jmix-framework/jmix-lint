@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<menu-config xmlns="http://jmix.io/schema/flowui/menu">
+    <menu id="application" title="Application">
+        <item view="Order.list" title="Orders"/> <!-- expect: JmixDuplicatedMenuItem -->
+        <item id="customers" view="Customer.list"/> <!-- expect: JmixDuplicatedMenuItem -->
+        <separator/>
+        <separator/>
+        <item title="Orders again"
+              view="Order.list"/> <!-- expect: JmixDuplicatedMenuItem -->
+        <item bean="reportRunner" beanMethod="run"/>
+        <item bean="reportRunner" beanMethod="print"/>
+        <item id="noIcon" view="NoIcon.list">
+            <prefix>
+                <icon/> <!-- expect: JmixMenuItemIcon -->
+            </prefix>
+        </item>
+        <item id="emptyIcon" view="EmptyIcon.list">
+            <prefix>
+                <icon>
+                    <svgIcon icon=""/> <!-- expect: JmixMenuItemIcon -->
+                </icon>
+            </prefix>
+        </item>
+        <item id="goodIcon" view="GoodIcon.list">
+            <prefix>
+                <icon>
+                    <svgIcon icon="vaadin:home"/>
+                </icon>
+            </prefix>
+        </item>
+        <item id="attributeIcon" view="AttributeIcon.list" icon="vaadin:home"/>
+    </menu>
+    <menu id="administration">
+        <item id="customers" view="Customer.lookup"/> <!-- expect: JmixDuplicatedMenuItem -->
+    </menu>
+</menu-config>

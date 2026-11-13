@@ -1,0 +1,67 @@
+package io.jmix.lint.core.rules
+
+import io.jmix.lint.core.rules.RuleFixtures.assertMatchesExpectations
+import io.jmix.lint.core.rules.code.IncorrectCreateEntityRule
+import io.jmix.lint.core.rules.code.InvalidEventListenerRule
+import io.jmix.lint.core.rules.code.RepositoryIdTypeRule
+import io.jmix.lint.core.rules.code.RepositoryPageableParameterMissingRule
+import io.jmix.lint.core.rules.code.UnusedSaveResultRule
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Test
+
+class CodeRulesTest {
+
+    @Test
+    fun `discarded DataManager save result`() {
+        val findings = assertMatchesExpectations(UnusedSaveResultRule(), "savecall")
+
+        assertEquals(
+            "Result of DataManager.save() is not used; use saveWithoutReload() to avoid a redundant reload",
+            findings.first().message,
+        )
+    }
+
+    @Test
+    fun `entity created with its constructor`() {
+        val messages = assertMatchesExpectations(IncorrectCreateEntityRule(), "createentity").map { it.message }.toSet()
+
+        assertEquals(
+            setOf(
+                "Entity is created by calling constructor. It is recommended to use DataManager#create(CreatedCustomer.class)",
+                "Entity is created by calling constructor. It is recommended to use DataManager#create(CreatedDto.class)",
+            ),
+            messages,
+        )
+    }
+
+    @Test
+    fun `repository ID type differs from the entity ID type`() {
+        val messages = assertMatchesExpectations(RepositoryIdTypeRule(), "repository")
+            .associate { it.target to it.message }
+
+        assertEquals(
+            "Repository ID type \"Long\" does not match ID attribute type of the \"RepoOrder\" entity (\"UUID\")",
+            messages["io.jmix.lint.fixtures.repository.WrongIdRepository"],
+        )
+        assertEquals(
+            "Repository ID type \"String\" does not match ID attribute type of the \"RepoOrder\" entity (\"UUID\")",
+            messages["io.jmix.lint.fixtures.repository.ViaBaseRepository"],
+        )
+    }
+
+    @Test
+    fun `repository method returning Page without Pageable`() {
+        assertMatchesExpectations(RepositoryPageableParameterMissingRule(), "repository")
+    }
+
+    @Test
+    fun `final event listener`() {
+        val messages = assertMatchesExpectations(InvalidEventListenerRule(), "eventlistener")
+            .associate { it.target to it.message }
+
+        assertEquals(
+            "@TransactionalEventListener method should not be final to avoid runtime problems with injection",
+            messages["io.jmix.lint.fixtures.eventlistener.Listeners#onCommit"],
+        )
+    }
+}

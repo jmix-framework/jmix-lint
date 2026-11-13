@@ -55,6 +55,12 @@ class SourceLocator(private val sourceDirs: List<Path>) {
      */
     fun declares(member: MemberInfo): Boolean = declarationLine(member) != null
 
+    fun lineCount(file: Path): Int = lines(file).size
+
+    /** The first line of [file] that contains [text]. */
+    fun lineContaining(file: Path, text: String): Int? =
+        lines(file).indexOfFirst { text in it }.takeIf { it >= 0 }?.plus(1)
+
     private fun declarationLine(member: MemberInfo): Int? {
         val file = sourceFile(member.declaringClass) ?: return null
         val lines = lines(file)

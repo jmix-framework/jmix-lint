@@ -32,7 +32,10 @@ class LintEngine(private val rules: List<Rule>) {
                 failures += RuleFailure(rule.info.id, e.toString())
             }
         }
-        return LintResult(activeRules.map { it.info }, findings.sortedWith(FINDING_ORDER), failures, context.module)
+        // The same statement can be found several times: javac copies a finally block into every path
+        // that leaves the try block.
+        val unique = findings.distinct().sortedWith(FINDING_ORDER)
+        return LintResult(activeRules.map { it.info }, unique, failures, context.module)
     }
 
     private companion object {

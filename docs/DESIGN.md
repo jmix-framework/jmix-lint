@@ -80,10 +80,14 @@ Checked on a real project: `jmix-petclinic-2` (Jmix 2.5.0, Gradle 8.12.1, 63 cla
 first run reported 34 false positives from in-place enhancement (EclipseLink fields, generated
 `equals()` / `hashCode()`); with the filtering above it reports none.
 
-Checked on a Jmix 3.0 project: `jmix-crm` (Jmix 3.0.3, Gradle 9.5.1, 359 classes, 25 entities). It
-reports nothing, which matches a manual check of the sources. With five planted problems in a copy, all
-five are reported with the right lines, both with `jmixLint` alone and with `classes jmixLint` (so with
-`enhanceJmixMain` in the same build).
+Checked on a Jmix 3.0 project: `jmix-crm` (Jmix 3.0.3, Gradle 9.5.1, 359 classes, 25 entities).
+
+- Entity rules report nothing, which matches a manual check of the sources.
+- `JmixUnusedSaveResult` reports 11 `dataManager.save(...)` statements. All are real, and they are
+  all the statement-level saves in the code apart from the three `save(SaveContext)` calls, which the
+  rule skips.
+- In a copy with one planted problem per rule, every problem is reported on the right line, both with
+  `jmixLint` alone and with `classes jmixLint` (so with `enhanceJmixMain` in the same build).
 
 ## Bytecode library
 
@@ -96,6 +100,11 @@ Decided (2026-11-10): **Javassist**, current release (`3.33.0-GA`), relocated in
 - Rules never use Javassist directly. They go through `ProjectClasses` (`io.jmix.lint.core.bytecode`),
   a small model of our own, so the library can be replaced (for example by ASM) without touching rules.
 - One `ProjectClasses` (one `ClassPool`) per lint run: the pool caches every class it reads.
+- The pool reads the module's class directories, the JDK that runs the lint (through the platform class
+  loader) and the compile classpath, nothing else. Javassist's default "system path" is the thread's
+  context class loader, which inside Gradle holds Gradle's own classes and those of the build's plugins:
+  they would hide dependencies of the same name, and the result would depend on something that isn't a
+  task input.
 - Annotations are read by name from the class file, never with `getAnnotation(Class)`, which needs the
   annotation classes to be loadable.
 - Kotlin details (nullability, properties) will need `kotlin-metadata-jvm` whichever library we use.
@@ -115,6 +124,12 @@ Javassist, or the enhancer would silently run on ours.
   with `com.gradle.plugin-publish`. The engine and Javassist are bundled; Javassist is relocated to
   `io.jmix.lint.shaded.javassist`.
 - The Kotlin standard library and `org.jetbrains:annotations` are not bundled: Gradle provides them.
+  So the plugin runs on the Kotlin of the Gradle that runs the build, which can be older than the one
+  it is built with. Both modules compile with Kotlin `apiVersion` and `languageVersion` 2.0 (embedded in
+  Gradle 8.11 and 8.12); a newer standard library call is then a compile error. Without it, `jmixLint`
+  failed on Gradle 8.12.1 with `NoSuchMethodError: SequencesKt.sequenceOf(Object)`: Gradle 9.8.2
+  embeds Kotlin 2.4, which added that overload. Version 2.0 also keeps the plugin's Kotlin metadata
+  readable for Kotlin DSL build scripts on those Gradle versions.
 - The published POM and Gradle module metadata declare no dependencies.
 - TestKit tests load the shaded jar (`pluginUnderTestMetadata` points at `shadowJar`), so they exercise
   the relocation.
@@ -132,6 +147,11 @@ Javassist, or the enhancer would silently run on ours.
   properties, values set at configuration time, no `Project` access while running.
 - **Every file and setting the task reads is a declared input.** `EnhancingTask` keeps resource dirs
   and some settings `@Internal`, so it can stay up to date with stale output; don't repeat that here.
+- The compile tasks to depend on and `enhanceJmixMain` to run after are looked up by name when the task
+  graph is built, through a provider. `jmixLint` can be configured before a plugin applied later (Kotlin,
+  `io.jmix`) has registered its tasks, for example when a build script calls `tasks.all { }`. A task
+  collection (`tasks.matching`, `tasks.named { }`) as the dependency would work too, but it configures
+  every task of the project.
 - Inputs: raw classes, source dirs, resource dirs, compile classpath, disabled rules,
   `failOnSeverity`, `ignoreFailures`, the module's Gradle path and its directory relative to the root
   project (both end up in the reports).
@@ -222,6 +242,11 @@ Later:
 - **Rule IDs are the Studio inspection short names** (`JmixEntityIdMissing`, `JmixDuplicatedMenuItem`,
   ...), so results, suppressions and docs match across the IDE and the linter. The source of truth
   for names and descriptions is `jmix-studio.xml` / `jmix-flowui.xml` in the Studio repo.
+- A rule without a Studio inspection behind it has an ID that starts with `JmixLint`. So far there is one,
+  `JmixLintMalformedXml`: in the IDE the XML editor reports such errors, here nothing else would.
+- The engine reports identical findings (same rule, message, location and target) once. Bytecode can hold
+  one statement several times: javac copies a `finally` block into every path that leaves the `try`
+  block. Two real occurrences on one line are merged too, since findings have no column.
 - A rule reports findings; it never throws to stop the run. If a rule crashes, the engine records a
   rule failure and continues.
 - Don't port these Studio inspections as they are:
@@ -235,9 +260,23 @@ How a rule is built:
   sources (`intellij/inspection/`) and `JmixBundle.properties` are the reference.
 - Rules read classes through `ProjectClasses` and the Jmix/JPA helpers in `io.jmix.lint.core.jmix`
   (`isJmixEntity`, `isDtoEntity`, `allMembers`, annotation name constants for `jakarta` and `javax`).
+- Method bodies are read through `ClassInfo.instructions`: method calls (with whether the result is
+  dropped) and `new`, with their line numbers. Lambda bodies are synthetic methods of the enclosing
+  class, so they are included; methods added by entity enhancement are not.
+- Generic supertypes are resolved with `ProjectClasses.typeArguments`, through intermediate generic
+  interfaces such as `UuidEntityRepository<T> extends JmixDataRepository<T, UUID>`.
+- Resources are read through `context.resources` (`ProjectResources`): XML with the line of each
+  element and attribute, and `.properties` files with the line of each key. Configuration files are
+  recognized by their root element (`menu-config`, `fetchPlans`), not by the application properties
+  that list them. A file that isn't well-formed is left out of `xmlDocuments` and listed, with the
+  parser's message and line, in `xmlErrors`; `JmixLintMalformedXml` reports those. A rule that reads a new
+  kind of XML file adds its root element to that rule. A UTF-8 byte order mark is accepted.
+- Message bundles come from `moduleMessages()`: the `messages` bundle in the package of the
+  `@SpringBootApplication` or `@JmixModule` class, plus the packs listed in its `@MessageSourceBasenames`.
 - Findings point at the declaration line of the class, field or method. Bytecode has no positions for
   them, so `SourceLocator` finds the line in the source file with simple patterns. Studio highlights
-  the exact annotation or attribute instead.
+  the exact annotation or attribute instead. Findings about instructions use the line from bytecode;
+  findings about XML point at the element, or at the attribute Studio highlights.
 
 ### Implemented (all `WARNING` for now)
 
@@ -255,6 +294,39 @@ Entities, checked from one class plus its superclasses:
 | `JmixDeclaringEnumClass` | `@Column` field typed with an `EnumClass` enum instead of its id type |
 | `JmixMappedSuperclassEntityWithoutInheritors` | `@MappedSuperclass` entity that no entity in the module extends |
 
+Application code, from signatures and method bodies:
+
+| Rule | Checks |
+|---|---|
+| `JmixUnusedSaveResult` | `DataManager` / `UnconstrainedDataManager` `save()` whose result is dropped, except `save(SaveContext)` |
+| `JmixIncorrectCreateEntity` | `new` of a `@JmixEntity` class, except `KeyValueEntity` |
+| `JmixRepositoryIdType` | Repository ID type argument that differs from the entity's ID attribute type (boxed) |
+| `JmixRepositoryPageableParameterMissing` | Jmix data repository method returning `Page<...>` without a `Pageable` parameter |
+| `JmixInvalidEventListener` | `final` `@EventListener` / `@TransactionalEventListener` method, outside views and fragments |
+
+Flow UI views:
+
+| Rule | Checks |
+|---|---|
+| `TransactionalAnnotationUsageInspection` | `@Transactional` on a view or fragment controller or its methods |
+| `JmixIncorrectCreateGuiComponent` | `new` of an `io.jmix.*` class that extends Vaadin's `Component` |
+| `JmixFlowThemeUtilityClasses` | String field of a `@ThemeUtilityClasses` class that isn't `public static final` |
+| `JmixFlowViewController` | Only the duplicated `@Route` value check, within the module |
+
+Resources:
+
+| Rule | Checks |
+|---|---|
+| `JmixLintMalformedXml` | Menu or fetch plan configuration file that isn't well-formed XML (no Studio counterpart) |
+| `JmixDuplicatedMenuItem` | Menu items with the same id, view, screen or bean method in one menu file |
+| `JmixMenuItemIcon` | `<icon>` without exactly one child, or a child with an empty `icon` attribute |
+| `JmixFetchPlanClassAttribute` | `<fetchPlan>` without `class` and `entity` |
+| `JmixFetchPlanNameAttribute` | `<fetchPlan>`, or an element inside it, without `name` |
+| `JmixDuplicateFetchPlanProperty` | Same property name twice in a fetch plan or nested property |
+| `JmixDuplicateFetchPlanName` | Same fetch plan name for the same entity (by class or entity name) in one file |
+| `DuplicateMessageKeyInspection` | Same key in two message bundles of the module, same locale |
+| `MissingMessagePropertyFileInspection` | `@MessageSourceBasenames` pack without a file for a locale the other bundles have |
+
 Known differences from Studio:
 
 - `JmixManualEqualsHashcodeListener` also reports the `equals()` / `hashCode()` that Kotlin generates for
@@ -262,12 +334,36 @@ Known differences from Studio:
   the same.
 - Field names containing `$` (compiler-generated, such as Kotlin's `name$delegate`) are ignored by
   `JmixEntityFieldWithoutAnnotation`.
+- `JmixUnusedSaveResult` also reports a dropped result in a lambda whose interface returns nothing, such
+  as `forEach(e -> dataManager.save(e))` or Kotlin's `forEach { dataManager.save(it) }`. Studio treats
+  the last expression of a lambda as used, but the reload is wasted just the same.
+- `JmixInvalidEventListener` skips `View` and `Fragment` subclasses. A final listener method only breaks
+  in a Spring bean that is proxied (`@Transactional`, `@Authenticated`, method security and so on): Spring
+  calls it on the proxy, whose injected fields are null. Jmix calls the `@EventListener` methods of views
+  and fragments by reflection on the instance itself (`EventListenerDependencyInjector`), so `final` is
+  harmless there. Studio reports them, which hits every such method in a Kotlin view, since Kotlin
+  methods are final by default and the Jmix Kotlin template doesn't apply the all-open plugin.
+- `JmixIncorrectCreateEntity` doesn't report `io.jmix.core.entity.KeyValueEntity`, which is meant to be
+  created with `new`. Studio excludes CUBA's `KeyValueEntity` instead, which a Jmix project can't
+  contain, so it reports `new KeyValueEntity()` (a Studio bug).
+- `JmixFlowViewController` compares routes within the module only, and ignores `@Route` without a value.
+  Studio also compares with views of dependencies; the fragment type check isn't implemented.
+- `JmixDuplicatedMenuItem` checks each menu file on its own. Studio merges the files listed in
+  `jmix.ui.menu-config`. Items without an id, view, screen or bean (for example `class` items) aren't
+  compared; Studio groups them all under an empty identifier.
+- The fetch plan rules check every `<fetchPlans>` file in the resources. Studio only checks the files
+  listed in `jmix.core.fetch-plans-config`. `JmixDuplicateFetchPlanName` also compares fetch plans
+  whose entity isn't a class of the module, by entity name.
+- `DuplicateMessageKeyInspection` compares the default-locale files (`messages.properties`) too. Studio
+  derives their locale from the file name in a way that never matches, so it skips them.
+- `MissingMessagePropertyFileInspection` reports at the `@MessageSourceBasenames` line of the class.
+  It also reads `@JmixModule` classes, not only the application class.
 
 ### Remaining entity inspections
 
 - **Need project-wide checks** (see "Multi-module builds"): `JmixUniqueTableName`, `JmixUniqueEntityName`.
-- **Need instruction-level analysis:** `JmixToManyCollectionInitialization` (what a constructor assigns to
-  a to-many field).
+- **Need field writes in the instruction model** (calls and `new` are there): `JmixToManyCollectionInitialization`
+  (what a constructor assigns to a to-many field).
 - **Need a classpath scan:** `JmixUnknownPropertyDatatype` (`@DatatypeDef` ids in libraries).
 - **Need source files** (Lombok annotations aren't in bytecode): `LombokDataInspection`,
   `LombokEqualsAndHashCodeInspection`.
@@ -276,9 +372,6 @@ Known differences from Studio:
   `JmixIndexOfMissingColumn`, `JmixTableNameLength`, `JmixIndexNameLength`,
   `JmixReservedEntityAnnotationName`, `JmixRedundantAnnotation`, `JmixReplaceEntityInSameProject`,
   `JmixInstanceNameCyclicReferences`.
-
-Other good candidates outside entities (bytecode or XML only): `JmixUnusedSaveResult`,
-`JmixRepositoryIdType`, `JmixDesignTimeRoleDuplicatedCode`, `JmixDuplicatedMenuItem`.
 
 All Studio inspections that are candidates, with effort and migration notes, are listed in
 [INSPECTIONS.md](INSPECTIONS.md).
@@ -294,10 +387,11 @@ All Studio inspections that are candidates, with effort and migration notes, are
 
 ## Open questions
 
-- **Minimum Gradle version.** Jmix 2.0–2.8 projects use Gradle 8.x, newer ones Gradle 9.x. A plugin
-  built with `kotlin-dsl` on Gradle 9 may not load on older Gradle 8 versions. Data point: the plugin
-  built with Gradle 9.8.2 loads and runs on Gradle 8.12.1 (Jmix 2.5). Decide the range, then add a
-  TestKit version matrix.
+- **Minimum Gradle version.** Jmix 2.0–2.8 projects use Gradle 8.x, newer ones Gradle 9.x. The Kotlin
+  level (2.0, see "Packaging") sets the floor at Gradle 8.11 for now; going lower means Kotlin 1.9,
+  which the current Kotlin compiler may no longer accept. Data point: the plugin built with Gradle
+  9.8.2 runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules. Decide the range, then add a TestKit
+  version matrix: the `sequenceOf` failure only showed up on a real project.
 - **Kotlin classes without `io.jmix`.** The plugin relies on `io.jmix` redirecting Kotlin output into
   the Java classes dir. Modules without it would need the Kotlin output dir as well.
 - **Distribution:** Gradle Plugin Portal or the Jmix repository; versioning against Jmix releases.

@@ -1,0 +1,37 @@
+package io.jmix.lint.core.rules.code
+
+import io.jmix.lint.core.Finding
+import io.jmix.lint.core.LintContext
+import io.jmix.lint.core.Rule
+import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.bytecode.ObjectCreation
+import io.jmix.lint.core.finding
+import io.jmix.lint.core.jmix.Jmix
+import io.jmix.lint.core.jmix.isJmixEntity
+
+class IncorrectCreateEntityRule : Rule {
+
+    override val info = RuleInfo(
+        id = "JmixIncorrectCreateEntity",
+        name = "Persistent entity creation",
+        description = "Reports entities created by calling their constructor. Entities should be created with " +
+            "DataManager#create() or Metadata#create(), which initialize them for Jmix.",
+    )
+
+    override fun check(context: LintContext): List<Finding> {
+        val classes = context.classes
+        return classes.projectClasses.asSequence()
+            .flatMap { it.instructions }
+            .filterIsInstance<ObjectCreation>()
+            .filter { it.className != Jmix.KEY_VALUE_ENTITY }
+            .mapNotNull { creation ->
+                val entity = classes.find(creation.className)?.takeIf { it.isJmixEntity } ?: return@mapNotNull null
+                finding(
+                    "Entity is created by calling constructor. It is recommended to use DataManager#create(${entity.simpleName}.class)",
+                    context.locate(creation),
+                    creation.displayName,
+                )
+            }
+            .toList()
+    }
+}

@@ -1,6 +1,7 @@
 package io.jmix.lint.core.bytecode
 
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import javassist.ClassPool
@@ -52,6 +53,20 @@ class ProjectClassesTest {
     fun `returns nothing for unknown classes`() {
         assertEquals(emptySet<String>(), classes.annotationNames("com.company.Missing"))
         assertNull(classes.superclassName("com.company.Missing"))
+    }
+
+    @Test
+    fun `reads dependencies from the classpath and the JDK, not from the running JVM`(@TempDir dependencyDir: Path) {
+        // A dependency class named like a class the test JVM has loaded, but an interface. Inside Gradle,
+        // the JVM's own classes are Gradle's and the build plugins'.
+        val name = ProjectClassesTest::class.java.name
+        ClassPool(true).makeInterface(name).writeFile(dependencyDir.toString())
+
+        val classes = ProjectClasses(classesDirs = emptyList(), classpath = listOf(dependencyDir))
+
+        assertTrue(classes.find(name)!!.isInterface)
+        assertNull(classes.find(SampleBase::class.java.name))
+        assertNotNull(classes.find("java.util.UUID"))
     }
 
     @Test

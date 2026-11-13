@@ -26,7 +26,7 @@ import javassist.bytecode.MethodInfo as JavassistMethod
  * A class read from bytecode. Only declared members are listed. Synthetic members are left out, and so
  * are members added by entity enhancement (see [isEnhanced]).
  */
-class ClassInfo internal constructor(classFile: ClassFile) : Annotated {
+class ClassInfo internal constructor(private val classFile: ClassFile) : Annotated {
 
     /** Binary name, e.g. `com.company.Outer$Inner`. */
     val name: String = classFile.name
@@ -48,6 +48,8 @@ class ClassInfo internal constructor(classFile: ClassFile) : Annotated {
 
     val isSynthetic: Boolean = classFile.accessFlags and AccessFlag.SYNTHETIC != 0
 
+    val isAbstract: Boolean = classFile.accessFlags and AccessFlag.ABSTRACT != 0
+
     /** Name of the source file without directories, e.g. `Customer.kt`. */
     val sourceFileName: String? = (classFile.getAttribute(SourceFileAttribute.tag) as? SourceFileAttribute)?.fileName
 
@@ -68,6 +70,37 @@ class ClassInfo internal constructor(classFile: ClassFile) : Annotated {
         .map { MethodInfo(this, it) }
 
     private val signature: String? = (classFile.getAttribute(SignatureAttribute.tag) as? SignatureAttribute)?.signature
+
+    private val classSignature: SignatureAttribute.ClassSignature? by lazy {
+        signature?.let {
+            try {
+                SignatureAttribute.toClassSignature(it)
+            } catch (e: BadBytecode) {
+                null
+            }
+        }
+    }
+
+    /**
+     * Calls and object creations in all method bodies, constructors and lambdas included. Methods that
+     * entity enhancement added are left out, like in [methods].
+     */
+    val instructions: List<Instruction> by lazy { InstructionScanner.scan(this, classFile) }
+
+    /** Names of the class's type parameters, e.g. `[T, ID]`. */
+    internal val typeParameterNames: List<String> by lazy {
+        classSignature?.parameters.orEmpty().map { it.name }
+    }
+
+    /** Superclass and interfaces with their type arguments, as declared. */
+    internal val genericSupertypes: List<GenericType> by lazy {
+        val classSignature = classSignature
+        if (classSignature == null) {
+            (listOfNotNull(superclassName) + interfaceNames).map { GenericType(it, emptyList()) }
+        } else {
+            (listOfNotNull(classSignature.superClass) + classSignature.interfaces).map(GenericType::of)
+        }
+    }
 
     val simpleName: String
         get() = name.substringAfterLast('.').substringAfterLast('$')
@@ -124,6 +157,10 @@ class FieldInfo internal constructor(override val declaringClass: ClassInfo, fie
 
     override val isStatic: Boolean = field.accessFlags and AccessFlag.STATIC != 0
 
+    val isPublic: Boolean = field.accessFlags and AccessFlag.PUBLIC != 0
+
+    val isFinal: Boolean = field.accessFlags and AccessFlag.FINAL != 0
+
     override val annotations: List<AnnotationInfo> = Annotations.read(field::getAttribute)
 
     override fun toString(): String = displayName
@@ -135,6 +172,25 @@ class MethodInfo internal constructor(override val declaringClass: ClassInfo, me
     val descriptor: String = method.descriptor
 
     override val isStatic: Boolean = method.accessFlags and AccessFlag.STATIC != 0
+
+    val isFinal: Boolean = method.accessFlags and AccessFlag.FINAL != 0
+
+    /** Return type as in source, without generics, e.g. `org.springframework.data.domain.Page` or `void`. */
+    val returnTypeName: String = Descriptors.returnTypeName(descriptor)
+
+    /** Parameter types as in source, without generics. */
+    val parameterTypeNames: List<String> = Descriptors.parameterTypeNames(descriptor)
+
+    /** True if the declared return type has type arguments, e.g. `Page<Customer>` but not a raw `Page`. */
+    val isReturnTypeParameterized: Boolean =
+        (method.getAttribute(SignatureAttribute.tag) as? SignatureAttribute)?.signature?.let { signature ->
+            try {
+                (SignatureAttribute.toMethodSignature(signature).returnType as? SignatureAttribute.ClassType)
+                    ?.typeArguments != null
+            } catch (e: BadBytecode) {
+                false
+            }
+        } ?: false
 
     override val annotations: List<AnnotationInfo> = Annotations.read(method::getAttribute)
 
@@ -244,5 +300,49 @@ internal object Annotations {
         is ArrayMemberValue -> value.value.orEmpty().map(::valueOf)
         is AnnotationMemberValue -> toInfo(value.value)
         else -> value.toString()
+    }
+}
+
+/** A supertype as declared in a class signature, e.g. `JmixDataRepository<Customer, UUID>`. */
+internal class GenericType(val name: String, val arguments: List<TypeArgument>) {
+
+    sealed interface TypeArgument {
+        data class Named(val name: String) : TypeArgument
+        data class Variable(val name: String) : TypeArgument
+        /** A wildcard. */
+        object Unknown : TypeArgument
+    }
+
+    companion object {
+        fun of(type: SignatureAttribute.ClassType): GenericType =
+            GenericType(type.name, type.typeArguments.orEmpty().map { argument ->
+                val argumentType = argument.type
+                when {
+                    argument.kind != ' ' || argumentType == null -> TypeArgument.Unknown
+                    argumentType is SignatureAttribute.TypeVariable -> TypeArgument.Variable(argumentType.name)
+                    argumentType is SignatureAttribute.ClassType -> TypeArgument.Named(argumentType.name)
+                    else -> TypeArgument.Named(argumentType.toString())
+                }
+            })
+    }
+}
+
+/** Reads JVM method descriptors such as `(Ljava/lang/String;I)V`. */
+internal object Descriptors {
+
+    fun returnTypeName(descriptor: String): String =
+        Descriptor.toClassName(descriptor.substring(descriptor.indexOf(')') + 1))
+
+    fun parameterTypeNames(descriptor: String): List<String> {
+        val result = mutableListOf<String>()
+        val end = descriptor.indexOf(')')
+        var index = descriptor.indexOf('(') + 1
+        while (index in 1 until end) {
+            val start = index
+            while (descriptor[index] == '[') index++
+            index = if (descriptor[index] == 'L') descriptor.indexOf(';', index) + 1 else index + 1
+            result += Descriptor.toClassName(descriptor.substring(start, index))
+        }
+        return result
     }
 }

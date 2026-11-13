@@ -24,10 +24,17 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
 - Keep external dependencies to a minimum: the engine runs inside users' Gradle builds, where every
   library can clash. Add one only after agreeing on it, and relocate it in the plugin's `shadowJar`
   like Javassist (see "Packaging" in the design doc).
-- Rules read bytecode only through `ProjectClasses` (`io.jmix.lint.core.bytecode`). Never use
-  `javassist.*` in rules; extend `ProjectClasses` instead.
+- Rules read bytecode only through `ProjectClasses` (`io.jmix.lint.core.bytecode`), method bodies
+  through `ClassInfo.instructions`, and resources through `context.resources` (XML and `.properties`
+  with line numbers). Never use `javassist.*` or parse files in rules; extend those classes instead.
+- Both modules compile at Kotlin **API and language version 2.0**: the plugin runs on the Kotlin
+  standard library of the user's Gradle, which can be much older than the one we build with. Don't
+  raise it without raising the minimum Gradle version (see "Packaging" in the design doc).
 - Rule IDs are the **Jmix Studio inspection short names** (e.g. `JmixEntityIdMissing`). Take the name
-  and description from `jmix-studio.xml` / `jmix-flowui.xml` in the Studio repo.
+  and description from `jmix-studio.xml` / `jmix-flowui.xml` in the Studio repo. A rule with no Studio
+  inspection behind it gets an ID starting with `JmixLint` (e.g. `JmixLintMalformedXml`).
+- A rule that reads a new kind of XML file adds its root element to `MalformedXmlRule`, so a file that
+  can't be parsed is reported instead of skipped.
 - Classes may be **enhanced**: always for other modules and jars, and for the module itself on Jmix
   2.x, which enhances in place. `ClassInfo` already drops most generated members; a rule about methods
   enhancement can add (`equals`, `hashCode`, `toString`, `writeObject`, `readObject`) must also check
@@ -35,17 +42,21 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
 - A rule must never fail the whole run. Report findings; let the engine record unexpected exceptions.
 - New rules start with `WARNING` severity; moving to `ERROR` happens in a later release (see "Running
   with `check`" in the design doc). The same applies when a rule starts reporting more cases.
-- Every rule needs tests with **both Java and Kotlin** fixtures when it reads user code.
+- Every rule needs tests with **both Java and Kotlin** fixtures when it reads user code. Kotlin
+  compiles differently (final methods, lambdas, inlined `forEach`, `object` fields), so check both.
 - Rules live in `io.jmix.lint.core.rules.<area>` and are registered in `BuiltInRules`. Copy the logic and
   message from the Studio inspection; note any deliberate difference in the design doc.
 
 **Rule tests**
 - Fixtures are ordinary test sources in `io.jmix.lint.fixtures.<package>`, under both `src/test/java`
   and `src/test/kotlin` (Kotlin class names end in `Kt`, since both languages share the package).
-- Mark every line where a finding is expected with `// expect: <RuleId>`, then call
+- Resource fixtures (XML, `.properties`) go under `src/test/resources/io/jmix/lint/fixtures/<package>/`.
+- Mark every line where a finding is expected with `expect: <RuleId>` in a comment (`// expect: ...`,
+  `<!-- expect: ... -->`; several per line are fine). In `.properties` files, where a comment can't share
+  the line, put `# expect-next: <RuleId>` on the line before. Then call
   `RuleFixtures.assertMatchesExpectations(rule, "<package>")`. It checks files, lines and counts.
-- Jmix annotations are stubbed under `src/test/java/io/jmix/core/...` with the real names and members;
-  JPA and Bean Validation come from their real jars. Add a stub when a rule needs a new Jmix type.
+- Jmix, Spring and Vaadin types are stubbed under `src/test/java` with the real names and members;
+  JPA and Bean Validation come from their real jars. Add a stub when a rule needs a new type.
 - Report file paths relative to the **root** project, with `/` separators: use
   `LintContext.relativePath`, which adds the module's directory.
 
@@ -56,6 +67,8 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   results go stale.
 - `jmixLint` depends on the compile tasks only. Never make it depend on `classes`: that triggers
   entity enhancement.
+- Tasks of other plugins are looked up by name inside a provider, never while `jmixLint` is being
+  configured: they may not be registered yet.
 - Plugin code is compiled with `kotlin-dsl`, so `Action` lambdas use an implicit receiver (`this`),
   not `it`.
 - The plugin ships as one shaded jar (Shadow plugin). TestKit tests run against that jar, so a missing

@@ -5,11 +5,10 @@ Which Jmix Studio inspections can run in jmix-lint, and what it takes to port ea
 Source: the inspection registrations in the Studio repo (`jmix-studio.xml`, `jmix-flowui.xml`,
 `jmix-bpm.xml`, branch `master` at `84702fc4e2`, 2026-11-04). Studio has 93 inspections:
 
-- 9 are implemented: `JmixEntityIdMissing`, `JmixInstanceName`, `JmixFetchEntityAttribute`,
-  `JmixDuplicatedVersionAnnotation`, `JmixMandatoryAttributeUnlinkPolicy`,
-  `JmixEntityFieldWithoutAnnotation`, `JmixManualEqualsHashcodeListener`, `JmixDeclaringEnumClass`,
-  `JmixMappedSuperclassEntityWithoutInheritors` (see [DESIGN.md](DESIGN.md), "Rules");
-- 63 are candidates, listed below by area;
+- 25 are implemented: the 9 entity rules of the first batch and 16 of the second (see
+  [DESIGN.md](DESIGN.md), "Rules");
+- 47 are candidates, listed below by area. One of them, `JmixFlowViewController`, is partly
+  implemented;
 - 21 are not candidates (see the end of this document).
 
 ## How to read the tables
@@ -65,13 +64,8 @@ Inputs:
 
 | Name | ID | Description | Migration |
 |---|---|---|---|
-| Unused DataManager.save() result | `JmixUnusedSaveResult` | `DataManager.save()` result discarded; `saveWithoutReload()` avoids the reload. | **Easy** · instructions. A `save` call followed by `pop`. A lambda that returns the result compiles to a return, so it isn't reported. |
-| Persistent entity creation | `JmixIncorrectCreateEntity` | Entity created with its constructor instead of `DataManager` or `Metadata`. | **Easy** · instructions. `new` of a class annotated `@JmixEntity`, except `KeyValueEntity`. |
 | Manual assignment to injected field | `JmixReassignmentInjectVariable` | Assignment to a field the container injects. | **Easy** · instructions. `putfield` to an injected field; copy Studio's rule for what counts as injected (`SpringUtils.isInjected`). |
-| Invalid event listener | `JmixInvalidEventListener` | `@EventListener` or `@TransactionalEventListener` method declared `final` (the Kotlin default). | **Easy** · bytecode. The final flag in bytecode is exact, also after Kotlin's all-open plugin. |
 | Data load in row-level predicate policy | `JmixDataLoadInRowLevelPredicate` | Data loading inside a `@PredicateRowLevelPolicy` method, which runs for every row. | **Medium** · instructions. The predicate is a lambda: follow `invokedynamic` to the lambda method and look for `DataManager` or repository loads there. Lambdas are where ASM may be easier than Javassist (DESIGN.md, "Bytecode library"). |
-| Missing Pageable parameter in a query returning Page | `JmixRepositoryPageableParameterMissing` | Jmix data repository method returning `Page` without a `Pageable` parameter. | **Easy** · bytecode. Method signatures of repository interfaces. |
-| Data repository ID type does not match entity ID type | `JmixRepositoryIdType` | Repository ID type argument differs from the type of the entity's ID attribute. | **Easy** · bytecode. Generic signature of `JmixDataRepository<E, ID>` and the entity's ID field. |
 | Usage of Jmix @Internal elements | `JmixInternalElementUsage` | Application code uses Jmix API marked `@Internal`. | **Medium** · bytecode, classpath. The annotation has runtime retention, so library classes carry it. Check the types in supertypes, annotations, fields, method signatures and local variables (local variable table) of project classes. |
 | Usage of Jmix @Experimental elements | `JmixExperimentalElementUsage` | Application code uses Jmix API marked `@Experimental`. | **Medium** · bytecode, classpath. Same rule as `JmixInternalElementUsage` with another annotation. |
 | RuntimeException created without a message | `JmixRuntimeException` | `new RuntimeException()` with no message, or with a cause only. | **Easy** · instructions. Off by default in Studio; generic Java style, low priority. |
@@ -104,44 +98,29 @@ in bytecode.
 |---|---|---|---|
 | Localized message not found | `JmixDataModelLocalizedMessageMissing` | Entity, enum or attribute without a localized message. | **Medium** · bytecode, properties. Classes and attributes from bytecode, keys from the module's message bundles. Useful for agents: new entities often come without messages. |
 | Multiple attribute localized messages not found | `JmixDataModelAttributesLocalizationMissing` | Class with two or more attributes missing messages, reported once per class. | **Medium** · bytecode, properties. Same data as `JmixDataModelLocalizedMessageMissing`. Studio has it for a bulk quick fix; in a linter it mostly duplicates that rule, so port one of the two. |
-| Missing message bundle file | `MissingMessagePropertyFileInspection` | Module without a `messages_xx.properties` file for a locale in `jmix.core.available-locales`. | **Easy** · properties. Read the locales from `application.properties` (or `.yml`) and list the bundle files. |
-| Duplicate message key in message bundles | `DuplicateMessageKeyInspection` | Same key in two message bundles of the same locale in a module. | **Easy** · properties. |
 
 ## Fetch plans
 
 Shared fetch plans live in fetch plan config files (`fetch-plans.xml`, set by
-`jmix.core.fetch-plans-config`). Studio checks them and Classic UI descriptors; only the last two
-rules also check Flow view descriptors.
+`jmix.core.fetch-plans-config`). The four plain fetch plan config checks are implemented.
+`JmixFetchPlanEntityReference` checks the config files and Classic UI descriptors; the other two also
+check Flow view descriptors.
 
 | Name | ID | Description | Migration |
 |---|---|---|---|
-| Required "class" attribute of the fetch plan | `JmixFetchPlanClassAttribute` | `fetchPlan` without a `class` attribute. | **Easy** · XML. |
-| Required "name" attribute of the fetch plan inside fetch plan config | `JmixFetchPlanNameAttribute` | `fetchPlan` without a `name` attribute in a fetch plan config. | **Easy** · XML. |
-| Duplicate fetch plan property | `JmixDuplicateFetchPlanProperty` | Property declared twice in one fetch plan. | **Easy** · XML. |
-| Fetch plan name already exist for entity | `JmixDuplicateFetchPlanName` | Same fetch plan name for the same entity in another fetch plan config. | **Easy** · XML, across the module's config files. |
 | Fetch plan property does not point to entity | `JmixFetchPlanEntityReference` | Property with nested properties or a `fetchPlan` attribute that isn't a reference. | **Medium** · XML, bytecode. Resolve property types through the entity classes. |
 | Unnecessary fetch plan property | `JmixUnnecessaryFetchPlanProperty` | Property already included by the extended fetch plan (`_base`, `_instance_name`, ...). | **Medium** · XML, bytecode. Replicate the contents of Jmix's built-in fetch plans and `extends`. Also covers Flow view descriptors. |
 | Attribute is not included into the fetch plan | `JmixAttributeNotExistsInFetchPlan` | UI component shows an attribute that its container's fetch plan doesn't load. | **Hard** · XML, bytecode. Needs to know which component attributes bind entity properties (Studio's component library) plus fetch plan resolution. Valuable but costly. |
-
-## Menu
-
-| Name | ID | Description | Migration |
-|---|---|---|---|
-| Duplicated menu item | `JmixDuplicatedMenuItem` | Same item twice in `menu.xml`. | **Easy** · XML. Studio level: `ERROR`. |
-| Menu item icon | `JmixMenuItemIcon` | `icon` element without exactly one child, or with an empty icon attribute. | **Easy** · XML. Studio level: `ERROR`. |
 
 ## Views (Flow UI)
 
 | Name | ID | Description | Migration |
 |---|---|---|---|
 | View descriptor semantics | `JmixFlowViewDescriptor` | Semantic errors the XSD can't express: misplaced components, conflicting attributes, broken data references, duplicate ids and property names, component-specific rules. | **Hard** as a whole, **Easy** to **Medium** in parts. Structure checks need Studio's component metadata. Duplicate ids and property names, id naming, `dataStore`, loaders and queries are plain XML (plus entity classes) and can be ported first. |
-| View controller semantics | `JmixFlowViewController` | Duplicated `@Route` value; fragment controller type that doesn't match the descriptor's content. | **Easy** for duplicated routes (bytecode, project-wide). **Hard** for the fragment type: it maps the root XML element to a component class. |
-| Non-constant CSS class field in @ThemeUtilityClasses | `JmixFlowThemeUtilityClasses` | Non-constant `String` field in a `@ThemeUtilityClasses` class. | **Easy** · bytecode. |
+| View controller semantics | `JmixFlowViewController` | Duplicated `@Route` value; fragment controller type that doesn't match the descriptor's content. | **Partly implemented**: duplicated routes within the module. Left: routes of other modules and add-ons (project-wide, classpath index) and the fragment type, which is **Hard**: it maps the root XML element to a component class. |
 | Incorrect "provided" attribute of data containers and loaders | `JmixProvidedAttributeForFragmentInspection` | `provided` on a data container or loader outside a fragment descriptor. | **Easy** · XML. Covers Flow and Classic fragments. |
 | Non-appropriate operation type for the property | `JmixPropertyFilterOperation` | `propertyFilter` operation that doesn't fit the property type. | **Medium** · XML, bytecode. Property type through the container's entity class; copy Studio's operation table. |
 | UI Controller class annotations problems | `JmixUiControllerClassAnnotations` | `@EditedEntityContainer` or `@LookupComponent` naming a missing id, or used outside a UI controller. | **Medium** · bytecode, XML. Find the descriptor from `@ViewDescriptor` and check the ids. |
-| @Transactional in a view or fragment | `TransactionalAnnotationUsageInspection` | `@Transactional` in a view or fragment controller, where it has no effect. | **Easy** · bytecode. Controllers found by superclass (`View`, `Fragment`). |
-| Manually created UI component | `JmixIncorrectCreateGuiComponent` | Jmix UI component created with its constructor instead of `UiComponents.create()`. | **Easy** · instructions. `new` of an `io.jmix.*` class that extends Vaadin's `Component`. |
 | Too many ComponentRenderers in grid | `JmixTooManyComponentRenderersInGrid` | Grid with more than 3 `ComponentRenderer`s. | **Medium** · bytecode, instructions. `@Supply` renderer methods are easy to count; `addComponentColumn` calls need the grid field each call is made on. |
 | Invalid event handler | `JmixInvalidEventHandler` | `@Subscribe` method with a wrong signature, an unknown target, or a target in a lazy tab. | **Medium** for target checks (bytecode, XML ids). **Hard** for the expected event type, which comes from Studio's component library. |
 | Screen controller injects | `JmixScreenControllerInjects` | Injected field whose type doesn't match the descriptor element, missing component, component in a lazy tab. | **Hard** · bytecode, XML. Needs the XML element to class mapping from Studio's component library. |
@@ -159,10 +138,10 @@ rules also check Flow view descriptors.
 
 Most candidates need one of these, so each is worth building once:
 
-1. **Instruction scanning**: a helper over Javassist's `CodeIterator` for calls, `new`, `putfield` and
-   discarded results, plus lambda targets of `invokedynamic`.
-2. **Resource model**: find view descriptors, fetch plan configs, `menu.xml`, BPMN files and message
-   bundles in the resource dirs, and parse XML with line numbers.
+1. **Instruction scanning** (calls with dropped results and `new` are done, as
+   `ClassInfo.instructions`): still missing are `putfield` and the lambda targets of `invokedynamic`.
+2. **Resource model** (done, as `ProjectResources`): XML and `.properties` files with line numbers,
+   menu and fetch plan configs, message bundles. View descriptors and BPMN files come next.
 3. **Application properties**: `jmix.core.available-locales`, `jmix.core.fetch-plans-config`, menu
    config, datasource URLs.
 4. **Classpath index**: annotated classes in dependencies (entities, `@DatatypeDef`,
@@ -170,19 +149,6 @@ Most candidates need one of these, so each is worth building once:
 5. **Project-wide checks**: the root report planned in DESIGN.md ("Multi-module builds").
 6. **Component library**: Studio's XML element to class mapping with events and extension points.
    Only the **Hard** rules need it; out of scope for now.
-
-## Suggested next batch
-
-Easy rules that need no new infrastructure beyond instruction scanning and XML parsing:
-
-- application code: `JmixUnusedSaveResult`, `JmixIncorrectCreateEntity`, `JmixRepositoryIdType`,
-  `JmixRepositoryPageableParameterMissing`, `JmixInvalidEventListener`;
-- views: `TransactionalAnnotationUsageInspection`, `JmixIncorrectCreateGuiComponent`,
-  `JmixFlowThemeUtilityClasses`, duplicated routes from `JmixFlowViewController`;
-- XML and properties: `JmixDuplicatedMenuItem`, `JmixMenuItemIcon`, the four plain fetch plan checks,
-  `DuplicateMessageKeyInspection`, `MissingMessagePropertyFileInspection`.
-
-Then `JmixDataModelLocalizedMessageMissing`, the first rule that joins classes with resources.
 
 ## Not candidates
 
