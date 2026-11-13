@@ -141,30 +141,55 @@ Javassist, or the enhancer would silently run on ours.
 - Kept in mind: running the engine through Gradle's Worker API with classloader or process isolation,
   for example if `ClassPool` memory in the Gradle daemon becomes a problem on large projects.
 
-## The `jmixLint` task
+## The `jmixLint` and `jmixLintAnalyze` tasks
+
+Decided (2026-11-13): the work is split into two tasks.
+
+- **`jmixLintAnalyze`** runs the rules and writes the reports. It is cacheable. It doesn't print the
+  findings and doesn't fail on them. It has no group, so `gradle tasks` doesn't list it.
+- **`jmixLint`** is what users and agents run. It depends on `jmixLintAnalyze`, reads the JSON report,
+  prints the findings and the summary, and fails the build when a finding is at or above `failOnSeverity`
+  (default `ERROR`), unless `ignoreFailures = true`. It is an `@UntrackedTask`: it runs every time and
+  takes milliseconds.
+
+Why two: a task that is up to date or comes from the build cache doesn't run its action, so it prints
+nothing. As one cacheable task, `jmixLint` showed the findings on the first run only; every run after
+that said `BUILD SUCCESSFUL` and looked clean, although the reports still held the warnings. The split
+also means that:
+
+- a run that fails on findings doesn't repeat the analysis next time (a failed task is never up to date);
+- `failOnSeverity` and `ignoreFailures` aren't inputs of the analysis, so changing them doesn't rerun it;
+- the planned root report (see "Multi-module builds") can consume the modules' analysis output.
+
+`jmixLint` reads the report with Groovy's `JsonSlurper`, which comes with Gradle, so the plugin still
+bundles no JSON library. Checked on Gradle 8.14.3 (Groovy 3) and 9.8.2 (Groovy 4).
+
+Not chosen: making the single task never up to date (it gives up caching, and the analysis gets slower
+as rules are added), telling users to read the JSON report (the console is where people and agents look
+first), and Gradle's Problems API or a build-end listener (more machinery, on APIs that differ between
+Gradle 8 and 9).
+
+`jmixLintAnalyze`:
 
 - Cacheable and configuration-cache compatible, following `EnhancingTask`: typed task, annotated
   properties, values set at configuration time, no `Project` access while running.
 - **Every file and setting the task reads is a declared input.** `EnhancingTask` keeps resource dirs
   and some settings `@Internal`, so it can stay up to date with stale output; don't repeat that here.
 - The compile tasks to depend on and `enhanceJmixMain` to run after are looked up by name when the task
-  graph is built, through a provider. `jmixLint` can be configured before a plugin applied later (Kotlin,
+  graph is built, through a provider. The task can be configured before a plugin applied later (Kotlin,
   `io.jmix`) has registered its tasks, for example when a build script calls `tasks.all { }`. A task
   collection (`tasks.matching`, `tasks.named { }`) as the dependency would work too, but it configures
   every task of the project.
-- Inputs: raw classes, source dirs, resource dirs, compile classpath, disabled rules,
-  `failOnSeverity`, `ignoreFailures`, the module's Gradle path and its directory relative to the root
-  project (both end up in the reports).
+- Inputs: raw classes, source dirs, resource dirs, compile classpath, disabled rules, the module's
+  Gradle path and its directory relative to the root project (both end up in the reports).
 - **Resource dirs under the build directory are skipped.** Vaadin adds `build/vaadin-generated` to the
   main resources as a plain directory, written by `vaadinPrepareFrontend`, which only `processResources`
   depends on. Declaring it as an input made Gradle fail any build that runs both tasks (`classes
   jmixLint`, `build` with `runOnCheck`). Depending on `processResources` instead would run Vaadin's
   frontend preparation on every lint, and rules are meant for hand-written resources anyway. Source
-  dirs are kept as they are: anything generating sources runs before the compile tasks `jmixLint`
+  dirs are kept as they are: anything generating sources runs before the compile tasks the analysis
   depends on.
 - Outputs: `build/reports/jmix-lint/jmix-lint.json` and `jmix-lint.sarif`.
-- Fails the build when a finding is at or above `failOnSeverity` (default `ERROR`), unless
-  `ignoreFailures = true`.
 
 ## Source sets
 
@@ -184,7 +209,8 @@ doesn't need to change.
 
 Decided (2026-11-11): **one task and one report per module**, with paths that make sense from the root.
 
-- Every module that applies the plugin and the Java plugin gets its own `jmixLint`, cached and run in
+- Every module that applies the plugin and the Java plugin gets its own `jmixLint` (with its
+  `jmixLintAnalyze`), cached and run in
   parallel. Its reports go to `<module>/build/reports/jmix-lint/`.
 - File paths in reports and console output are relative to the **root project**, and every finding
   carries the module's Gradle path (`"module": ":core"`). SARIF has the module in the run's
@@ -382,7 +408,8 @@ All Studio inspections that are candidates, with effort and migration notes, are
 
 ## Output and agent usage
 
-- Console: a summary line plus one line per finding (`file:line: SEVERITY [RuleId] message`).
+- Console: a summary line plus one line per finding (`file:line: SEVERITY [RuleId] message`), printed
+  by `jmixLint` on every run, also when the analysis is up to date or comes from the build cache.
 - JSON: small, stable format for agents (`module`; `findings[]` with module, rule ID, severity,
   message, file, line, column, target; `ruleFailures[]`). Paths are relative to the root project.
 - SARIF 2.1.0: for CI and code-scanning tools.
@@ -399,3 +426,8 @@ All Studio inspections that are candidates, with effort and migration notes, are
 - **Kotlin classes without `io.jmix`.** The plugin relies on `io.jmix` redirecting Kotlin output into
   the Java classes dir. Modules without it would need the Kotlin output dir as well.
 - **Distribution:** Gradle Plugin Portal or the Jmix repository; versioning against Jmix releases.
+- **A cap on printed findings.** `jmixLint` now prints every finding on every run. A project with
+  hundreds of warnings floods the console each time, and an agent's context with it. Proposal: print
+  the first N findings (for example 50), then "and M more, see the report"; the summary line and the
+  reports stay complete. To decide: whether to cap at all, the default, and whether it is configurable
+  in `jmixLint { }`. To be revisited.

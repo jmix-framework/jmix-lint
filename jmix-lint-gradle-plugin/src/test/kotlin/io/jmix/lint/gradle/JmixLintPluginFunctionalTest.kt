@@ -76,17 +76,56 @@ class JmixLintPluginFunctionalTest {
         val executed = runner("jmixLint", "enhanceJmixMain", "--configuration-cache").build().tasks.map { it.path }
 
         assertTrue(":compileKotlin" in executed) { executed.toString() }
-        assertTrue(executed.indexOf(":enhanceJmixMain") < executed.indexOf(":jmixLint")) { executed.toString() }
+        assertTrue(executed.indexOf(":enhanceJmixMain") < executed.indexOf(":jmixLintAnalyze")) { executed.toString() }
     }
 
     @Test
-    fun `reuses the configuration cache and is up to date on the second run`() {
+    fun `reuses the configuration cache, and the analysis is up to date on the second run`() {
         runner("jmixLint", "--configuration-cache").build()
 
         val second = runner("jmixLint", "--configuration-cache").build()
 
         assertTrue(second.output.contains("Reusing configuration cache."))
-        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":jmixLint")?.outcome)
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":jmixLintAnalyze")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, second.task(":jmixLint")?.outcome)
+    }
+
+    @Test
+    fun `prints the findings on every run, also when the analysis is up to date or comes from the build cache`() {
+        projectDir.resolve("settings.gradle")
+            .appendText("buildCache { local { directory = new File(rootDir, 'build-cache') } }\n")
+        writeMalformedMenu()
+
+        val first = runner("jmixLint", "--build-cache").build()
+        val second = runner("jmixLint", "--build-cache").build()
+        projectDir.resolve("build").deleteRecursively()
+        val third = runner("jmixLint", "--build-cache").build()
+
+        assertEquals(TaskOutcome.SUCCESS, first.task(":jmixLintAnalyze")?.outcome)
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":jmixLintAnalyze")?.outcome)
+        assertEquals(TaskOutcome.FROM_CACHE, third.task(":jmixLintAnalyze")?.outcome)
+        for (result in listOf(first, second, third)) {
+            assertEquals(TaskOutcome.SUCCESS, result.task(":jmixLint")?.outcome)
+            assertTrue(result.output.contains("src/main/resources/com/company/menu.xml:3: WARNING [JmixLintMalformedXml]"))
+            assertTrue(result.output.contains("0 errors, 1 warnings, 0 infos. Report: "))
+        }
+    }
+
+    @Test
+    fun `a failing run fails again without repeating the analysis`() {
+        writeMalformedMenu()
+        projectDir.resolve("build.gradle").appendText(
+            "\njmixLint {\n    failOnSeverity = io.jmix.lint.core.Severity.WARNING\n}\n"
+        )
+
+        val first = runner("jmixLint").buildAndFail()
+        val second = runner("jmixLint").buildAndFail()
+
+        assertEquals(TaskOutcome.SUCCESS, first.task(":jmixLintAnalyze")?.outcome)
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":jmixLintAnalyze")?.outcome)
+        assertEquals(TaskOutcome.FAILED, second.task(":jmixLint")?.outcome)
+        assertTrue(second.output.contains("[JmixLintMalformedXml]"))
+        assertTrue(second.output.contains("Jmix Lint found 1 problem(s) with severity WARNING or higher"))
     }
 
     @Test
@@ -183,7 +222,8 @@ class JmixLintPluginFunctionalTest {
 
         assertEquals(TaskOutcome.SUCCESS, first.task(":jmixLint")?.outcome)
         assertTrue(second.output.contains("Reusing configuration cache."))
-        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":jmixLint")?.outcome)
+        assertEquals(TaskOutcome.UP_TO_DATE, second.task(":jmixLintAnalyze")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, second.task(":jmixLint")?.outcome)
     }
 
     @Test
@@ -219,6 +259,14 @@ class JmixLintPluginFunctionalTest {
         val result = runner("tasks", "--all").build()
 
         assertFalse(result.output.contains("jmixLint"))
+    }
+
+    /** A finding that needs no library: a menu file with a tag that isn't closed. */
+    private fun writeMalformedMenu() {
+        projectDir.resolve("src/main/resources/com/company/menu.xml").apply {
+            parentFile.mkdirs()
+            writeText("<menu-config>\n    <item id=\"customers\">\n</menu-config>\n")
+        }
     }
 
     private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()

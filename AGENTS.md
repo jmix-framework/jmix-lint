@@ -4,13 +4,15 @@ Guidelines for AI agents working on **this repository**: Jmix Lint, a Gradle plu
 subset of the Jmix Studio inspections outside the IDE, for AI agents and CI.
 
 Read [docs/DESIGN.md](docs/DESIGN.md) before changing behaviour. Update it when a decision changes.
+Known problems that aren't fixed yet are in [docs/REVIEW.md](docs/REVIEW.md); delete an item there when
+you fix it.
 
 ## Module layout
 
 | Module | Package | What it is |
 |---|---|---|
 | `jmix-lint-core` | `io.jmix.lint.core` | Analysis engine: rule API, findings, JSON/SARIF reporters, built-in rules. **No Gradle dependencies**, so a CLI or MCP server can reuse it. |
-| `jmix-lint-gradle-plugin` | `io.jmix.lint.gradle` | Gradle plugin `io.jmix.lint`: the `jmixLint` task and the `jmixLint { }` extension. |
+| `jmix-lint-gradle-plugin` | `io.jmix.lint.gradle` | Gradle plugin `io.jmix.lint`: the `jmixLint` and `jmixLintAnalyze` tasks and the `jmixLint { }` extension. |
 
 Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.properties](gradle.properties).
 
@@ -65,9 +67,13 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   properties, values wired at configuration time, no `Project` access in task actions.
 - Declare **every** file and setting a task reads as an input; otherwise cached or up-to-date
   results go stale.
-- `jmixLint` depends on the compile tasks only. Never make it depend on `classes`: that triggers
+- Two tasks: `jmixLintAnalyze` runs the rules and writes the reports (cacheable, prints nothing);
+  `jmixLint` prints the findings from the JSON report and fails the build, on every run. Keep it that
+  way: output printed by a cacheable task is lost when the task is up to date or comes from the build
+  cache. Whatever `jmixLint` shows must be in the JSON report.
+- `jmixLintAnalyze` depends on the compile tasks only. Never make it depend on `classes`: that triggers
   entity enhancement.
-- Tasks of other plugins are looked up by name inside a provider, never while `jmixLint` is being
+- Tasks of other plugins are looked up by name inside a provider, never while a task is being
   configured: they may not be registered yet.
 - Plugin code is compiled with `kotlin-dsl`, so `Action` lambdas use an implicit receiver (`this`),
   not `it`.

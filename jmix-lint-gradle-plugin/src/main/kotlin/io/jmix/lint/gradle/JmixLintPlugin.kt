@@ -1,6 +1,7 @@
 package io.jmix.lint.gradle
 
 import io.jmix.lint.core.Severity
+import io.jmix.lint.core.report.JsonReporter
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.plugins.JavaPlugin
@@ -29,9 +30,9 @@ class JmixLintPlugin : Plugin<Project> {
             .sourceSets.getByName(SourceSet.MAIN_SOURCE_SET_NAME)
         val compileTaskNames = COMPILED_LANGUAGES.map { main.getCompileTaskName(it) }
 
-        val lintTask = project.tasks.register(TASK_NAME, JmixLintTask::class.java) {
-            group = LifecycleBasePlugin.VERIFICATION_GROUP
-            description = "Checks the project with Jmix Studio inspection rules."
+        // No group: it stays out of the 'tasks' listing. Users run jmixLint.
+        val analyzeTask = project.tasks.register(ANALYZE_TASK_NAME, JmixLintAnalyzeTask::class.java) {
+            description = "Runs the Jmix Lint rules and writes the reports. Run $TASK_NAME to see the findings."
 
             // The io.jmix plugin compiles Java, Kotlin and Groovy into this directory. Since Jmix 3.0 it
             // points sourceSets.main.output.classesDirs to an enhanced copy, so depending on the compile
@@ -55,8 +56,6 @@ class JmixLintPlugin : Plugin<Project> {
             })
             compileClasspath.from(main.compileClasspath)
             disabledRules.set(extension.disabledRules)
-            failOnSeverity.set(extension.failOnSeverity)
-            ignoreFailures.set(extension.ignoreFailures)
             projectDirectory.set(project.layout.projectDirectory)
             modulePath.set(project.path)
             moduleDirectory.set(
@@ -64,6 +63,16 @@ class JmixLintPlugin : Plugin<Project> {
                     .replace(File.separatorChar, '/')
             )
             reportsDir.set(extension.reportsDir)
+        }
+
+        val lintTask = project.tasks.register(TASK_NAME, JmixLintTask::class.java) {
+            group = LifecycleBasePlugin.VERIFICATION_GROUP
+            description = "Checks the project with Jmix Studio inspection rules."
+
+            // The analysis task's output, so this task depends on it
+            jsonReport.set(analyzeTask.flatMap { it.reportsDir.file(JsonReporter.FILE_NAME) })
+            failOnSeverity.set(extension.failOnSeverity)
+            ignoreFailures.set(extension.ignoreFailures)
         }
 
         project.tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) {
@@ -74,6 +83,7 @@ class JmixLintPlugin : Plugin<Project> {
     companion object {
         const val EXTENSION_NAME = "jmixLint"
         const val TASK_NAME = "jmixLint"
+        const val ANALYZE_TASK_NAME = "jmixLintAnalyze"
 
         private val COMPILED_LANGUAGES = listOf("java", "kotlin", "groovy")
         private val ENHANCE_TASK_NAMES = listOf("enhanceJmixMain")

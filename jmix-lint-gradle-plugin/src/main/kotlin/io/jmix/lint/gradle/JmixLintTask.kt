@@ -1,63 +1,37 @@
 package io.jmix.lint.gradle
 
-import io.jmix.lint.core.BuiltInRules
+import groovy.json.JsonSlurper
 import io.jmix.lint.core.Finding
-import io.jmix.lint.core.LintContext
-import io.jmix.lint.core.LintEngine
-import io.jmix.lint.core.LintResult
+import io.jmix.lint.core.Location
+import io.jmix.lint.core.RuleFailure
 import io.jmix.lint.core.Severity
-import io.jmix.lint.core.bytecode.ProjectClasses
-import io.jmix.lint.core.report.JsonReporter
-import io.jmix.lint.core.report.SarifReporter
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
-import org.gradle.api.file.ConfigurableFileCollection
-import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
-import org.gradle.api.provider.SetProperty
-import org.gradle.api.tasks.CacheableTask
-import org.gradle.api.tasks.Classpath
-import org.gradle.api.tasks.IgnoreEmptyDirectories
 import org.gradle.api.tasks.Input
-import org.gradle.api.tasks.InputFiles
-import org.gradle.api.tasks.Internal
-import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
+import org.gradle.api.tasks.UntrackedTask
 import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Runs the Jmix Lint rules and writes JSON and SARIF reports.
+ * Prints the findings of [JmixLintAnalyzeTask] and fails the build when they are severe enough.
  *
- * Must stay configuration-cache compatible: no `Project` access in the task action, and every file
- * or setting it reads is declared as an input.
+ * It runs every time. The analysis is cached, and a task that is up to date or comes from the build
+ * cache prints nothing: in one task, the findings would show on the first run only, and the following
+ * runs would look clean.
  */
-@CacheableTask
+@UntrackedTask(because = "Prints the findings on every run")
 abstract class JmixLintTask : DefaultTask() {
 
-    /** The project's classes as compiled, before entity enhancement. */
-    @get:InputFiles
-    @get:IgnoreEmptyDirectories
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val classesDirs: ConfigurableFileCollection
-
-    @get:InputFiles
-    @get:IgnoreEmptyDirectories
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val sourceDirs: ConfigurableFileCollection
-
-    @get:InputFiles
-    @get:IgnoreEmptyDirectories
-    @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val resourceDirs: ConfigurableFileCollection
-
-    @get:Classpath
-    abstract val compileClasspath: ConfigurableFileCollection
-
-    @get:Input
-    abstract val disabledRules: SetProperty<String>
+    /** The JSON report written by [JmixLintAnalyzeTask]. */
+    @get:InputFile
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val jsonReport: RegularFileProperty
 
     @get:Input
     abstract val failOnSeverity: Property<Severity>
@@ -65,62 +39,26 @@ abstract class JmixLintTask : DefaultTask() {
     @get:Input
     abstract val ignoreFailures: Property<Boolean>
 
-    /** Only used to make reported paths relative, so it doesn't affect the cache key. */
-    @get:Internal
-    abstract val projectDirectory: DirectoryProperty
-
-    /** Gradle path of the module, e.g. `:core`. Written to the reports. */
-    @get:Input
-    abstract val modulePath: Property<String>
-
-    /** The module's directory relative to the root project. Reported file paths start with it. */
-    @get:Input
-    abstract val moduleDirectory: Property<String>
-
-    @get:OutputDirectory
-    abstract val reportsDir: DirectoryProperty
-
     @TaskAction
-    fun lint() {
-        val context = LintContext(
-            projectDir = projectDirectory.get().asFile.toPath(),
-            classesDirs = classesDirs.existingPaths(),
-            sourceDirs = sourceDirs.existingPaths(),
-            resourceDirs = resourceDirs.existingPaths(),
-            classpath = compileClasspath.existingPaths(),
-            module = modulePath.get(),
-            moduleDir = moduleDirectory.get(),
-        )
-        logger.info(
-            "Jmix Lint: ${context.classes.names.size} project classes, using Javassist ${ProjectClasses.libraryVersion}"
-        )
-        val result = LintEngine(BuiltInRules.all).run(context, disabledRules.get())
+    fun report() {
+        val reportFile = jsonReport.get().asFile.toPath()
+        val report = read(reportFile)
 
-        val reportsPath = reportsDir.get().asFile.toPath()
-        Files.createDirectories(reportsPath)
-        val jsonReport = reportsPath.resolve(JsonReporter.FILE_NAME)
-        Files.writeString(jsonReport, JsonReporter.render(result))
-        Files.writeString(reportsPath.resolve(SarifReporter.FILE_NAME), SarifReporter.render(result))
-
-        logResult(result, jsonReport)
+        report.findings.forEach { logger.lifecycle(format(it)) }
+        report.ruleFailures.forEach { logger.warn("Jmix Lint rule ${it.ruleId} failed: ${it.message}") }
+        logger.lifecycle(
+            "Jmix Lint: ${report.ruleCount} rules, ${report.count(Severity.ERROR)} errors, " +
+                "${report.count(Severity.WARNING)} warnings, ${report.count(Severity.INFO)} infos. " +
+                "Report: $reportFile"
+        )
 
         val threshold = failOnSeverity.get()
-        val failing = result.findingsAtLeast(threshold)
-        if (failing.isNotEmpty() && !ignoreFailures.get()) {
+        val failing = report.findings.count { it.severity >= threshold }
+        if (failing > 0 && !ignoreFailures.get()) {
             throw GradleException(
-                "Jmix Lint found ${failing.size} problem(s) with severity $threshold or higher. See $jsonReport"
+                "Jmix Lint found $failing problem(s) with severity $threshold or higher. See $reportFile"
             )
         }
-    }
-
-    private fun logResult(result: LintResult, jsonReport: Path) {
-        result.findings.forEach { logger.lifecycle(format(it)) }
-        result.ruleFailures.forEach { logger.warn("Jmix Lint rule ${it.ruleId} failed: ${it.message}") }
-        logger.lifecycle(
-            "Jmix Lint: ${result.rules.size} rules, ${result.count(Severity.ERROR)} errors, " +
-                "${result.count(Severity.WARNING)} warnings, ${result.count(Severity.INFO)} infos. " +
-                "Report: $jsonReport"
-        )
     }
 
     private fun format(finding: Finding): String {
@@ -131,6 +69,37 @@ abstract class JmixLintTask : DefaultTask() {
         return "$where: ${finding.severity} [${finding.ruleId}] ${finding.message}"
     }
 
-    private fun ConfigurableFileCollection.existingPaths(): List<Path> =
-        files.filter { it.exists() }.map { it.toPath() }
+    private class Report(val ruleCount: Int, val findings: List<Finding>, val ruleFailures: List<RuleFailure>) {
+        fun count(severity: Severity): Int = findings.count { it.severity == severity }
+    }
+
+    /**
+     * Reads what `JsonReporter` wrote. Groovy's JSON parser comes with Gradle, so the plugin needs no JSON
+     * library of its own.
+     */
+    private fun read(file: Path): Report {
+        val json = JsonSlurper().parseText(Files.readString(file)) as Map<*, *>
+        return Report(
+            ruleCount = (json["rules"] as? List<*>).orEmpty().size,
+            findings = json.objects("findings").map { finding ->
+                Finding(
+                    ruleId = finding.string("ruleId").orEmpty(),
+                    severity = Severity.valueOf(finding.string("severity") ?: Severity.WARNING.name),
+                    message = finding.string("message").orEmpty(),
+                    location = finding.string("file")?.let { Location(it, finding.int("line"), finding.int("column")) },
+                    target = finding.string("target"),
+                )
+            },
+            ruleFailures = json.objects("ruleFailures").map {
+                RuleFailure(it.string("ruleId").orEmpty(), it.string("message").orEmpty())
+            },
+        )
+    }
+
+    private fun Map<*, *>.objects(key: String): List<Map<*, *>> =
+        (this[key] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+
+    private fun Map<*, *>.string(key: String): String? = this[key] as? String
+
+    private fun Map<*, *>.int(key: String): Int? = (this[key] as? Number)?.toInt()
 }
