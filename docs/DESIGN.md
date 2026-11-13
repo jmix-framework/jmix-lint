@@ -298,7 +298,7 @@ Application code, from signatures and method bodies:
 
 | Rule | Checks |
 |---|---|
-| `JmixUnusedSaveResult` | `DataManager` / `UnconstrainedDataManager` `save()` whose result is dropped, except `save(SaveContext)` |
+| `JmixUnusedSaveResult` | `DataManager` / `UnconstrainedDataManager` `save()` whose result is dropped, except `save(SaveContext)`. Only if the project's Jmix has `saveWithoutReload()` (since 2.6) |
 | `JmixIncorrectCreateEntity` | `new` of a `@JmixEntity` class, except `KeyValueEntity` |
 | `JmixRepositoryIdType` | Repository ID type argument that differs from the entity's ID attribute type (boxed) |
 | `JmixRepositoryPageableParameterMissing` | Jmix data repository method returning `Page<...>` without a `Pageable` parameter |
@@ -334,6 +334,10 @@ Known differences from Studio:
   the same.
 - Field names containing `$` (compiler-generated, such as Kotlin's `name$delegate`) are ignored by
   `JmixEntityFieldWithoutAnnotation`.
+- `JmixUnusedSaveResult` isn't reported when the `DataManager` on the project's classpath has no
+  `saveWithoutReload()`: the method was added in Jmix 2.6 (`UnconstrainedDataManager`, jmix commit
+  `2c73991b02`, issue #4377), and before that there is nothing to suggest. Studio reports it from Jmix 2.0
+  on, with a suggestion and a quick fix that don't compile on 2.0–2.5.
 - `JmixUnusedSaveResult` also reports a dropped result in a lambda whose interface returns nothing, such
   as `forEach(e -> dataManager.save(e))` or Kotlin's `forEach { dataManager.save(it) }`. Studio treats
   the last expression of a lambda as used, but the reload is wasted just the same.

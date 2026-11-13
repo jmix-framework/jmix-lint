@@ -8,6 +8,8 @@ import io.jmix.lint.core.rules.code.RepositoryPageableParameterMissingRule
 import io.jmix.lint.core.rules.code.UnusedSaveResultRule
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
 
 class CodeRulesTest {
 
@@ -19,6 +21,23 @@ class CodeRulesTest {
             "Result of DataManager.save() is not used; use saveWithoutReload() to avoid a redundant reload",
             findings.first().message,
         )
+    }
+
+    @Test
+    fun `discarded save result is not reported when Jmix has no saveWithoutReload`(
+        @TempDir currentJmixDir: Path,
+        @TempDir oldJmixDir: Path,
+    ) {
+        val packages = listOf("io.jmix.core", "io.jmix.lint.fixtures.savecall")
+        RuleFixtures.copyClasses(packages, currentJmixDir)
+        // Jmix before 2.6
+        RuleFixtures.copyClasses(packages, oldJmixDir, removedMethod = "saveWithoutReload")
+
+        val reported = RuleFixtures.run(UnusedSaveResultRule(), "savecall", listOf(currentJmixDir))
+        val reportedForOldJmix = RuleFixtures.run(UnusedSaveResultRule(), "savecall", listOf(oldJmixDir))
+
+        assertEquals(RuleFixtures.run(UnusedSaveResultRule(), "savecall").size, reported.size)
+        assertEquals(emptyList<Any>(), reportedForOldJmix)
     }
 
     @Test

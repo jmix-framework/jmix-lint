@@ -15,7 +15,8 @@ class UnusedSaveResultRule : Rule {
         id = "JmixUnusedSaveResult",
         name = "Unused DataManager.save() result",
         description = "Reports calls to DataManager.save() whose result is discarded. save() reloads the saved " +
-            "entity and returns it; when the result isn't used, saveWithoutReload() avoids the reload.",
+            "entity and returns it; when the result isn't used, saveWithoutReload() avoids the reload. Not " +
+            "reported for Jmix versions before 2.6, which don't have that method.",
     )
 
     override fun check(context: LintContext): List<Finding> {
@@ -26,6 +27,8 @@ class UnusedSaveResultRule : Rule {
             .filter { it.name == "save" && it.isResultDiscarded }
             .filter { it.parameterTypeNames != listOf(Jmix.SAVE_CONTEXT) }
             .filter { isDataManager(classes, it.ownerName) }
+            // Jmix has saveWithoutReload() since 2.6. Before that there is nothing to suggest.
+            .filter { hasSaveWithoutReload(classes, it.ownerName) }
             .map { finding(MESSAGE, context.locate(it), it.displayName) }
             .toList()
     }
@@ -36,7 +39,11 @@ class UnusedSaveResultRule : Rule {
         return DATA_MANAGERS.any { classes.isSubtype(owner, it) }
     }
 
+    private fun hasSaveWithoutReload(classes: ProjectClasses, ownerName: String): Boolean =
+        classes.find(ownerName)?.let { classes.hasMethod(it, SAVE_WITHOUT_RELOAD) } == true
+
     private companion object {
+        const val SAVE_WITHOUT_RELOAD = "saveWithoutReload"
         val DATA_MANAGERS = setOf(Jmix.DATA_MANAGER, Jmix.UNCONSTRAINED_DATA_MANAGER)
         const val MESSAGE = "Result of DataManager.save() is not used; use saveWithoutReload() to avoid a redundant reload"
     }

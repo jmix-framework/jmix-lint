@@ -8,5 +8,8 @@ public interface UnconstrainedDataManager {
 
     EntitySet save(SaveContext saveContext);
 
+    /** Since Jmix 2.6. */
+    void saveWithoutReload(Object... entities);
+
     <E> E create(Class<E> entityClass);
 }

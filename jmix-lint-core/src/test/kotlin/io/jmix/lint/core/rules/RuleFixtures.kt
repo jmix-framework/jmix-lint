@@ -79,6 +79,28 @@ object RuleFixtures {
         ctClass.writeFile(targetDir.toString())
     }
 
+    /**
+     * Copies the compiled classes of [packages] (not of their subpackages) to [targetDir], leaving out the
+     * methods named [removedMethod]: the classes as a Jmix version without that method has them.
+     */
+    fun copyClasses(packages: List<String>, targetDir: Path, removedMethod: String? = null) {
+        val pool = ClassPool(true)
+        classesDirs.forEach { pool.insertClassPath(it.toString()) }
+        for (packageName in packages) {
+            val classNames = classesDirs.map { it.resolve(packageName.replace('.', '/')) }
+                .filter { Files.isDirectory(it) }
+                .flatMap { dir -> Files.list(dir).use { files -> files.collect(Collectors.toList()) } }
+                .map { it.fileName.toString() }
+                .filter { it.endsWith(".class") }
+                .map { "$packageName.${it.removeSuffix(".class")}" }
+            for (className in classNames) {
+                val ctClass = pool.get(className)
+                ctClass.declaredMethods.filter { it.name == removedMethod }.forEach(ctClass::removeMethod)
+                ctClass.writeFile(targetDir.toString())
+            }
+        }
+    }
+
     private fun expected(ruleId: String, fixturePackage: String): List<String> =
         (sourceDirs + resourceDirs).map { it.resolve(packageDir(fixturePackage)) }
             .filter { Files.isDirectory(it) }

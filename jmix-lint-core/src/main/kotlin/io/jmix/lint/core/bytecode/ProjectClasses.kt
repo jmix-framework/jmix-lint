@@ -74,6 +74,21 @@ class ProjectClasses(classesDirs: List<Path>, classpath: List<Path>) {
         return false
     }
 
+    /** True if [classInfo] or one of its superclasses or superinterfaces declares a method named [methodName]. */
+    fun hasMethod(classInfo: ClassInfo, methodName: String): Boolean {
+        val queue = ArrayDeque(listOf(classInfo))
+        val seen = hashSetOf(classInfo.name)
+        while (queue.isNotEmpty()) {
+            val current = queue.removeFirst()
+            if (current.methods.any { it.name == methodName }) return true
+            (listOfNotNull(current.superclassName) + current.interfaceNames)
+                .filter { seen.add(it) }
+                .mapNotNull(::find)
+                .forEach { queue.addLast(it) }
+        }
+        return false
+    }
+
     /** True if [classInfo] extends the class [className], directly or through its superclasses. */
     fun extends(classInfo: ClassInfo, className: String): Boolean = superclasses(classInfo).any { it.name == className }
 
