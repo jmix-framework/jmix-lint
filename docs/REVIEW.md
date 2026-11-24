@@ -2,8 +2,9 @@
 
 What the review of 2026-11-12 found and nobody has fixed yet. The items that were fixed (class lookup,
 task wiring, malformed XML, duplicate findings, `saveWithoutReload()`, silent up-to-date runs,
-suppressions, declaration positions and columns, Kotlin data-class entities, `transient` fields) are
-described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when others are deleted.
+suppressions, declaration positions and columns, Kotlin data-class entities, `transient` fields,
+listeners in final classes) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep
+their numbers when others are deleted.
 
 State of the code these notes describe: commit `cf8b4ab` plus the split into `jmixLintAnalyze` and
 `jmixLint`. Delete an item when it is fixed, and move anything decided into DESIGN.md.
@@ -30,39 +31,10 @@ Give stub annotations the `@Target` of the real ones (`FIELD` and `METHOD` for t
 Without it, Kotlin puts an annotation written on a constructor property on the constructor parameter
 instead of the field, and the entity rules report things that aren't there.
 
-## 5. `JmixInvalidEventListener` in final classes
-
-**What happens.** The rule reports every `final` method annotated with `@EventListener` or
-`@TransactionalEventListener`, outside views and fragments. Kotlin classes and methods are final by
-default, and DESIGN.md notes that the Jmix Kotlin template doesn't apply the all-open plugin. So every
-listener method of a Kotlin bean is reported.
-
-**The argument (Reasoned, not tested).** The problem the rule is about needs a class-based proxy: the
-call lands on the proxy subclass, whose injected fields are null. A final class can't be subclassed. If
-Spring needs such a proxy for it (`@Transactional` and so on), the application fails at startup with an
-error about the final class; if it doesn't, a final listener method does no harm. Either way the
-finding doesn't describe a problem in a final class, and following it (making the method `open` while
-the class stays final) changes nothing.
-
-**Not checked.** That Spring really can't call a final listener method wrongly in a final class in any
-setup, for example with interface-based (JDK) proxies when `proxyTargetClass` is off. Whether the
-all-open (`kotlin-spring`) plugin is absent from the current Jmix Kotlin templates.
-
-**Suggested fix.** Add `ClassInfo.isFinal` and skip methods whose class is final. Before that, test the
-argument on a small Spring Boot application: a final Kotlin `@Component` with a listener, with and
-without `@Transactional`. Studio has the same behaviour, so this would be another deliberate difference.
-
 ## 6. Documentation that no longer matches the code
 
 - **DESIGN.md, "Open questions"**: "runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules" is a data point
   from 2026-11-11. It hasn't been repeated with the 27 rules and the two tasks.
-- **DESIGN.md, "Known differences"**: two entries describe differences that uncommitted changes in the
-  Studio working tree (`jmix-studio-branch`, seen 2026-11-13) remove. When those are committed, delete
-  or reword the entries:
-  - `JmixInvalidEventListener` "skips `View` and `Fragment` subclasses ... Studio reports them":
-    `EventListenerMethodInspection` there now skips views and fragments too.
-  - `JmixIncorrectCreateEntity` "Studio excludes CUBA's `KeyValueEntity` instead ... (a Studio bug)":
-    `IncorrectCreateEntity` there now excludes `io.jmix.core.entity.KeyValueEntity`.
 
 ## 7. Studio: `JmixUnusedSaveResult` on Jmix 2.0 to 2.5
 

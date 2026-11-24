@@ -7,11 +7,15 @@ import org.springframework.context.event.EventListener
 
 class ListenersKt {
     @EventListener
-    fun onEvent(event: Any) { // expect: JmixInvalidEventListener
+    fun onEvent(event: Any) {
     }
 }
 
 open class OpenListenersKt {
+    @EventListener
+    fun onFinalEvent(event: Any) { // expect: JmixInvalidEventListener
+    }
+
     @EventListener
     open fun onEvent(event: Any) {
     }

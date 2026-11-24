@@ -24,6 +24,12 @@ class Listeners {
     }
 }
 
+final class FinalListeners {
+    @EventListener
+    public final void onFinalEvent(Object event) {
+    }
+}
+
 @ViewController("Listener.view")
 class ListenerView extends View<Span> {
     @EventListener

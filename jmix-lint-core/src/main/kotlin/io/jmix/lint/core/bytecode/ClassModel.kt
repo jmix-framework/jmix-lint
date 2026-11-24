@@ -50,6 +50,8 @@ class ClassInfo internal constructor(private val classFile: ClassFile) : Annotat
 
     val isAbstract: Boolean = classFile.accessFlags and AccessFlag.ABSTRACT != 0
 
+    val isFinal: Boolean = classFile.accessFlags and AccessFlag.FINAL != 0
+
     /** Name of the source file without directories, e.g. `Customer.kt`. */
     val sourceFileName: String? = (classFile.getAttribute(SourceFileAttribute.tag) as? SourceFileAttribute)?.fileName
 

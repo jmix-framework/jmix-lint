@@ -290,7 +290,9 @@ Later:
 How a rule is built:
 
 - Logic and messages are copied from the Studio inspection, minus the "Jmix: " prefix. The Studio
-  sources (`intellij/inspection/`) and `JmixBundle.properties` are the reference.
+  sources (`intellij/inspection/`) and `JmixBundle.properties` are the reference, as they are now in the
+  `jmix-studio-branch` working tree, changes not committed yet included. "Known differences from Studio"
+  below compares with that state.
 - Rules read classes through `ProjectClasses` and the Jmix/JPA helpers in `io.jmix.lint.core.jmix`
   (`isJmixEntity`, `isDtoEntity`, `allMembers`, annotation name constants for `jakarta` and `javax`).
 - Method bodies are read through `ClassInfo.instructions`: method calls (with whether the result is
@@ -339,7 +341,22 @@ Application code, from signatures and method bodies:
 | `JmixIncorrectCreateEntity` | `new` of a `@JmixEntity` class, except `KeyValueEntity` |
 | `JmixRepositoryIdType` | Repository ID type argument that differs from the entity's ID attribute type (boxed) |
 | `JmixRepositoryPageableParameterMissing` | Jmix data repository method returning `Page<...>` without a `Pageable` parameter |
-| `JmixInvalidEventListener` | `final` `@EventListener` / `@TransactionalEventListener` method, outside views and fragments |
+| `JmixInvalidEventListener` | `final` `@EventListener` / `@TransactionalEventListener` method of a class that isn't final, outside views and fragments |
+
+A final listener method only breaks in a Spring bean that is proxied (`@Transactional`, `@Authenticated`,
+method security and so on): Spring calls it on the proxy, whose injected fields are null. So
+`JmixInvalidEventListener`, like Studio's `EventListenerMethodInspection`, skips two kinds of classes:
+
+- Views and fragments. Jmix calls their `@EventListener` methods by reflection on the instance itself
+  (`EventListenerDependencyInjector`).
+- Final classes, which every Kotlin bean is unless declared `open` (the Jmix 2.8 and 3.0 Kotlin templates
+  apply `org.jetbrains.kotlin.jvm` only, not `kotlin-spring`). Spring can't subclass a final class, so a
+  listener in one never runs on a class-based proxy. Checked on Spring Boot 3.4.4 (Spring 6.2.5) and
+  4.0.8 (Spring 7.0.9) with Kotlin beans: a final class that needs no proxy works; one with a
+  `@Transactional` method fails at startup ("Cannot subclass final class"), with or without an interface;
+  with `spring.aop.proxy-target-class=false` it fails at startup too, because the listener method isn't on
+  the interface of the JDK proxy. Only an `open` class with a final listener method and a `@Transactional`
+  method fails silently: the event throws a `NullPointerException` on an injected field.
 
 Flow UI views:
 
@@ -375,15 +392,6 @@ Known differences from Studio:
 - `JmixUnusedSaveResult` also reports a dropped result in a lambda whose interface returns nothing, such
   as `forEach(e -> dataManager.save(e))` or Kotlin's `forEach { dataManager.save(it) }`. Studio treats
   the last expression of a lambda as used, but the reload is wasted just the same.
-- `JmixInvalidEventListener` skips `View` and `Fragment` subclasses. A final listener method only breaks
-  in a Spring bean that is proxied (`@Transactional`, `@Authenticated`, method security and so on): Spring
-  calls it on the proxy, whose injected fields are null. Jmix calls the `@EventListener` methods of views
-  and fragments by reflection on the instance itself (`EventListenerDependencyInjector`), so `final` is
-  harmless there. Studio reports them, which hits every such method in a Kotlin view, since Kotlin
-  methods are final by default and the Jmix Kotlin template doesn't apply the all-open plugin.
-- `JmixIncorrectCreateEntity` doesn't report `io.jmix.core.entity.KeyValueEntity`, which is meant to be
-  created with `new`. Studio excludes CUBA's `KeyValueEntity` instead, which a Jmix project can't
-  contain, so it reports `new KeyValueEntity()` (a Studio bug).
 - `JmixFlowViewController` compares routes within the module only, and ignores `@Route` without a value.
   Studio also compares with views of dependencies; the fragment type check isn't implemented.
 - `JmixDuplicatedMenuItem` checks each menu file on its own. Studio merges the files listed in
