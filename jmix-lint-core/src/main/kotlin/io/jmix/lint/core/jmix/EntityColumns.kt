@@ -1,0 +1,204 @@
+package io.jmix.lint.core.jmix
+
+import io.jmix.lint.core.bytecode.Annotated
+import io.jmix.lint.core.bytecode.AnnotationInfo
+import io.jmix.lint.core.bytecode.ClassInfo
+import io.jmix.lint.core.bytecode.FieldInfo
+import io.jmix.lint.core.bytecode.ProjectClasses
+
+/**
+ * Names of the columns of an entity's attributes, inherited ones first, as Studio's entity model gives
+ * them (`Entity.getColumnNames`, then `getJoinColumns`):
+ *
+ * - an `@AttributeOverride` of the entity or of a parent entity;
+ * - for the identifier of a `JOINED` subclass, its `@PrimaryKeyJoinColumn`; for an `@EmbeddedId`, the
+ *   columns of the embeddable;
+ * - the name in `@Column` or `@JoinColumn`, else the default name of an attribute that maps to a column
+ *   (see [defaultColumnName]);
+ * - else the names in `@JoinColumns`;
+ * - for an `@Embedded` attribute, the columns of the embeddable (Studio's `IndexOfMissingColumnInspection`
+ *   adds them).
+ *
+ * Parent entities are the superclasses that are Jmix entities, as in Studio.
+ */
+fun ProjectClasses.columnNames(entity: ClassInfo): List<String> {
+    val chain = generateSequence(entity) { parentEntity(it) }.take(MAX_INHERITANCE_DEPTH).toList()
+    val overrides = chain.flatMap { attributeOverrides(it.annotations(Jpa.ATTRIBUTE_OVERRIDE, Jpa.ATTRIBUTE_OVERRIDES)) }
+        .distinctBy { it.first }
+        .toMap()
+    val joined = inheritanceStrategy(chain) == "JOINED" && chain.drop(1).any { it.isJpaEntity }
+    val primaryKeyJoinColumn = entity.annotation(*Jpa.PRIMARY_KEY_JOIN_COLUMN)?.string("name")?.takeIf { it.isNotEmpty() }
+    return chain.reversed().flatMap { owner ->
+        owner.fields.filter(::isAttributeField).flatMap { field ->
+            overrides[field.name]?.let { return@flatMap listOf(it) }
+            if (field.hasAnnotation(*Jpa.ID, *Jpa.EMBEDDED_ID)) {
+                if (joined && primaryKeyJoinColumn != null) return@flatMap listOf(primaryKeyJoinColumn)
+                if (field.hasAnnotation(*Jpa.EMBEDDED_ID)) return@flatMap embeddedColumns(field)
+            }
+            if (field.hasAnnotation(*Jpa.EMBEDDED)) return@flatMap embeddedColumns(field)
+            columnName(owner, field)?.let { return@flatMap listOf(it) }
+            field.annotation(*Jpa.JOIN_COLUMNS)?.annotations("value").orEmpty().mapNotNull { it.string("name") }
+        }
+    }
+}
+
+/**
+ * The column of a basic attribute or a to-one reference: the name in `@Column` or `@JoinColumn`, else the
+ * default name. Null if the attribute maps to no column of its own (Studio's `getColumnNameValue`).
+ */
+private fun ProjectClasses.columnName(owner: ClassInfo, field: FieldInfo): String? {
+    if (!field.hasAnnotation(*Jpa.COLUMN, *Jpa.JOIN_COLUMN) && !mayHaveColumn(owner, field)) return null
+    val declared = field.annotation(*Jpa.COLUMN)?.string("name") ?: field.annotation(*Jpa.JOIN_COLUMN)?.string("name")
+    val name = declared?.takeIf { it.isNotBlank() } ?: defaultColumnName(field) ?: return null
+    return trimQuotes(name)
+}
+
+/** Studio's `isPotentiallyHaveColumn`: an attribute that JPA maps to a column unless told otherwise. */
+private fun ProjectClasses.mayHaveColumn(owner: ClassInfo, field: FieldInfo): Boolean {
+    // A Kotlin `val` is a final field too, and still a column
+    if (field.isStatic || field.isTransient || (field.isFinal && !owner.isKotlin)) return false
+    if (field.annotation(*Jpa.ONE_TO_ONE)?.string(Jpa.MAPPED_BY)?.isNotEmpty() == true) return false
+    val noColumn = arrayOf(
+        *Jpa.ONE_TO_MANY, *Jpa.MANY_TO_MANY, *Jpa.TRANSIENT, *Jpa.EMBEDDED_ID, *Jpa.EMBEDDED,
+        *Jpa.ATTRIBUTE_OVERRIDES, *Jpa.ASSOCIATION_OVERRIDES,
+    )
+    if (field.hasAnnotation(*noColumn)) return false
+    if (field.hasAnnotation(*Jpa.ELEMENT_COLLECTION)) {
+        // Only a collection of basic values or enums has a column; one of embeddables has several
+        val element = field.typeArgumentNames.firstOrNull()?.let(::find) ?: return true
+        return element.isEnum || !(element.isJmixEntity || element.isEmbeddable)
+    }
+    return true
+}
+
+/**
+ * Studio's default column name (`EntityDesignHelper.generateAttributeColumnName` as the entity model calls
+ * it): the attribute name as it is, `<name>_ID` for an owned to-one reference (`<name>_<ID ATTRIBUTE>` if
+ * the referenced entity has a String identifier, none for an embedded one), with `_` appended to an SQL
+ * reserved word. Null for a to-many reference.
+ */
+private fun ProjectClasses.defaultColumnName(field: FieldInfo): String? {
+    val oneToOne = field.annotation(*Jpa.ONE_TO_ONE)
+    val toOne = oneToOne != null || field.hasAnnotation(*Jpa.MANY_TO_ONE, *Jpa.JOIN_COLUMN)
+    val column = when {
+        field.hasAnnotation(*Jpa.ONE_TO_MANY, *Jpa.MANY_TO_MANY) -> return null
+        toOne -> {
+            if (oneToOne?.string(Jpa.MAPPED_BY)?.isNotEmpty() == true) return null
+            val referenced = (field.annotation(*Jpa.MANY_TO_ONE, *Jpa.ONE_TO_ONE)?.className("targetEntity") ?: field.typeName)
+                .let(::find)
+            val id = referenced?.let(::idField)
+            val postfix = when {
+                id == null -> "ID"
+                id.hasAnnotation(*Jpa.EMBEDDED_ID) -> return null
+                id.typeName == "java.lang.String" -> id.name.uppercase()
+                else -> "ID"
+            }
+            "${field.name}_$postfix"
+        }
+        // A reference without a cardinality annotation isn't mapped by Studio's model
+        find(field.typeName)?.let { it.isJpaEntity || it.isDtoEntity } == true -> return null
+        else -> field.name
+    }
+    return if (column.uppercase() in ReservedWords.SQL) column + "_" else column
+}
+
+/**
+ * Columns of an `@Embedded` or `@EmbeddedId` attribute: the embeddable's, nested embedded attributes included,
+ * with overrides (Studio's `EntityDesignHelper.resolveEmbeddedAttributes`).
+ *
+ * @param outer the embedded attributes that contain [field], innermost first
+ */
+private fun ProjectClasses.embeddedColumns(field: FieldInfo, outer: List<FieldInfo> = emptyList()): List<String> {
+    val embeddable = find(field.typeName) ?: return emptyList()
+    val hierarchy = listOf(field) + outer
+    return embeddable.fields.filter(::isAttributeField).flatMap { attribute ->
+        if (attribute.hasAnnotation(*Jpa.EMBEDDED)) {
+            return@flatMap if (hierarchy.size < MAX_INHERITANCE_DEPTH) embeddedColumns(attribute, hierarchy) else emptyList()
+        }
+        listOfNotNull(overrideColumn(hierarchy, attribute.name) ?: columnName(embeddable, attribute))
+    }
+}
+
+/**
+ * The column an override of the embedded attributes gives the attribute: `city` on the innermost one,
+ * `address.city` on the one that contains it, and so on. The outermost override wins, as in Studio. An
+ * `@AttributeOverride` gives a column, an `@AssociationOverride` the first of its join columns.
+ */
+private fun overrideColumn(hierarchy: List<FieldInfo>, attributeName: String): String? {
+    var name = attributeName
+    var column: String? = null
+    for (embedded in hierarchy) {
+        val overrides = attributeOverrides(embedded.annotations(Jpa.ATTRIBUTE_OVERRIDE, Jpa.ATTRIBUTE_OVERRIDES)) +
+            associationOverrides(embedded.annotations(Jpa.ASSOCIATION_OVERRIDE, Jpa.ASSOCIATION_OVERRIDES))
+        overrides.firstOrNull { it.first == name }?.let { column = it.second }
+        name = "${embedded.name}.$name"
+    }
+    return column
+}
+
+/** `@AssociationOverride(name, joinColumns = @JoinColumn(name))`, alone or in `@AssociationOverrides`. */
+private fun associationOverrides(annotations: List<AnnotationInfo>): List<Pair<String, String>> =
+    annotations.mapNotNull { override ->
+        val name = override.string("name") ?: return@mapNotNull null
+        val column = override.annotations("joinColumns").firstOrNull()?.string("name")?.takeIf { it.isNotBlank() }
+            ?: return@mapNotNull null
+        name to trimQuotes(column)
+    }
+
+/** `@AttributeOverride(name, column = @Column(name))`, alone or in `@AttributeOverrides`. */
+private fun attributeOverrides(annotations: List<AnnotationInfo>): List<Pair<String, String>> =
+    annotations.mapNotNull { override ->
+        val name = override.string("name") ?: return@mapNotNull null
+        val column = override.annotations("column").firstOrNull()?.string("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        name to trimQuotes(column)
+    }
+
+private fun Annotated.annotations(
+    single: Array<String>,
+    container: Array<String>,
+): List<AnnotationInfo> =
+    listOfNotNull(annotation(*single)) + annotation(*container)?.annotations("value").orEmpty()
+
+/**
+ * The discriminator column in the entity's table, if Studio's model gives it one
+ * (`EntityDesignHelper.mustHaveDiscriminator`): the entity is the root of its hierarchy (no parent entity is
+ * a JPA entity), and either its inheritance strategy is `JOINED` and it declares `@DiscriminatorColumn` or
+ * the project doesn't use Hibernate, or the strategy is `SINGLE_TABLE` and it declares one or has a JPA
+ * entity among the module's classes that extends it. The strategy is that of the nearest `@Inheritance`,
+ * `SINGLE_TABLE` by default. The name is `DTYPE` unless declared.
+ */
+fun ProjectClasses.discriminatorColumn(entity: ClassInfo): String? {
+    val chain = generateSequence(entity) { parentEntity(it) }.take(MAX_INHERITANCE_DEPTH).toList()
+    if (!entity.isJpaEntity || chain.drop(1).any { it.isJpaEntity }) return null
+    val declared = entity.annotation(*Jpa.DISCRIMINATOR_COLUMN)
+    val strategy = chain.firstOrNull { it.hasAnnotation(*Jpa.INHERITANCE) }
+        ?.annotation(*Jpa.INHERITANCE)?.enumConstant("strategy") ?: "SINGLE_TABLE"
+    val hasDiscriminator = when (strategy) {
+        "JOINED" -> declared != null || find(HIBERNATE_PERSISTENCE_PROVIDER) == null
+        "SINGLE_TABLE" -> declared != null || projectClasses.any { child ->
+            child.isJpaEntity && child.name != entity.name && superclasses(child).any { it.name == entity.name }
+        }
+        else -> false
+    }
+    if (!hasDiscriminator) return null
+    return declared?.string("name")?.takeIf { it.isNotBlank() } ?: Jpa.DEFAULT_DISCRIMINATOR_COLUMN
+}
+
+private const val HIBERNATE_PERSISTENCE_PROVIDER = "org.hibernate.jpa.HibernatePersistenceProvider"
+
+/** The strategy of the topmost `@Inheritance` in the hierarchy; JPA's default is `SINGLE_TABLE`. */
+private fun inheritanceStrategy(chain: List<ClassInfo>): String =
+    chain.lastOrNull { it.hasAnnotation(*Jpa.INHERITANCE) }?.annotation(*Jpa.INHERITANCE)?.enumConstant("strategy") ?: "SINGLE_TABLE"
+
+private fun isAttributeField(field: FieldInfo): Boolean = !field.isStatic && !field.name.startsWith("__") && '$' !in field.name
+
+/** Studio's `DbIdentifierHelper.trimEscapeQuotes`: a quoted identifier without its quotes. */
+internal fun trimQuotes(name: String): String {
+    val unescaped = name.replace("\\\"", "\"")
+    return when {
+        unescaped.length >= 2 && unescaped.first() == '"' && unescaped.last() == '"' -> unescaped.substring(1, unescaped.length - 1)
+        unescaped.length >= 2 && unescaped.first() == '`' && unescaped.last() == '`' -> unescaped.substring(1, unescaped.length - 1)
+        unescaped.length >= 2 && unescaped.first() == '[' && unescaped.last() == ']' -> unescaped.substring(1, unescaped.length - 1)
+        else -> unescaped
+    }
+}

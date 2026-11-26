@@ -4,7 +4,7 @@ Checks Jmix projects for common mistakes from the command line, using a subset o
 Jmix Studio inspections. Built for AI agents and CI; the same rule IDs
 as in Studio.
 
-> Status: early development. 27 rules so far, all reported as warnings; see
+> Status: early development. 39 rules so far, all reported as warnings; see
 > [docs/DESIGN.md](docs/DESIGN.md#rules) for the list.
 
 ## Usage
@@ -18,10 +18,15 @@ plugins {
 jmixLint {
     failOnSeverity = io.jmix.lint.core.Severity.ERROR // default
     ignoreFailures = false                            // default
-    disabledRules = ['JmixEntityIdMissing']        // an unknown id is reported as a warning
+    disabledRules = ['JmixEntityIdMissing']           // an unknown id is reported as a warning
     runOnCheck = false                                // default; true runs jmixLint with check/build
+    dbNameLengths = [main: 63, legacy: 30]            // longest table, index and column names per data store
 }
 ```
+
+`dbNameLengths` takes the data store names of `@Store` (`main` without it). A data store that isn't
+listed gets 63, Jmix Studio's default; 0 means no limit. Studio's modes are `POSTGRES` = 63, `ORACLE` = 30
+and `UNLIMITED` = 0. Subprojects use the root project's value unless they set their own.
 
 ```bash
 ./gradlew jmixLint

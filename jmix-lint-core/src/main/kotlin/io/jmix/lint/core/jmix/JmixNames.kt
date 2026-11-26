@@ -6,6 +6,7 @@ object Jmix {
     const val JMIX_PROPERTY = "io.jmix.core.metamodel.annotation.JmixProperty"
     const val JMIX_ID = "io.jmix.core.entity.annotation.JmixId"
     const val INSTANCE_NAME = "io.jmix.core.metamodel.annotation.InstanceName"
+    const val DEPENDS_ON_PROPERTIES = "io.jmix.core.metamodel.annotation.DependsOnProperties"
     const val REPLACE_ENTITY = "io.jmix.core.entity.annotation.ReplaceEntity"
     const val ON_DELETE = "io.jmix.core.entity.annotation.OnDelete"
     const val ON_DELETE_INVERSE = "io.jmix.core.entity.annotation.OnDeleteInverse"
@@ -17,6 +18,17 @@ object Jmix {
     const val KEY_VALUE_ENTITY = "io.jmix.core.entity.KeyValueEntity"
     const val JMIX_MODULE = "io.jmix.core.annotation.JmixModule"
     const val MESSAGE_SOURCE_BASENAMES = "io.jmix.core.annotation.MessageSourceBasenames"
+    const val JMIX_GENERATED_VALUE = "io.jmix.core.entity.annotation.JmixGeneratedValue"
+    const val STORE = "io.jmix.core.metamodel.annotation.Store"
+    const val MAIN_DATA_STORE = "main"
+    const val TENANT_ID = "io.jmix.core.annotation.TenantId"
+    const val DELETED_BY = "io.jmix.core.annotation.DeletedBy"
+    const val DELETED_DATE = "io.jmix.core.annotation.DeletedDate"
+
+    /** Lazy-loading collections for to-many attributes: since Jmix 2.5, and before. */
+    val NOT_INSTANTIATED_COLLECTIONS = listOf("io.jmix.eclipselink.lazyloading.", "io.jmix.data.impl.lazyloading.")
+        .flatMap { listOf(it + "NotInstantiatedList", it + "NotInstantiatedSet") }
+        .toSet()
 
     const val DELETE_POLICY_UNLINK = "UNLINK"
 }
@@ -41,6 +53,21 @@ object Jpa {
     val MANY_TO_ONE = names("ManyToOne")
     val ONE_TO_MANY = names("OneToMany")
     val MANY_TO_MANY = names("ManyToMany")
+    val JOIN_COLUMNS = names("JoinColumns")
+    val TABLE = names("Table")
+    val TRANSIENT = names("Transient")
+    val ELEMENT_COLLECTION = names("ElementCollection")
+    val DISCRIMINATOR_COLUMN = names("DiscriminatorColumn")
+    val EMBEDDED = names("Embedded")
+    val INHERITANCE = names("Inheritance")
+    val PRIMARY_KEY_JOIN_COLUMN = names("PrimaryKeyJoinColumn")
+    val ATTRIBUTE_OVERRIDE = names("AttributeOverride")
+    val ATTRIBUTE_OVERRIDES = names("AttributeOverrides")
+    val ASSOCIATION_OVERRIDE = names("AssociationOverride")
+    val ASSOCIATION_OVERRIDES = names("AssociationOverrides")
+
+    /** JPA's default name of the discriminator column. */
+    const val DEFAULT_DISCRIMINATOR_COLUMN = "DTYPE"
 
     const val FETCH = "fetch"
     const val MAPPED_BY = "mappedBy"
@@ -79,4 +106,14 @@ object Spring {
     const val TRANSACTIONAL_EVENT_LISTENER = "org.springframework.transaction.event.TransactionalEventListener"
     const val TRANSACTIONAL = "org.springframework.transaction.annotation.Transactional"
     const val SPRING_BOOT_APPLICATION = "org.springframework.boot.autoconfigure.SpringBootApplication"
+    const val CREATED_BY = "org.springframework.data.annotation.CreatedBy"
+    const val CREATED_DATE = "org.springframework.data.annotation.CreatedDate"
+    const val LAST_MODIFIED_BY = "org.springframework.data.annotation.LastModifiedBy"
+    const val LAST_MODIFIED_DATE = "org.springframework.data.annotation.LastModifiedDate"
+}
+
+/** Lombok annotations; Lombok keeps them in the source only. */
+object Lombok {
+    const val DATA = "lombok.Data"
+    const val EQUALS_AND_HASH_CODE = "lombok.EqualsAndHashCode"
 }

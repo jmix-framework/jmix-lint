@@ -19,6 +19,14 @@ class JmixLintPlugin : Plugin<Project> {
         extension.disabledRules.convention(emptySet())
         extension.reportsDir.convention(project.layout.buildDirectory.dir("reports/jmix-lint"))
         extension.runOnCheck.convention(false)
+        // Data store names are the same in every module of an application, so subprojects take the root
+        // project's limits unless they set their own.
+        val rootExtension = project.rootProject.takeIf { it != project }?.extensions?.findByType(JmixLintExtension::class.java)
+        if (rootExtension != null) {
+            extension.dbNameLengths.convention(rootExtension.dbNameLengths)
+        } else {
+            extension.dbNameLengths.convention(emptyMap())
+        }
 
         project.plugins.withType(JavaPlugin::class.java) {
             registerLintTask(project, extension)
@@ -56,6 +64,7 @@ class JmixLintPlugin : Plugin<Project> {
             })
             compileClasspath.from(main.compileClasspath)
             disabledRules.set(extension.disabledRules)
+            dbNameLengths.set(extension.dbNameLengths)
             projectDirectory.set(project.layout.projectDirectory)
             modulePath.set(project.path)
             moduleDirectory.set(

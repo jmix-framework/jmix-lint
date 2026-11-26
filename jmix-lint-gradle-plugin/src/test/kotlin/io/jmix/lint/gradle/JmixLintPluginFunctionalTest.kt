@@ -150,6 +150,65 @@ class JmixLintPluginFunctionalTest {
     }
 
     @Test
+    fun `subprojects take the name length limits of the root project`() {
+        val jakartaPersistence = System.getProperty("jmixLint.jakartaPersistenceVersion")
+        projectDir.resolve("settings.gradle").writeText("rootProject.name = 'sample'\ninclude 'core'\n")
+        projectDir.resolve("build.gradle").appendText("\njmixLint {\n    dbNameLengths = [main: 30]\n}\n")
+        val coreDir = projectDir.resolve("core")
+        coreDir.resolve("build.gradle").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                plugins {
+                    id 'java'
+                    id 'io.jmix.lint'
+                }
+
+                repositories { mavenCentral() }
+                dependencies { implementation 'jakarta.persistence:jakarta.persistence-api:$jakartaPersistence' }
+                """.trimIndent()
+            )
+        }
+        coreDir.resolve("src/main/java/io/jmix/core/metamodel/annotation/JmixEntity.java").apply {
+            parentFile.mkdirs()
+            writeText(
+                "package io.jmix.core.metamodel.annotation;\n\n" +
+                    "@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)\n" +
+                    "public @interface JmixEntity {\n}\n"
+            )
+        }
+        coreDir.resolve("src/main/java/com/company/entity/Order.java").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                package com.company.entity;
+
+                import io.jmix.core.metamodel.annotation.JmixEntity;
+                import jakarta.persistence.Entity;
+                import jakarta.persistence.Table;
+
+                @JmixEntity
+                @Entity
+                @Table(name = "COMPANY_PURCHASE_ORDER_ARCHIVES")
+                public class Order {
+                }
+                """.trimIndent()
+            )
+        }
+
+        val result = runner(":core:jmixLint").build()
+
+        // 31 characters: fine for the default of 63, too long for the root project's 30
+        assertTrue(
+            result.output.contains(
+                "core/src/main/java/com/company/entity/Order.java:9:15: WARNING [JmixTableNameLength] The length of " +
+                    "the table name is greater than the selected database identifiers length mode setting " +
+                    "(31 > 30, data store 'main')"
+            )
+        ) { result.output }
+    }
+
+    @Test
     fun `reports entity problems with their source location`() {
         val jakartaPersistence = System.getProperty("jmixLint.jakartaPersistenceVersion")
         projectDir.resolve("build.gradle").appendText(

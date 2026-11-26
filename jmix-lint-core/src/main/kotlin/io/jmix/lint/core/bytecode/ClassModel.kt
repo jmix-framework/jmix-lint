@@ -55,6 +55,10 @@ class ClassInfo internal constructor(private val classFile: ClassFile) : Annotat
     /** Name of the source file without directories, e.g. `Customer.kt`. */
     val sourceFileName: String? = (classFile.getAttribute(SourceFileAttribute.tag) as? SourceFileAttribute)?.fileName
 
+    /** Compiled from a Kotlin source file. */
+    val isKotlin: Boolean
+        get() = sourceFileName?.endsWith(".kt") == true
+
     override val annotations: List<AnnotationInfo> = Annotations.read(classFile::getAttribute)
 
     val fields: List<FieldInfo> = classFile.fields
@@ -165,6 +169,23 @@ class FieldInfo internal constructor(override val declaringClass: ClassInfo, fie
 
     /** The Java `transient` modifier (`@kotlin.jvm.Transient` in Kotlin), not JPA's `@Transient`. */
     val isTransient: Boolean = field.accessFlags and AccessFlag.TRANSIENT != 0
+
+    private val signature: String? = (field.getAttribute(SignatureAttribute.tag) as? SignatureAttribute)?.signature
+
+    /**
+     * Class names of the type arguments of the declared type, e.g. `[com.company.Order]` for
+     * `List<Order>`. Null for a wildcard or type variable; empty for a raw or non-generic type.
+     */
+    val typeArgumentNames: List<String?> by lazy {
+        val signature = signature ?: return@lazy emptyList()
+        try {
+            (SignatureAttribute.toFieldSignature(signature) as? SignatureAttribute.ClassType)
+                ?.typeArguments.orEmpty()
+                .map { (it.type as? SignatureAttribute.ClassType)?.name }
+        } catch (e: BadBytecode) {
+            emptyList()
+        }
+    }
 
     override val annotations: List<AnnotationInfo> = Annotations.read(field::getAttribute)
 

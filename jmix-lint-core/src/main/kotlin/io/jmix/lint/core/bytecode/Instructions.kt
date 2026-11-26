@@ -3,6 +3,7 @@ package io.jmix.lint.core.bytecode
 import javassist.bytecode.AccessFlag
 import javassist.bytecode.BadBytecode
 import javassist.bytecode.ClassFile
+import javassist.bytecode.CodeAttribute
 import javassist.bytecode.CodeIterator
 import javassist.bytecode.ConstPool
 import javassist.bytecode.LineNumberAttribute
@@ -48,6 +49,37 @@ class MethodCall internal constructor(
     override fun toString(): String = "$displayName -> $ownerName.$name$descriptor"
 }
 
+/**
+ * A store into an instance field (`putfield`), as in a field initializer or an assignment.
+ *
+ * [valueSource] tells where the stored value comes from when the instruction right before the store
+ * produced it (a cast in between is skipped): a constructor call or a method call. It is null otherwise,
+ * for example for a local variable or a parameter, or when a jump leads to the store, as after a
+ * conditional expression: the value then has more than one source.
+ */
+class FieldStore internal constructor(
+    override val declaringClass: ClassInfo,
+    override val methodName: String,
+    override val line: Int?,
+    /** Binary name of the class that declares the field. */
+    val ownerName: String,
+    val fieldName: String,
+    val valueSource: ValueSource?,
+) : Instruction {
+    override fun toString(): String = "$displayName -> $ownerName.$fieldName = $valueSource"
+}
+
+sealed interface ValueSource {
+    /** `new ClassName(...)`. */
+    data class Construction(val className: String) : ValueSource
+
+    /** The result of a call to `ownerName.name`. */
+    data class CallResult(val ownerName: String, val name: String, val descriptor: String) : ValueSource {
+        val returnTypeName: String
+            get() = Descriptors.returnTypeName(descriptor)
+    }
+}
+
 /** Creation of an object with `new`, as in a constructor call. */
 class ObjectCreation internal constructor(
     override val declaringClass: ClassInfo,
@@ -79,7 +111,10 @@ internal object InstructionScanner {
     private fun scanMethod(classInfo: ClassInfo, constPool: ConstPool, method: JavassistMethod, result: MutableList<Instruction>) {
         val code = method.codeAttribute ?: return
         val lines = (code.getAttribute(LineNumberAttribute.tag) as? LineNumberAttribute)?.takeIf { it.tableLength() > 0 }
+        val jumpTargets = jumpTargets(code)
         val iterator = code.iterator()
+        // Start of each instruction read so far, to look at what produced a stored value
+        val previous = ArrayList<Int>()
         while (iterator.hasNext()) {
             val index = iterator.next()
             val line = lines?.toLineNumber(index)
@@ -97,8 +132,74 @@ internal object InstructionScanner {
                     val className = constPool.getClassInfo(iterator.u16bitAt(index + 1)) ?: continue
                     result += ObjectCreation(classInfo, method.name, line, className)
                 }
+                Opcode.PUTFIELD -> {
+                    val ref = iterator.u16bitAt(index + 1)
+                    result += FieldStore(
+                        classInfo, method.name, line,
+                        ownerName = constPool.getFieldrefClassName(ref),
+                        fieldName = constPool.getFieldrefName(ref),
+                        valueSource = valueSource(iterator, constPool, previous + index, jumpTargets),
+                    )
+                }
+            }
+            previous += index
+        }
+    }
+
+    /**
+     * What the instruction before the last one of [instructions] produced, skipping a cast. Null if a jump
+     * leads to the last instruction or to that cast.
+     */
+    private fun valueSource(
+        iterator: CodeIterator,
+        constPool: ConstPool,
+        instructions: List<Int>,
+        jumpTargets: Set<Int>,
+    ): ValueSource? {
+        var position = instructions.size - 1
+        if (instructions[position] in jumpTargets) return null
+        position--
+        if (position >= 0 && iterator.byteAt(instructions[position]) == Opcode.CHECKCAST) {
+            if (instructions[position] in jumpTargets) return null
+            position--
+        }
+        val index = instructions.getOrNull(position) ?: return null
+        return when (iterator.byteAt(index)) {
+            Opcode.INVOKESPECIAL, Opcode.INVOKEVIRTUAL, Opcode.INVOKESTATIC, Opcode.INVOKEINTERFACE -> {
+                val (owner, name, descriptor) = memberRef(constPool, iterator.u16bitAt(index + 1)) ?: return null
+                // `new X; dup; <arguments>; invokespecial X.<init>` leaves the new X on the stack
+                if (name == "<init>") ValueSource.Construction(owner) else ValueSource.CallResult(owner, name, descriptor)
+            }
+            else -> null
+        }
+    }
+
+    /** Offsets that a branch, a switch or an exception handler leads to. */
+    private fun jumpTargets(code: CodeAttribute): Set<Int> {
+        val targets = HashSet<Int>()
+        val exceptionTable = code.exceptionTable
+        for (i in 0 until exceptionTable.size()) targets += exceptionTable.handlerPc(i)
+        val iterator = code.iterator()
+        while (iterator.hasNext()) {
+            val index = iterator.next()
+            when (val opcode = iterator.byteAt(index)) {
+                in Opcode.IFEQ..Opcode.JSR, Opcode.IFNULL, Opcode.IFNONNULL -> targets += index + iterator.s16bitAt(index + 1)
+                Opcode.GOTO_W, Opcode.JSR_W -> targets += index + iterator.s32bitAt(index + 1)
+                Opcode.TABLESWITCH, Opcode.LOOKUPSWITCH -> {
+                    // Operands start at the next multiple of 4 after the opcode
+                    val operands = (index and 3.inv()) + 4
+                    targets += index + iterator.s32bitAt(operands)
+                    if (opcode == Opcode.TABLESWITCH) {
+                        val count = iterator.s32bitAt(operands + 8) - iterator.s32bitAt(operands + 4) + 1
+                        for (i in 0 until count) targets += index + iterator.s32bitAt(operands + 12 + 4 * i)
+                    } else {
+                        val pairs = iterator.s32bitAt(operands + 4)
+                        for (i in 0 until pairs) targets += index + iterator.s32bitAt(operands + 12 + 8 * i)
+                    }
+                }
             }
         }
+        return targets
     }
 
     /** Class name, member name and descriptor of a method reference. */

@@ -1,12 +1,14 @@
 package io.jmix.lint.core
 
 import io.jmix.lint.core.bytecode.ClassInfo
+import io.jmix.lint.core.bytecode.FieldStore
 import io.jmix.lint.core.bytecode.Instruction
 import io.jmix.lint.core.bytecode.MemberInfo
 import io.jmix.lint.core.bytecode.MethodCall
 import io.jmix.lint.core.bytecode.MethodInfo
 import io.jmix.lint.core.bytecode.ObjectCreation
 import io.jmix.lint.core.bytecode.ProjectClasses
+import io.jmix.lint.core.bytecode.ValueSource
 import io.jmix.lint.core.resource.ProjectResources
 import io.jmix.lint.core.resource.ResourceFile
 import io.jmix.lint.core.resource.XmlElement
@@ -32,7 +34,16 @@ class LintContext(
     val classpath: List<Path> = emptyList(),
     val module: String = ":",
     val moduleDir: String = "",
+    /** The longest table, index and column names per data store; see [dbNameLengthLimit]. */
+    val dbNameLengths: Map<String, Int> = emptyMap(),
 ) {
+    /**
+     * The longest table, index and column name the database of [dataStore] accepts, from
+     * `jmixLint { dbNameLengths }`; null if there is no limit (a value of 0 or less). A data store that
+     * isn't set gets [DEFAULT_DB_NAME_LENGTH], as in Studio.
+     */
+    fun dbNameLengthLimit(dataStore: String): Int? = (dbNameLengths[dataStore] ?: DEFAULT_DB_NAME_LENGTH).takeIf { it > 0 }
+
     /** Created on first use; one per run. */
     val classes: ProjectClasses by lazy { ProjectClasses(classesDirs, classpath) }
 
@@ -61,6 +72,18 @@ class LintContext(
     }
 
     /**
+     * The annotation of type [typeName] on the field or method in its source file; the member itself if
+     * the annotation isn't found there.
+     */
+    fun locateAnnotation(member: MemberInfo, typeName: String): Location? {
+        val location = locate(member) ?: return null
+        val outline = sources.sourceFile(member.declaringClass)?.let(sources::outline) ?: return location
+        val annotation = sources.declaration(member)?.annotations?.firstOrNull { outline.refersTo(it, typeName) }
+            ?: return location
+        return location.copy(line = annotation.line, column = annotation.column)
+    }
+
+    /**
      * Where the instruction is; null if the class's source file isn't in this module. The column is that
      * of the called method's or created class's name, if it is on the line.
      */
@@ -69,7 +92,12 @@ class LintContext(
         val line = location.line ?: return location
         val name = when (instruction) {
             is MethodCall -> instruction.name.takeUnless { it.startsWith("<") }
-            is ObjectCreation -> instruction.className.substringAfterLast('.').substringAfterLast('$')
+            is ObjectCreation -> instruction.className.simpleClassName()
+            is FieldStore -> when (val source = instruction.valueSource) {
+                is ValueSource.Construction -> source.className.simpleClassName()
+                is ValueSource.CallResult -> source.name
+                null -> instruction.fieldName
+            }
         } ?: return location
         val column = sources.sourceFile(instruction.declaringClass)?.let(sources::outline)?.identifierColumn(line, name)
         return location.copy(column = column)
@@ -79,10 +107,13 @@ class LintContext(
      * A line in the class's source file; null if the file isn't in this module. Lines past the end of the
      * file, as Kotlin uses for code inlined from other files, are dropped.
      */
-    fun locate(classInfo: ClassInfo, line: Int?): Location? {
+    fun locate(classInfo: ClassInfo, line: Int?, column: Int? = null): Location? {
         val file = sources.sourceFile(classInfo) ?: return null
-        return Location(relativePath(file), line?.takeIf { it in 1..sources.lineCount(file) })
+        val inFile = line?.takeIf { it in 1..sources.lineCount(file) }
+        return Location(relativePath(file), inFile, column?.takeIf { inFile != null })
     }
+
+    private fun String.simpleClassName(): String = substringAfterLast('.').substringAfterLast('$')
 
     /**
      * The first string literal with this value in the class's declaration, e.g. an annotation argument;
@@ -129,5 +160,10 @@ class LintContext(
         if (!absolute.startsWith(base)) return absolute.toString().replace(File.separatorChar, '/')
         val relative = base.relativize(absolute).toString().replace(File.separatorChar, '/')
         return if (moduleDir.isEmpty()) relative else "$moduleDir/$relative"
+    }
+
+    companion object {
+        /** Studio's default for a data store: PostgreSQL's limit. */
+        const val DEFAULT_DB_NAME_LENGTH = 63
     }
 }

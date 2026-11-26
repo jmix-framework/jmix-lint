@@ -1,13 +1,16 @@
 # Review: open items
 
-What the review of 2026-11-12 found and nobody has fixed yet. The items that were fixed (class lookup,
-task wiring, malformed XML, duplicate findings, `saveWithoutReload()`, silent up-to-date runs,
-suppressions, declaration positions and columns, Kotlin data-class entities, `transient` fields,
-listeners in final classes) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep
-their numbers when others are deleted.
+What the reviews found and nobody has fixed yet: items 6 to 8 and the smaller observations come from
+the review of 2026-11-12; the notes on the data model rules under "Not checked by the review" from the
+review of 2026-11-25. The items that were fixed (class lookup, task wiring, malformed XML, duplicate
+findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and
+columns, Kotlin data-class entities, `transient` fields, listeners in final classes; and from the second
+review, items 9 to 14 on the data model rules) are described in [DESIGN.md](DESIGN.md) and not repeated
+here. Items keep their numbers when others are deleted.
 
-State of the code these notes describe: commit `cf8b4ab` plus the split into `jmixLintAnalyze` and
-`jmixLint`. Delete an item when it is fixed, and move anything decided into DESIGN.md.
+State of the code these notes describe: for items 6 to 8, commit `cf8b4ab` plus the split into
+`jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch of
+twelve data model rules. Delete an item when it is fixed, and move anything decided into DESIGN.md.
 
 Each item says how it was checked:
 
@@ -31,10 +34,22 @@ Give stub annotations the `@Target` of the real ones (`FIELD` and `METHOD` for t
 Without it, Kotlin puts an annotation written on a constructor property on the constructor parameter
 instead of the field, and the entity rules report things that aren't there.
 
+The review of 2026-11-25 ran the rules against the real libraries instead of stubs: `jakarta.persistence-api` 3.1.0,
+`jmix-core`, `jmix-eclipselink` and `jmix-data` 3.0.3 and `spring-data-commons`, taken from the Gradle
+cache (`~/.gradle/caches/modules-2/files-2.1`) and passed as `implementation fileTree('libs')`.
+`NotInstantiatedList` extends EclipseLink's `IndirectList`, so compiling against it also needs EclipseLink
+or a two-line stub of `org.eclipse.persistence.indirection.IndirectList`.
+
 ## 6. Documentation that no longer matches the code
 
 - **DESIGN.md, "Open questions"**: "runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules" is a data point
   from 2026-11-11. It hasn't been repeated with the 27 rules and the two tasks.
+- **DESIGN.md, data model rules**: "These two rules, `JmixEntityColumnName` and
+  `JmixToManyCollectionInitialization` follow Studio's inspections as changed on its `feature/jmix-lint`
+  branch (2026-11-25)". On that date the changes to `IndexOfMissingColumnInspection`,
+  `InstanceNameCyclicReferencesInspection`, `EntityColumnNameInspection` and
+  `ToManyCollectionInitializationInspection` were uncommitted in the Studio working tree. Check the
+  paragraph again when they are merged, or if they change on the way.
 
 ## 7. Studio: `JmixUnusedSaveResult` on Jmix 2.0 to 2.5
 
@@ -92,3 +107,13 @@ here so they aren't lost. All **Read** unless marked.
 - Windows: path separators in reports, line endings in the source and XML line lookups.
 - How closely the entity rules follow Studio's entity model (`EntityPsi` attributes against raw fields)
   beyond the cases in the fixtures.
+
+For the data model rules (review of 2026-11-25):
+
+- Studio wasn't run on a project. The review read its sources on `feature/jmix-lint`; the fixes of
+  items 12 to 14 added their cases to Studio's inspection tests (`jmix-uast-tests`), Java and Kotlin.
+- Kotlin beyond the fixtures. All the cases the review ran were Java.
+- A Jmix 2.x project. The rules ran on throwaway projects and on the planted `jmix-crm` copy (Jmix 3.0.3),
+  where they reported only the planted problems and nothing in the real entities.
+- `dbNameLengths` in a multi-module build beyond the one functional test, for example when the root
+  project doesn't apply the plugin.

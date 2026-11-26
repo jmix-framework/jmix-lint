@@ -12,7 +12,9 @@ class SourceAnnotation internal constructor(
     val useSiteTarget: String?,
     /** Values of the string literals among the arguments. */
     val stringArguments: List<String>,
+    /** Line and column of the `@`. */
     val line: Int,
+    val column: Int = 1,
 ) {
     val simpleName: String
         get() = name.substringAfterLast('.')
@@ -116,6 +118,18 @@ class SourceOutline internal constructor(
     fun declarationAt(line: Int): SourceDeclaration? =
         allDeclarations().filter { line in it.startLine..it.endLine }
             .maxWithOrNull(compareBy<SourceDeclaration> { it.depth }.thenBy { -(it.endLine - it.startLine) })
+
+    /**
+     * True if [annotation] is the annotation [typeName]: written with that name, or with its simple name
+     * imported by name or by package, or declared in the same package.
+     */
+    fun refersTo(annotation: SourceAnnotation, typeName: String): Boolean {
+        if (annotation.name == typeName) return true
+        val simpleName = typeName.substringAfterLast('.')
+        val packageName = typeName.substringBeforeLast('.', "")
+        return annotation.name == simpleName &&
+            (typeName in imports || "$packageName.*" in imports || packageName == this.packageName)
+    }
 
     /** The first string literal with this value within the lines of [scope], or in the whole file. */
     fun findString(value: String, scope: SourceDeclaration? = null): SourcePosition? {
@@ -298,18 +312,18 @@ internal abstract class OutlineBuilder(protected val index: TokenIndex) {
             val annotations = mutableListOf<SourceAnnotation>()
             var j = i + 1
             while (j < close) {
-                val (annotation, next) = annotationBody(j, useSiteTarget, index.line(k)) ?: break
+                val (annotation, next) = annotationBody(j, useSiteTarget, index.line(k), index.column(k)) ?: break
                 annotations += annotation
                 j = next
             }
             return annotations to close + 1
         }
-        val (annotation, next) = annotationBody(i, useSiteTarget, index.line(k)) ?: return null
+        val (annotation, next) = annotationBody(i, useSiteTarget, index.line(k), index.column(k)) ?: return null
         return listOf(annotation) to next
     }
 
     /** The name and arguments of an annotation starting at [from]. */
-    private fun annotationBody(from: Int, useSiteTarget: String?, line: Int): Pair<SourceAnnotation, Int>? {
+    private fun annotationBody(from: Int, useSiteTarget: String?, line: Int, column: Int): Pair<SourceAnnotation, Int>? {
         var i = from
         if (!index.identifier(i)) return null
         val name = StringBuilder(code[i].text)
@@ -323,7 +337,7 @@ internal abstract class OutlineBuilder(protected val index: TokenIndex) {
             for (j in i + 1 until index.match[i]) code[j].stringValue()?.let(arguments::add)
             i = index.match[i] + 1
         }
-        return SourceAnnotation(name.toString(), useSiteTarget, arguments, line) to i
+        return SourceAnnotation(name.toString(), useSiteTarget, arguments, line, column) to i
     }
 
     protected fun declaration(

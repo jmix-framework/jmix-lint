@@ -333,6 +333,102 @@ Entities, checked from one class plus its superclasses:
 | `JmixDeclaringEnumClass` | `@Column` field typed with an `EnumClass` enum instead of its id type |
 | `JmixMappedSuperclassEntityWithoutInheritors` | `@MappedSuperclass` entity that no entity in the module extends |
 
+Data model, from entity annotations (also those of the entities and embeddables an entity refers to),
+constructors and, for Lombok, the source:
+
+| Rule | Checks |
+|---|---|
+| `JmixReservedEntityAnnotationName` | `@Table` name that is an SQL reserved word of any database Studio knows; `@Entity` name that is a JPQL reserved word |
+| `JmixRedundantAnnotation` | `@JmixProperty` on a field of a DTO entity without `annotatedPropertiesOnly`, when the field isn't mandatory |
+| `JmixEntityUniqueColumnIndex` | Single-column `@Index` that isn't unique, on a column whose `@JoinColumn` is `unique` (both places reported) |
+| `JmixEntityColumnName` | Same `@Column(name)` on two writable fields of a class (element collections and read-only copies aside); a writable column named like the class's discriminator column; a column name too long for the data store (see below) |
+| `JmixTableNameLength` | `@Table` name too long for the entity's data store |
+| `JmixIndexNameLength` | `@Index` or `@UniqueConstraint` name in `@Table` too long for the entity's data store |
+| `JmixIndexOfMissingColumn` | `@Index(columnList)` or `@UniqueConstraint(columnNames)` in `@Table` with a column the entity doesn't have |
+| `JmixInstanceNameCyclicReferences` | Instance name whose `_instance_name` fetch plan reaches a cycle through the instance names of the entities it refers to |
+| `JmixToManyCollectionInitialization` | `@OneToMany` / `@ManyToMany` field initialized with a new collection or a `kotlin.collections` function, except `NotInstantiatedList` / `NotInstantiatedSet` |
+| `ClashingAttributeInspection` | Field of a child entity that declares an attribute of a parent entity again, except identifiers, and trait attributes (`@Version`, audit, soft delete...) declared in both |
+| `LombokDataInspection` | Lombok `@Data` on a Java entity, embeddables aside |
+| `LombokEqualsAndHashCodeInspection` | Lombok `@EqualsAndHashCode` on a Java entity, embeddables aside |
+
+- `JmixReservedEntityAnnotationName` uses Studio's word lists as they are (`ReservedWords`, generated from
+  Studio's `*DbDialect` classes and its query designer): the SQL words are the union of HSQLDB,
+  PostgreSQL, SQL Server, Oracle and MySQL, whatever database the project uses.
+- `JmixToManyCollectionInitialization`: field initializers compile into the constructors. The rule reads
+  the field stores in `<init>` (`FieldStore` in `ClassInfo.instructions`, with the call that produced the
+  value) and keeps those on the lines of the field's declaration in the source: an assignment written in
+  a constructor or an `init` block isn't an initializer, and Studio doesn't report it. javac gives an
+  initializer the first line of the declaration, annotations included, so the finding points at the
+  constructor or function name found in the source instead. A store that a jump leads to, as after a
+  conditional expression, has no value source: its value comes from more than one branch, and Studio
+  reports only an initializer that is a call itself.
+- `ClashingAttributeInspection` copies the part of Studio's attribute model it needs
+  (`jmix/EntityAttributes.kt`, after `EntityCacheProvider.getAttributes`): an attribute is a persistent
+  field, that is a field of a JPA entity, embeddable or mapped superclass without JPA's `@Transient`,
+  unless it has the `transient` modifier or is final in a Java class (a Kotlin `val` is an attribute);
+  another non-final field (unless `annotatedPropertiesOnly` asks for `@JmixProperty` or JPA's
+  `@Transient` excludes it); or a getter with `@JmixProperty`. Like Studio, the rule checks the fields of
+  the class, so an overridden `@JmixProperty` getter isn't a clash. A trait (`Versioned`,
+  `CreateAudit`, `ModificationAudit`, `SoftDelete`, `HasUUID`, `HasTenantId`) belongs to an entity
+  when all its attributes are among the entity's, recognized by annotation and type as in Studio's
+  `EntityTrait`. Studio's system attributes don't matter: `isSystem()` is a stub returning `false`.
+- `JmixIndexOfMissingColumn` ports Studio's column names of an entity (`jmix/EntityColumns.kt`), for
+  the entity and its parent entities: an `@AttributeOverride` on a class; for the identifier, the
+  `@PrimaryKeyJoinColumn` of a `JOINED` subclass, or the columns of an `@EmbeddedId`; the name in
+  `@Column` or `@JoinColumn`; else, for an attribute that may have a column (Studio's
+  `isPotentiallyHaveColumn`), the default name: the attribute name, `<name>_ID` for an owned to-one
+  reference (`<name>_<ID>` if the referenced id is a String attribute, none for an embedded id), with
+  `_` appended to an SQL reserved word; else the names in `@JoinColumns`; for an `@Embedded`
+  attribute, the columns of the embeddable, nested ones included, with the overrides of each level
+  (`point.lat` on the outer attribute wins over `lat` on the inner one; an `@AssociationOverride` gives
+  the first of its join columns). Element collections of other than basic and enum types have no
+  column; they are recognized by the field's generic signature. The discriminator column counts too,
+  as Studio's DDL generation sees it (`EntityDesignHelper.mustHaveDiscriminator`): in the table of the
+  root entity of a `JOINED` hierarchy that declares `@DiscriminatorColumn` or doesn't use Hibernate, or
+  of a `SINGLE_TABLE` one that declares it or has a child entity in the module; `DTYPE` unless named.
+  Column names are compared ignoring case and quotes, on both sides; an `ASC` or `DESC` after a column
+  name in `columnList` is ignored. Each index and unique constraint with a missing column is reported, naming
+  the first such column: an index at its `columnList`, a unique constraint at the column's string.
+- `JmixInstanceNameCyclicReferences` ports Studio's instance name (`jmix/InstanceNames.kt`). An
+  entity's own instance name is its first attribute with `@InstanceName`, else its first method with
+  it, whose attributes are the `@DependsOnProperties` values that name an attribute of the same class
+  (paths are left out). An entity without one takes its parent entity's. In the `_instance_name` fetch
+  plan, a reference attribute (a collection by its element type) fetches the referenced entity's
+  `_instance_name`, and an embedded one the embeddable's `_base`: its instance name attributes plus its
+  embedded attributes. Studio expands that plan and gives up when a path in it repeats a property more
+  than 32 times, which happens only on a cycle; the rule looks for the cycle in the graph of these
+  plans. It reports the entity that declares the instance name, at the `@InstanceName` of the attribute
+  or the `@DependsOnProperties` of the method, and names the attributes that lead to the cycle, as
+  Studio does. An entity that inherits its instance name isn't reported: its parent is.
+- These two rules, `JmixEntityColumnName` and `JmixToManyCollectionInitialization` follow Studio's
+  inspections as changed on its `feature/jmix-lint` branch (2026-11-25). Studio releases before that:
+  - report only the first index of a class with a missing column, without naming it, take `ASC`/`DESC`
+    as part of the column name, and leave embedded and discriminator columns out;
+  - name every attribute of a cyclic instance name, and also report a plan without a cycle that
+    reaches one property more than 32 times;
+  - report a read-only copy of a column (`insertable` and `updatable` false) as a duplicate;
+  - report a collection of entities in a DTO entity, which no JPA provider loads, as a to-many field.
+- Known limitation, shared with Studio: a parent entity has to be a Jmix entity. The columns of a
+  `@MappedSuperclass` without `@JmixEntity`, such as a base class from a library that isn't Jmix, aren't
+  among the entity's columns, so an index on one is reported. Fixing it means changing Studio's entity
+  model (`EntityCacheProvider.getParent`), not one inspection.
+- The Lombok rules read the annotation from the entity's declaration in the source outline. Its name
+  must be fully qualified or imported (by name or with `lombok.*`).
+- Name lengths are limited per data store, because a project can have several, on different databases.
+  An entity belongs to the data store named by `@Store` on its class, or to `main` if it is a JPA entity,
+  mapped superclass or embeddable without it, as in Studio. The limit comes from
+  `jmixLint { dbNameLengths = [main: 63, legacy: 30] }`: 63 for a data store that isn't listed (Studio's
+  default), none for 0. Subprojects take the root project's map unless they set their own: data store
+  names are the same across the application's modules. The messages are Studio's, with the lengths and
+  the data store added.
+- Studio keeps the limit in its data store settings (`nameLengthMode` of `DataStoreSettingsV2` in
+  `jmix-studio.xml`: 63 by default, 30 set automatically for Oracle, or chosen by the user). jmix-lint
+  doesn't read that file (decided 2026-11-25): it is IntelliJ's saved component state rather than
+  project configuration, has changed format once (the older `dataStoreOptions` default to 30), and is
+  keyed by IntelliJ module names that can't be derived reliably from Gradle projects. Nor does it infer
+  the limit from the database in the datasource URL. A project that changed the limit in Studio sets the
+  same values in `dbNameLengths`.
+
 Application code, from signatures and method bodies:
 
 | Rule | Checks |
@@ -404,20 +500,20 @@ Known differences from Studio:
   derives their locale from the file name in a way that never matches, so it skips them.
 - `MissingMessagePropertyFileInspection` reports at the `@MessageSourceBasenames` line of the class.
   It also reads `@JmixModule` classes, not only the application class.
+- The name length rules take their limit from `jmixLint { dbNameLengths }`, not from Studio's data
+  store settings, and don't check that the data store named in `@Store` exists. Studio skips entities
+  whose data store it can't find.
+- `JmixToManyCollectionInitialization` doesn't check Kotlin primary-constructor properties with a default
+  value: the value reaches the field through a constructor parameter, not as an initializer.
+- `JmixEntityUniqueColumnIndex` reports the index at its `columnList` value; Studio highlights the
+  `@Index` annotation.
 
-### Remaining entity inspections
+### Remaining data model inspections
 
-- **Need project-wide checks** (see "Multi-module builds"): `JmixUniqueTableName`, `JmixUniqueEntityName`.
-- **Need field writes in the instruction model** (calls and `new` are there): `JmixToManyCollectionInitialization`
-  (what a constructor assigns to a to-many field).
-- **Need a classpath scan:** `JmixUnknownPropertyDatatype` (`@DatatypeDef` ids in libraries).
-- **Need source files** (Lombok annotations aren't in bytecode): `LombokDataInspection`,
-  `LombokEqualsAndHashCodeInspection`.
-- **Need more of Studio's entity model** (traits, system attributes, column naming, database name
-  limits): `ClashingAttributeInspection`, `JmixEntityColumnName`, `JmixEntityUniqueColumnIndex`,
-  `JmixIndexOfMissingColumn`, `JmixTableNameLength`, `JmixIndexNameLength`,
-  `JmixReservedEntityAnnotationName`, `JmixRedundantAnnotation`, `JmixReplaceEntityInSameProject`,
-  `JmixInstanceNameCyclicReferences`.
+These need the entities of the whole project and its libraries. They wait for a plan:
+`JmixUniqueEntityName`, `JmixUniqueTableName` (grouped by data store), `JmixUnknownPropertyDatatype`
+(`@DatatypeDef` ids in jars), `JmixReplaceEntityInSameProject` (which classpath entries are modules of
+the project).
 
 All Studio inspections that are candidates, with effort and migration notes, are listed in
 [INSPECTIONS.md](INSPECTIONS.md).

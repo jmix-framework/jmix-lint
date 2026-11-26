@@ -5,9 +5,9 @@ Which Jmix Studio inspections can run in jmix-lint, and what it takes to port ea
 Source: the inspection registrations in the Studio repo (`jmix-studio.xml`, `jmix-flowui.xml`,
 `jmix-bpm.xml`, branch `master` at `84702fc4e2`, 2026-11-04). Studio has 93 inspections:
 
-- 25 are implemented: the 9 entity rules of the first batch and 16 of the second (see
-  [DESIGN.md](DESIGN.md), "Rules");
-- 47 are candidates, listed below by area. One of them, `JmixFlowViewController`, is partly
+- 37 are implemented: the 9 entity rules of the first batch, 16 of the second and 12 data model rules
+  of the third (see [DESIGN.md](DESIGN.md), "Rules");
+- 35 are candidates, listed below by area. One of them, `JmixFlowViewController`, is partly
   implemented;
 - 21 are not candidates (see the end of this document).
 
@@ -41,24 +41,15 @@ Inputs:
 
 ## Data model
 
+The rest of this area is implemented. What remains needs the entities of the whole project and its
+libraries (see DESIGN.md, "Remaining data model inspections").
+
 | Name | ID | Description | Migration |
 |---|---|---|---|
-| Entity name not unique | `JmixUniqueEntityName` | Entity name (`@JmixEntity(name)` or the class name) already used by another entity. | **Medium** · bytecode, project-wide. Names come from annotations. Entities of other modules and add-ons are on the compile classpath, but finding them needs a classpath scan; the `persistence.xml` in add-on jars lists JPA entities only. |
-| Entity table name not unique | `JmixUniqueTableName` | `@Table` name already used by another entity of the same data store. | **Medium** · bytecode, project-wide. Same as `JmixUniqueEntityName`, grouped by `@Store`. |
-| Reserved word used as entity or table name | `JmixReservedEntityAnnotationName` | SQL reserved word as a `@Table` name, JPQL reserved word as an `@Entity` name. | **Easy** · bytecode. Copy Studio's word lists. |
-| Redundant @JmixProperty annotation | `JmixRedundantAnnotation` | `@JmixProperty` on a non-mandatory field of a DTO entity that doesn't use `annotatedPropertiesOnly`. | **Easy** · bytecode. Copy Studio's rule for mandatory attributes. |
+| Entity name not unique | `JmixUniqueEntityName` | Entity name (`@JmixEntity(name)` or `@Entity(name)`) already used by another entity. | **Medium** · bytecode, project-wide. Studio compares every entity in the module's scope, jars included: entities of other modules and add-ons are on the compile classpath, but finding them needs a classpath scan; the `persistence.xml` in add-on jars lists JPA entities only. |
+| Entity table name not unique | `JmixUniqueTableName` | `@Table` name already used by another entity of the same data store. | **Medium** · bytecode, project-wide. Same as `JmixUniqueEntityName`, grouped by `@Store`; Studio compares the project's entities. |
 | Misuse of the @ReplaceEntity annotation | `JmixReplaceEntityInSameProject` | `@ReplaceEntity` pointing at an entity of the same project; it is meant for add-on entities. | **Medium** · bytecode. The plugin must tell the rule which classpath entries are modules of the project; Gradle knows them as project dependencies. |
-| Instance name cyclic references | `JmixInstanceNameCyclicReferences` | Instance names of entities that reference each other in a cycle. | **Medium** · bytecode. Follow `@InstanceName` fields and the `@DependsOnProperties` of instance name methods through reference attributes. Studio derives this from its fetch plan model. |
-| Attribute clashes with a parent class attribute | `ClashingAttributeInspection` | Attribute name repeated from a parent entity or `@MappedSuperclass`. | **Medium** · bytecode. Field names over the superclass chain are easy; matching Studio's attribute model (traits, system attributes) is the work. |
-| Duplicated entity column name and discriminator column name | `JmixEntityColumnName` | Two attributes, or an attribute and the discriminator, mapped to the same column. | **Medium** · bytecode. Needs Jmix's default column naming for attributes without `@Column(name)`, inherited ones included. |
-| Index column marked both unique and non-unique | `JmixEntityUniqueColumnIndex` | Indexes on the same column disagree on `unique`. | **Easy** · bytecode. Reads `@Table(indexes)` only. |
-| Index points to a non-existent column | `JmixIndexOfMissingColumn` | `@Index(columnList)` names a column the entity doesn't have. | **Medium** · bytecode. Same column naming as `JmixEntityColumnName`. |
-| Table name is too long | `JmixTableNameLength` | Table name longer than the database allows. | **Medium** · bytecode, properties. The limit depends on the data store's database: detect it from the datasource URL in `application.properties`, or take it from a setting. |
-| Index name is too long | `JmixIndexNameLength` | Index name longer than the database allows. | **Medium** · bytecode, properties. Same as `JmixTableNameLength`. |
-| ToMany collection field initialization | `JmixToManyCollectionInitialization` | `@OneToMany` or `@ManyToMany` field initialized with an eager collection instead of `NotInstantiatedList` / `NotInstantiatedSet`. | **Medium** · instructions. Field initializers compile into constructors: look for a new `ArrayList` (and similar) stored into a to-many field, in Java and Kotlin. |
 | Unknown datatype in @PropertyDatatype | `JmixUnknownPropertyDatatype` | `@PropertyDatatype` value that isn't the id of any `@DatatypeDef` in the project or its libraries. | **Medium** · bytecode, classpath. Needs the `@DatatypeDef` ids from jars: a scan, or the jmix-core datatypes plus the project's own. Studio level: `ERROR`. |
-| Lombok @Data on a Jmix entity | `LombokDataInspection` | `@lombok.Data` on an entity, which generates field-based `equals()` / `hashCode()`. | **Easy** · source. Lombok annotations aren't kept in bytecode, so match the annotation in the entity's source. The generated methods don't trigger `JmixManualEqualsHashcodeListener`, which reports only methods written in the source. |
-| Lombok @EqualsAndHashCode on a Jmix entity | `LombokEqualsAndHashCodeInspection` | `@lombok.EqualsAndHashCode` on an entity. | **Easy** · source. Same as `LombokDataInspection`. |
 
 ## Application code
 
@@ -138,8 +129,8 @@ check Flow view descriptors.
 
 Most candidates need one of these, so each is worth building once:
 
-1. **Instruction scanning** (calls with dropped results and `new` are done, as
-   `ClassInfo.instructions`): still missing are `putfield` and the lambda targets of `invokedynamic`.
+1. **Instruction scanning** (calls with dropped results, `new` and field stores are done, as
+   `ClassInfo.instructions`): still missing are the lambda targets of `invokedynamic`.
 2. **Resource model** (done, as `ProjectResources`): XML and `.properties` files with line numbers,
    menu and fetch plan configs, message bundles. View descriptors and BPMN files come next.
 3. **Application properties**: `jmix.core.available-locales`, `jmix.core.fetch-plans-config`, menu

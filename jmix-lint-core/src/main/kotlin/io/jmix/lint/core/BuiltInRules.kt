@@ -5,15 +5,27 @@ import io.jmix.lint.core.rules.code.InvalidEventListenerRule
 import io.jmix.lint.core.rules.code.RepositoryIdTypeRule
 import io.jmix.lint.core.rules.code.RepositoryPageableParameterMissingRule
 import io.jmix.lint.core.rules.code.UnusedSaveResultRule
+import io.jmix.lint.core.rules.entity.ClashingAttributeRule
 import io.jmix.lint.core.rules.entity.DeclaringEnumClassRule
 import io.jmix.lint.core.rules.entity.DuplicatedVersionAnnotationRule
+import io.jmix.lint.core.rules.entity.EntityColumnNameRule
 import io.jmix.lint.core.rules.entity.EntityFieldWithoutAnnotationRule
 import io.jmix.lint.core.rules.entity.EntityIdMissingRule
+import io.jmix.lint.core.rules.entity.EntityUniqueColumnIndexRule
 import io.jmix.lint.core.rules.entity.FetchEntityAttributeRule
+import io.jmix.lint.core.rules.entity.IndexNameLengthRule
+import io.jmix.lint.core.rules.entity.IndexOfMissingColumnRule
+import io.jmix.lint.core.rules.entity.InstanceNameCyclicReferencesRule
 import io.jmix.lint.core.rules.entity.InstanceNameRule
+import io.jmix.lint.core.rules.entity.LombokDataRule
+import io.jmix.lint.core.rules.entity.LombokEqualsAndHashCodeRule
 import io.jmix.lint.core.rules.entity.MandatoryAttributeUnlinkPolicyRule
 import io.jmix.lint.core.rules.entity.ManualEqualsHashCodeRule
 import io.jmix.lint.core.rules.entity.MappedSuperclassWithoutInheritorsRule
+import io.jmix.lint.core.rules.entity.RedundantAnnotationRule
+import io.jmix.lint.core.rules.entity.ReservedEntityAnnotationNameRule
+import io.jmix.lint.core.rules.entity.TableNameLengthRule
+import io.jmix.lint.core.rules.entity.ToManyCollectionInitializationRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanNameRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanPropertyRule
 import io.jmix.lint.core.rules.fetchplan.FetchPlanClassAttributeRule
@@ -40,6 +52,19 @@ object BuiltInRules {
         MandatoryAttributeUnlinkPolicyRule(),
         ManualEqualsHashCodeRule(),
         MappedSuperclassWithoutInheritorsRule(),
+        // Data model
+        ClashingAttributeRule(),
+        EntityColumnNameRule(),
+        EntityUniqueColumnIndexRule(),
+        IndexNameLengthRule(),
+        IndexOfMissingColumnRule(),
+        InstanceNameCyclicReferencesRule(),
+        LombokDataRule(),
+        LombokEqualsAndHashCodeRule(),
+        RedundantAnnotationRule(),
+        ReservedEntityAnnotationNameRule(),
+        TableNameLengthRule(),
+        ToManyCollectionInitializationRule(),
         // Application code
         IncorrectCreateEntityRule(),
         InvalidEventListenerRule(),

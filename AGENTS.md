@@ -31,8 +31,14 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   positions and comments), and Java/Kotlin sources through `context.sources` (`SourceLocator`, backed by
   the tokenizer and declaration outline in `io.jmix.lint.core.source`). Never use `javassist.*` or parse
   files in rules; extend those classes instead.
+- Studio's entity model is ported to `io.jmix.lint.core.jmix`: attributes (`EntityAttributes.kt`),
+  column names (`EntityColumns.kt`), instance names (`InstanceNames.kt`), data stores and mandatory
+  attributes (`Entities.kt`). Rules reuse and extend these instead of deriving the model again.
+- Annotations kept in the source only, such as Lombok's, are read from the declaration in the source
+  outline (`context.sources.declaration(...)`), and resolved with `SourceOutline.refersTo`.
 - Build every location with `context.locate(...)`: for a class or member, an instruction, a string
-  literal in a class (`locateString`), or an XML element or attribute. That gives findings a line and
+  literal in a class (`locateString`), an annotation of a member (`locateAnnotation`), or an XML
+  element or attribute. That gives findings a line and
   column, and lets suppression markers apply.
 - Suppressions follow IntelliJ IDEA exactly (`io.jmix.lint.core.suppression.InSourceSuppressions`; see
   "Suppressions" in the design doc). The engine applies them after the rules; rules don't check them.

@@ -9,6 +9,7 @@ import io.jmix.lint.core.report.SarifReporter
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.CacheableTask
@@ -57,6 +58,10 @@ abstract class JmixLintAnalyzeTask : DefaultTask() {
     @get:Input
     abstract val disabledRules: SetProperty<String>
 
+    /** The longest table, index and column name per data store. */
+    @get:Input
+    abstract val dbNameLengths: MapProperty<String, Int>
+
     /** Only used to make reported paths relative, so it doesn't affect the cache key. */
     @get:Internal
     abstract val projectDirectory: DirectoryProperty
@@ -82,6 +87,7 @@ abstract class JmixLintAnalyzeTask : DefaultTask() {
             classpath = compileClasspath.existingPaths(),
             module = modulePath.get(),
             moduleDir = moduleDirectory.get(),
+            dbNameLengths = dbNameLengths.get(),
         )
         logger.info(
             "Jmix Lint: ${context.classes.names.size} project classes, using Javassist ${ProjectClasses.libraryVersion}"

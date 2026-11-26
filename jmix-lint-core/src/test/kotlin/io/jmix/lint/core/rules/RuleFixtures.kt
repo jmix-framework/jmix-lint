@@ -38,12 +38,21 @@ object RuleFixtures {
     private val suppressedMarker = Regex("""(?<![\w-])expect-suppressed(-next)?: (\w+)""")
 
     /** Findings of [rule] for classes in the fixture package. */
-    fun run(rule: Rule, fixturePackage: String, classesDirs: List<Path> = this.classesDirs): List<Finding> =
-        runWithSuppressed(rule, fixturePackage, classesDirs).first
+    fun run(
+        rule: Rule,
+        fixturePackage: String,
+        classesDirs: List<Path> = this.classesDirs,
+        dbNameLengths: Map<String, Int> = emptyMap(),
+    ): List<Finding> = runWithSuppressed(rule, fixturePackage, classesDirs, dbNameLengths).first
 
     /** Reported and suppressed findings of [rule] for classes in the fixture package. */
-    private fun runWithSuppressed(rule: Rule, fixturePackage: String, classesDirs: List<Path>): Pair<List<Finding>, List<Finding>> {
-        val context = LintContext(projectDir, classesDirs, sourceDirs, resourceDirs, classpath)
+    private fun runWithSuppressed(
+        rule: Rule,
+        fixturePackage: String,
+        classesDirs: List<Path>,
+        dbNameLengths: Map<String, Int>,
+    ): Pair<List<Finding>, List<Finding>> {
+        val context = LintContext(projectDir, classesDirs, sourceDirs, resourceDirs, classpath, dbNameLengths = dbNameLengths)
         val result = LintEngine(listOf(rule)).run(context)
         assertTrue(result.ruleFailures.isEmpty()) { "Rule failed: ${result.ruleFailures}" }
         val prefix = "io.jmix.lint.fixtures.$fixturePackage."
@@ -62,13 +71,14 @@ object RuleFixtures {
         rule: Rule,
         fixturePackage: String,
         classesDirs: List<Path> = this.classesDirs,
+        dbNameLengths: Map<String, Int> = emptyMap(),
     ): List<Finding> {
         val expected = expected(marker, rule.info.id, fixturePackage)
         val expectedSuppressed = expected(suppressedMarker, rule.info.id, fixturePackage)
         assertTrue(expected.isNotEmpty() || expectedSuppressed.isNotEmpty()) {
             "No '// expect: ${rule.info.id}' markers in fixture package $fixturePackage"
         }
-        val (findings, suppressed) = runWithSuppressed(rule, fixturePackage, classesDirs)
+        val (findings, suppressed) = runWithSuppressed(rule, fixturePackage, classesDirs, dbNameLengths)
         assertEquals(expected, findings.map { "${it.location?.file}:${it.location?.line}" }.sorted()) { findings.joinToString("\n") }
         assertEquals(expectedSuppressed, suppressed.map { "${it.location?.file}:${it.location?.line}" }.sorted()) {
             "Suppressed:\n" + suppressed.joinToString("\n")
