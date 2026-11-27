@@ -1,0 +1,12 @@
+<menu-config xmlns="http://jmix.io/schema/flowui/menu">
+    <menu id="rl_application" title="Application">
+        <item view="rl_Customer.list" title="Customers"/>
+        <item id="rl_orders" view="rl_Order.list" title="Orders"/>
+        <item id="rl_Product.list" title="Products"/>
+        <item id="rl_report" bean="reportRunner" beanMethod="run" title="Report"/>
+        <item view="RoleInferredView" title="Inferred"/>
+        <item view="RoleViews$Nested" title="Nested"/>
+        <item view="rl_Value.list" title="Value"/>
+        <item view="rl_Id.list" title="Id"/>
+    </menu>
+</menu-config>

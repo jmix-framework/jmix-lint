@@ -438,6 +438,9 @@ Application code, from signatures and method bodies:
 | `JmixRepositoryIdType` | Repository ID type argument that differs from the entity's ID attribute type (boxed) |
 | `JmixRepositoryPageableParameterMissing` | Jmix data repository method returning `Page<...>` without a `Pageable` parameter |
 | `JmixInvalidEventListener` | `final` `@EventListener` / `@TransactionalEventListener` method of a class that isn't final, outside views and fragments |
+| `JmixReassignmentInjectVariable` | Assignment to a field of a reference type annotated `@Autowired`, `@Inject`, `@Named`, `@Resource`, `@PersistenceContext` or `@ViewComponent` |
+| `JmixInternalElementUsage` | Annotation, supertype, or type of a field, parameter, local variable or method result that is a class marked `@Internal`, itself or by its package |
+| `JmixExperimentalElementUsage` | The same for `@Experimental` |
 
 A final listener method only breaks in a Spring bean that is proxied (`@Transactional`, `@Authenticated`,
 method security and so on): Spring calls it on the proxy, whose injected fields are null. So
@@ -454,6 +457,72 @@ method security and so on): Spring calls it on the proxy, whose injected fields 
   the interface of the JDK proxy. Only an `open` class with a final listener method and a `@Transactional`
   method fails silently: the event throws a `NullPointerException` on an injected field.
 
+- `JmixReassignmentInjectVariable` reads the field stores (`putfield`) of all methods, lambdas included,
+  and for Kotlin the calls of a property's setter, which is how Kotlin assigns a property that isn't
+  private. Left out, because the source has no assignment there: the store of an initializer (in a
+  constructor or static initializer, on a line of the field's declaration; Studio checks assignment
+  expressions only), the setter Kotlin generates, and the synthetic accessor (`access$setName$p`)
+  through which a Kotlin object or nested class assigns a private property, whose calls are reported
+  instead. Whether `setName` is generated or written in the source is decided from the source: a
+  function written there assigns like any other, and a call of it isn't an assignment. The field is
+  found wherever it is declared (the class, a nested class, another file), and `static` fields are left
+  out, because Spring doesn't inject them; Studio does the same as changed on `feature/jmix-lint`.
+- `JmixInternalElementUsage` and `JmixExperimentalElementUsage` follow Studio's declarations: annotations,
+  supertypes, fields, parameters and results of methods and constructors written in the source (not the
+  ones a compiler adds, such as those of a Kotlin data class), and local variables from the local
+  variable tables (javac writes them with `-g`, Gradle's default). A Kotlin property is found once, not
+  as field and accessors. Type arguments and calls aren't checked, as in Studio. The marker is looked up
+  on the class and on its package (`package-info`). Classes in `io.jmix` packages are Jmix's own code
+  and are skipped, as in Studio. A finding points at the type in the declaration (each use of a type
+  at its own place), or for a local variable whose type isn't written (Kotlin), at its name. A local
+  variable declared without a value is found at its declaration above the first assignment.
+- The constructors of anonymous and local classes aren't checked: their parameters are the values the
+  class captures, which nothing in the source declares there. The parameter of a lambda passed to a
+  Kotlin inline function (`forEach`, `let`) is a local variable of the caller, with a line inside the
+  inlined code; the class's source map (SMAP, `KotlinDebug` stratum) gives the line of the call, where
+  the finding is. The implicit `it` isn't reported: Studio has nothing to point at there.
+
+Design-time security roles (resource role interfaces and their policy annotations, single or repeated):
+
+| Rule | Checks |
+|---|---|
+| `JmixDesignTimeRoleEntityAttributePolicy` | Attribute given both `VIEW` and `MODIFY` by `@EntityAttributePolicy` annotations of a role for the same entity class |
+| `JmixDesignTimeRoleExcessPermission` | `"*"` listed with other values in `@MenuPolicy`, `@ViewPolicy` (`@ScreenPolicy`), `@SpecificPolicy` or `@EntityAttributePolicy` |
+| `JmixDesignTimeRoleScreenPolicy` | View menu item granted by `@MenuPolicy` whose view the role's `@ViewPolicy` annotations, its own or inherited, don't grant |
+
+- Policy annotations are read from the role's own methods: written once, or repeated, which the
+  compiler puts in the `...Container` annotation. Only Flow UI's (`io.jmix.securityflowui`) are read:
+  Classic UI's `@ScreenPolicy` and `io.jmix.securityui.role.annotation.MenuPolicy` are out of scope.
+- `JmixDesignTimeRoleScreenPolicy` looks the menu items up in the menu configuration files of the
+  module, and in those of the Jmix modules on the compile classpath (add-ons such as
+  `jmix-security-flowui` or `jmix-reports-flowui`), which their `module.properties` name in
+  `jmix.ui.menu-config`. Studio reads the same files through `CommonMenuLoader`. A menu id that isn't
+  found is skipped, as in Studio. A view granted by class (`@ViewPolicy(viewClasses)`) counts by the
+  id Jmix infers for it (`ViewDescriptorUtils.getInferredViewId`): the `value` of its `@ViewController`,
+  else its `id`, else the class name after the last dot (`Outer$Inner` for a nested class).
+- `JmixReassignmentInjectVariable` and these two rules follow Studio as changed on its
+  `feature/jmix-lint` branch (2026-11-26 and 2026-11-27). Studio releases before that:
+  - count only the `javax` versions of `@Inject`, `@Named` and `@Resource` as injection, so they miss
+    the `jakarta` ones of Jmix 2.x and later projects;
+  - read `screenIds` of the view policy whatever the UI, so they never report an excess permission in
+    Flow UI's `@ViewPolicy(viewIds)`;
+  - don't count views granted by class, and report their menu items;
+  - report assignments only to injected fields of the file's top-level classes, `static` ones
+    included.
+
+Reports:
+
+| Rule | Checks |
+|---|---|
+| `JmixDesignTimeReports` | `@ReportDef` classes: report code; one root `@BandDef`, declared first; band names and parents; streaming bands (one, first level, horizontal, no children, one SQL or JPQL data set); at least one `@TemplateDef`, unique codes, one default; unique input parameter aliases; delegate methods public, non-abstract, without parameters |
+
+- Findings point where Studio's do: at the attribute that is wrong (`parent`, `streaming`, `orientation`,
+  `dataSets`, `code`, `isDefault`, `alias`), else at the annotation or the class. Repeated annotations
+  are told apart by their position in the source (`LintContext.locateAnnotation` with an index), and
+  attributes by `SourceAnnotation.namedArguments`.
+- Studio's check that a report code is unique compares the report classes of the whole project and
+  isn't ported.
+
 Flow UI views:
 
 | Rule | Checks |
@@ -468,7 +537,7 @@ Resources:
 | Rule | Checks |
 |---|---|
 | `JmixLintMalformedXml` | Menu or fetch plan configuration file that isn't well-formed XML (no Studio counterpart) |
-| `JmixDuplicatedMenuItem` | Menu items with the same id, view, screen or bean method in one menu file |
+| `JmixDuplicatedMenuItem` | Menu items with the same id, view or bean method in one menu file |
 | `JmixMenuItemIcon` | `<icon>` without exactly one child, or a child with an empty `icon` attribute |
 | `JmixFetchPlanClassAttribute` | `<fetchPlan>` without `class` and `entity` |
 | `JmixFetchPlanNameAttribute` | `<fetchPlan>`, or an element inside it, without `name` |
@@ -491,7 +560,7 @@ Known differences from Studio:
 - `JmixFlowViewController` compares routes within the module only, and ignores `@Route` without a value.
   Studio also compares with views of dependencies; the fragment type check isn't implemented.
 - `JmixDuplicatedMenuItem` checks each menu file on its own. Studio merges the files listed in
-  `jmix.ui.menu-config`. Items without an id, view, screen or bean (for example `class` items) aren't
+  `jmix.ui.menu-config`. Items without an id, view or bean (for example `class` items) aren't
   compared; Studio groups them all under an empty identifier.
 - The fetch plan rules check every `<fetchPlans>` file in the resources. Studio only checks the files
   listed in `jmix.core.fetch-plans-config`. `JmixDuplicateFetchPlanName` also compares fetch plans
@@ -507,6 +576,14 @@ Known differences from Studio:
   value: the value reaches the field through a constructor parameter, not as an initializer.
 - `JmixEntityUniqueColumnIndex` reports the index at its `columnList` value; Studio highlights the
   `@Index` annotation.
+- `JmixInternalElementUsage` and `JmixExperimentalElementUsage` don't check the parameters of lambdas
+  compiled to methods of their own (Java lambdas, Kotlin lambdas that aren't inlined): in bytecode they
+  can't be told from the variables the lambda captures. Studio checks them.
+- `JmixDesignTimeReports` reads band and template annotations written inside an explicit
+  `@RepeatableBandDef(...)` or `@RepeatableTemplateDef(...)` container; Studio doesn't, and its findings
+  for them would point at the class.
+- `JmixDesignTimeRoleScreenPolicy`: when the role grants no view itself, the finding points at its
+  `@MenuPolicy`; Studio points at the first view policy, which can be in the role it extends.
 
 ### Remaining data model inspections
 

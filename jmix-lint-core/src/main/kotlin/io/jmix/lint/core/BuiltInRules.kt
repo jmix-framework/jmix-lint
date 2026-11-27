@@ -1,9 +1,12 @@
 package io.jmix.lint.core
 
+import io.jmix.lint.core.rules.code.ExperimentalElementUsageRule
 import io.jmix.lint.core.rules.code.IncorrectCreateEntityRule
+import io.jmix.lint.core.rules.code.InternalElementUsageRule
 import io.jmix.lint.core.rules.code.InvalidEventListenerRule
 import io.jmix.lint.core.rules.code.RepositoryIdTypeRule
 import io.jmix.lint.core.rules.code.RepositoryPageableParameterMissingRule
+import io.jmix.lint.core.rules.code.ReassignmentInjectVariableRule
 import io.jmix.lint.core.rules.code.UnusedSaveResultRule
 import io.jmix.lint.core.rules.entity.ClashingAttributeRule
 import io.jmix.lint.core.rules.entity.DeclaringEnumClassRule
@@ -34,6 +37,10 @@ import io.jmix.lint.core.rules.menu.DuplicatedMenuItemRule
 import io.jmix.lint.core.rules.menu.MenuItemIconRule
 import io.jmix.lint.core.rules.messages.DuplicateMessageKeyRule
 import io.jmix.lint.core.rules.messages.MissingMessagePropertyFileRule
+import io.jmix.lint.core.rules.reports.DesignTimeReportsRule
+import io.jmix.lint.core.rules.security.DesignTimeRoleEntityAttributePolicyRule
+import io.jmix.lint.core.rules.security.DesignTimeRoleExcessPermissionRule
+import io.jmix.lint.core.rules.security.DesignTimeRoleScreenPolicyRule
 import io.jmix.lint.core.rules.view.IncorrectCreateUiComponentRule
 import io.jmix.lint.core.rules.view.ThemeUtilityClassesRule
 import io.jmix.lint.core.rules.view.TransactionalAnnotationUsageRule
@@ -66,11 +73,20 @@ object BuiltInRules {
         TableNameLengthRule(),
         ToManyCollectionInitializationRule(),
         // Application code
+        ExperimentalElementUsageRule(),
         IncorrectCreateEntityRule(),
+        InternalElementUsageRule(),
         InvalidEventListenerRule(),
+        ReassignmentInjectVariableRule(),
         RepositoryIdTypeRule(),
         RepositoryPageableParameterMissingRule(),
         UnusedSaveResultRule(),
+        // Design-time security roles
+        DesignTimeRoleEntityAttributePolicyRule(),
+        DesignTimeRoleExcessPermissionRule(),
+        DesignTimeRoleScreenPolicyRule(),
+        // Reports
+        DesignTimeReportsRule(),
         // Flow UI views
         IncorrectCreateUiComponentRule(),
         ThemeUtilityClassesRule(),

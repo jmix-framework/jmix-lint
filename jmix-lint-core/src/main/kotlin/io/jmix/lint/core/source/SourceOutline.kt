@@ -15,6 +15,8 @@ class SourceAnnotation internal constructor(
     /** Line and column of the `@`. */
     val line: Int,
     val column: Int = 1,
+    /** Where the value of each named argument starts, e.g. `"x"` in `name = "x"`. */
+    val namedArguments: Map<String, SourcePosition> = emptyMap(),
 ) {
     val simpleName: String
         get() = name.substringAfterLast('.')
@@ -140,15 +142,26 @@ class SourceOutline internal constructor(
         }?.let { SourcePosition(index.line(it), index.column(it)) }
     }
 
+    /**
+     * The lines of the declaration up to its body: the name, parameters, supertypes, type and initializer;
+     * annotations before the name are left out.
+     */
+    fun headerLines(declaration: SourceDeclaration): IntRange =
+        declaration.line..(declaration.bodyStart.takeIf { it >= 0 }?.let(index::line) ?: declaration.endLine)
+
     /** Column of the first identifier [name] on [line]. */
-    fun identifierColumn(line: Int, name: String): Int? {
-        if (line !in 1..lineCount) return null
-        var k = index.firstTokenOnLine(line, 0, index.code.size) ?: return null
+    fun identifierColumn(line: Int, name: String): Int? = identifierColumns(line, name).firstOrNull()
+
+    /** Columns of the identifiers [name] on [line], in order. */
+    fun identifierColumns(line: Int, name: String): List<Int> {
+        if (line !in 1..lineCount) return emptyList()
+        var k = index.firstTokenOnLine(line, 0, index.code.size) ?: return emptyList()
+        val columns = mutableListOf<Int>()
         while (k < index.code.size && index.line(k) == line) {
-            if (index.identifier(k, name)) return index.column(k)
+            if (index.identifier(k, name)) columns += index.column(k)
             k++
         }
-        return null
+        return columns
     }
 
     internal fun javaStatement(line: Int, function: SourceDeclaration): JavaStatement? =
@@ -333,11 +346,25 @@ internal abstract class OutlineBuilder(protected val index: TokenIndex) {
             i += 2
         }
         val arguments = mutableListOf<String>()
+        val namedArguments = mutableMapOf<String, SourcePosition>()
         if (index.symbol(i, "(") && index.match[i] > i) {
-            for (j in i + 1 until index.match[i]) code[j].stringValue()?.let(arguments::add)
-            i = index.match[i] + 1
+            val close = index.match[i]
+            for (j in i + 1 until close) code[j].stringValue()?.let(arguments::add)
+            // Named arguments at the top level of the parentheses; nested brackets are skipped
+            var j = i + 1
+            while (j < close) {
+                if (code[j].text in OPENING_BRACKETS && index.match[j] > j) {
+                    j = index.match[j] + 1
+                    continue
+                }
+                if (index.identifier(j) && index.symbol(j + 1, "=") && !index.symbol(j + 2, "=") && j + 2 < close) {
+                    namedArguments.putIfAbsent(code[j].text, SourcePosition(index.line(j + 2), index.column(j + 2)))
+                }
+                j++
+            }
+            i = close + 1
         }
-        return SourceAnnotation(name.toString(), useSiteTarget, arguments, line, column) to i
+        return SourceAnnotation(name.toString(), useSiteTarget, arguments, line, column, namedArguments) to i
     }
 
     protected fun declaration(
@@ -364,6 +391,7 @@ internal abstract class OutlineBuilder(protected val index: TokenIndex) {
 
     private companion object {
         val USE_SITE_TARGETS = setOf("file", "field", "property", "get", "set", "param", "setparam", "receiver", "delegate", "all")
+        val OPENING_BRACKETS = setOf("(", "[", "{")
     }
 }
 

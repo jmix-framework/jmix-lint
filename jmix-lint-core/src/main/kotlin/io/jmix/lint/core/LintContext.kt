@@ -12,7 +12,9 @@ import io.jmix.lint.core.bytecode.ValueSource
 import io.jmix.lint.core.resource.ProjectResources
 import io.jmix.lint.core.resource.ResourceFile
 import io.jmix.lint.core.resource.XmlElement
+import io.jmix.lint.core.source.SourceDeclaration
 import io.jmix.lint.core.source.SourceLocator
+import io.jmix.lint.core.source.SourcePosition
 import java.io.File
 import java.nio.file.Path
 
@@ -72,15 +74,36 @@ class LintContext(
     }
 
     /**
-     * The annotation of type [typeName] on the field or method in its source file; the member itself if
-     * the annotation isn't found there.
+     * The annotation of type [typeName] on the field or method in its source file: the one at [index] among
+     * those of that type, as for a repeated annotation, and the value of the first of [arguments] that is
+     * written. The member itself if the annotation isn't found there.
      */
-    fun locateAnnotation(member: MemberInfo, typeName: String): Location? {
+    fun locateAnnotation(member: MemberInfo, typeName: String, index: Int = 0, vararg arguments: String): Location? {
         val location = locate(member) ?: return null
-        val outline = sources.sourceFile(member.declaringClass)?.let(sources::outline) ?: return location
-        val annotation = sources.declaration(member)?.annotations?.firstOrNull { outline.refersTo(it, typeName) }
-            ?: return location
-        return location.copy(line = annotation.line, column = annotation.column)
+        val declaration = sources.declaration(member) ?: return location
+        return locateAnnotation(member.declaringClass, declaration, typeName, index, arguments) ?: location
+    }
+
+    /** Like the member variant, for an annotation of the class; the class itself if it isn't found. */
+    fun locateAnnotation(classInfo: ClassInfo, typeName: String, index: Int = 0, vararg arguments: String): Location? {
+        val location = locate(classInfo) ?: return null
+        val declaration = sources.declaration(classInfo) ?: return location
+        return locateAnnotation(classInfo, declaration, typeName, index, arguments) ?: location
+    }
+
+    private fun locateAnnotation(
+        classInfo: ClassInfo,
+        declaration: SourceDeclaration,
+        typeName: String,
+        index: Int,
+        arguments: Array<out String>,
+    ): Location? {
+        val file = sources.sourceFile(classInfo) ?: return null
+        val outline = sources.outline(file) ?: return null
+        val annotation = declaration.annotations.filter { outline.refersTo(it, typeName) }.getOrNull(index) ?: return null
+        val position = arguments.firstNotNullOfOrNull(annotation.namedArguments::get)
+            ?: SourcePosition(annotation.line, annotation.column)
+        return Location(relativePath(file), position.line, position.column)
     }
 
     /**
@@ -88,8 +111,6 @@ class LintContext(
      * of the called method's or created class's name, if it is on the line.
      */
     fun locate(instruction: Instruction): Location? {
-        val location = locate(instruction.declaringClass, instruction.line) ?: return null
-        val line = location.line ?: return location
         val name = when (instruction) {
             is MethodCall -> instruction.name.takeUnless { it.startsWith("<") }
             is ObjectCreation -> instruction.className.simpleClassName()
@@ -98,8 +119,16 @@ class LintContext(
                 is ValueSource.CallResult -> source.name
                 null -> instruction.fieldName
             }
-        } ?: return location
-        val column = sources.sourceFile(instruction.declaringClass)?.let(sources::outline)?.identifierColumn(line, name)
+        }
+        return locate(instruction, name)
+    }
+
+    /** Where the instruction is, with the column of [identifier] if it is on the line. */
+    fun locate(instruction: Instruction, identifier: String?): Location? {
+        val location = locate(instruction.declaringClass, instruction.line) ?: return null
+        val line = location.line ?: return location
+        identifier ?: return location
+        val column = sources.sourceFile(instruction.declaringClass)?.let(sources::outline)?.identifierColumn(line, identifier)
         return location.copy(column = column)
     }
 
@@ -111,6 +140,68 @@ class LintContext(
         val file = sources.sourceFile(classInfo) ?: return null
         val inFile = line?.takeIf { it in 1..sources.lineCount(file) }
         return Location(relativePath(file), inFile, column?.takeIf { inFile != null })
+    }
+
+    /**
+     * The first [identifier] in the declaration of the member up to its body, such as a type of a field or
+     * a parameter; the member itself if it isn't found there.
+     */
+    fun locateIdentifier(member: MemberInfo, identifier: String): Location? = locateIdentifier(member, identifier, 0)
+
+    /**
+     * The [occurrence]-th (from 0) [identifier] in the declaration of the member up to its body, such as the
+     * type of the second of two parameters of one type; the first if there are fewer.
+     */
+    fun locateIdentifier(member: MemberInfo, identifier: String, occurrence: Int): Location? {
+        val location = locate(member) ?: return null
+        val declaration = sources.declaration(member) ?: return location
+        return locateIdentifier(member.declaringClass, declaration, identifier, occurrence) ?: location
+    }
+
+    /** Like the member variant, in the header of the class: its name, supertypes and Kotlin primary constructor. */
+    fun locateIdentifier(classInfo: ClassInfo, identifier: String): Location? {
+        val location = locate(classInfo) ?: return null
+        val declaration = sources.declaration(classInfo) ?: return location
+        return locateIdentifier(classInfo, declaration, identifier, 0) ?: location
+    }
+
+    private fun locateIdentifier(classInfo: ClassInfo, declaration: SourceDeclaration, identifier: String, occurrence: Int): Location? {
+        val file = sources.sourceFile(classInfo) ?: return null
+        val outline = sources.outline(file) ?: return null
+        val positions = outline.headerLines(declaration).flatMap { line -> outline.identifierColumns(line, identifier).map { line to it } }
+        val (line, column) = positions.getOrNull(occurrence) ?: positions.firstOrNull() ?: return null
+        return Location(relativePath(file), line, column)
+    }
+
+    /**
+     * The declaration of a local variable whose first value is assigned on [line], below it: the nearest line
+     * above, down to [firstLine], that names both [typeIdentifier] and [variableName], the type first in Java
+     * and second in Kotlin. Located at the type; null if there is no such line.
+     */
+    fun locateVariableDeclaration(classInfo: ClassInfo, line: Int, firstLine: Int, typeIdentifier: String, variableName: String): Location? {
+        val file = sources.sourceFile(classInfo) ?: return null
+        val outline = sources.outline(file) ?: return null
+        for (candidate in line - 1 downTo maxOf(firstLine, 1)) {
+            val typeColumn = outline.identifierColumn(candidate, typeIdentifier) ?: continue
+            val nameColumns = outline.identifierColumns(candidate, variableName)
+            val declared = if (classInfo.isKotlin) nameColumns.any { it < typeColumn } else nameColumns.any { it > typeColumn }
+            if (declared) return Location(relativePath(file), candidate, typeColumn)
+        }
+        return null
+    }
+
+    /**
+     * The first [identifier] on [line] or one of the [lines] - 1 lines after it, such as a type in a
+     * declaration that spans lines; the line itself if it isn't found there.
+     */
+    fun locateIdentifier(classInfo: ClassInfo, line: Int?, identifier: String, lines: Int = 1): Location? {
+        val location = locate(classInfo, line) ?: return null
+        val start = location.line ?: return location
+        val outline = sources.sourceFile(classInfo)?.let(sources::outline) ?: return location
+        for (candidate in start until start + lines) {
+            outline.identifierColumn(candidate, identifier)?.let { return locate(classInfo, candidate, it) }
+        }
+        return location
     }
 
     private fun String.simpleClassName(): String = substringAfterLast('.').substringAfterLast('$')

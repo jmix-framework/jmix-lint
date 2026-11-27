@@ -7,6 +7,8 @@ import javassist.bytecode.BadBytecode
 import javassist.bytecode.ClassFile
 import javassist.bytecode.Descriptor
 import javassist.bytecode.LineNumberAttribute
+import javassist.bytecode.LocalVariableAttribute
+import javassist.bytecode.ParameterAnnotationsAttribute
 import javassist.bytecode.SignatureAttribute
 import javassist.bytecode.SourceFileAttribute
 import javassist.bytecode.annotation.Annotation
@@ -55,6 +57,17 @@ class ClassInfo internal constructor(private val classFile: ClassFile) : Annotat
     /** Name of the source file without directories, e.g. `Customer.kt`. */
     val sourceFileName: String? = (classFile.getAttribute(SourceFileAttribute.tag) as? SourceFileAttribute)?.fileName
 
+    /** The source map of a Kotlin class with inlined code. */
+    private val smap: Smap? by lazy {
+        classFile.getAttribute(SOURCE_DEBUG_EXTENSION)?.get()?.let { Smap.parse(String(it, Charsets.UTF_8)) }
+    }
+
+    /**
+     * The line of the source file for a line number of the bytecode. Kotlin numbers inlined code past the
+     * end of the file: its line is the line of the call, or null if the source map doesn't give one.
+     */
+    internal fun sourceLine(line: Int): Int? = smap.let { if (it == null) line else it.sourceLine(line, sourceFileName) }
+
     /** Compiled from a Kotlin source file. */
     val isKotlin: Boolean
         get() = sourceFileName?.endsWith(".kt") == true
@@ -74,6 +87,28 @@ class ClassInfo internal constructor(private val classFile: ClassFile) : Annotat
         .filter { it.name != "<init>" && it.name != "<clinit>" }
         .filter { !(isEnhanced && Enhancement.isGeneratedMethod(it)) }
         .map { MethodInfo(this, it) }
+
+    /** Declared constructors, without synthetic ones. */
+    val constructors: List<MethodInfo> by lazy {
+        classFile.methods
+            .filterIsInstance<JavassistMethod>()
+            .filter { it.name == "<init>" && it.accessFlags and AccessFlag.SYNTHETIC == 0 }
+            .map { MethodInfo(this, it) }
+    }
+
+    /**
+     * Local variables declared in method bodies, constructors and lambdas included, from the local variable
+     * tables (javac writes them with `-g`, the Gradle default, and Kotlin always). Parameters, `this` and
+     * variables that compilers add (with `$` in the name) are left out. Methods that entity enhancement
+     * added are left out, like in [methods].
+     */
+    val localVariables: List<LocalVariable> by lazy {
+        classFile.methods
+            .filterIsInstance<JavassistMethod>()
+            .filter { it.accessFlags and AccessFlag.BRIDGE == 0 }
+            .filter { !(isEnhanced && Enhancement.isGeneratedMethod(it)) }
+            .flatMap { LocalVariable.read(this, it) }
+    }
 
     private val signature: String? = (classFile.getAttribute(SignatureAttribute.tag) as? SignatureAttribute)?.signature
 
@@ -141,6 +176,7 @@ class ClassInfo internal constructor(private val classFile: ClassFile) : Annotat
 
     private companion object {
         const val OBJECT = "java.lang.Object"
+        const val SOURCE_DEBUG_EXTENSION = "SourceDebugExtension"
     }
 }
 
@@ -192,7 +228,7 @@ class FieldInfo internal constructor(override val declaringClass: ClassInfo, fie
     override fun toString(): String = displayName
 }
 
-class MethodInfo internal constructor(override val declaringClass: ClassInfo, method: JavassistMethod) : MemberInfo {
+class MethodInfo internal constructor(override val declaringClass: ClassInfo, private val method: JavassistMethod) : MemberInfo {
     override val name: String = method.name
 
     val descriptor: String = method.descriptor
@@ -200,6 +236,10 @@ class MethodInfo internal constructor(override val declaringClass: ClassInfo, me
     override val isStatic: Boolean = method.accessFlags and AccessFlag.STATIC != 0
 
     val isFinal: Boolean = method.accessFlags and AccessFlag.FINAL != 0
+
+    val isPublic: Boolean = method.accessFlags and AccessFlag.PUBLIC != 0
+
+    val isAbstract: Boolean = method.accessFlags and AccessFlag.ABSTRACT != 0
 
     /** Return type as in source, without generics, e.g. `org.springframework.data.domain.Page` or `void`. */
     val returnTypeName: String = Descriptors.returnTypeName(descriptor)
@@ -219,6 +259,15 @@ class MethodInfo internal constructor(override val declaringClass: ClassInfo, me
         } ?: false
 
     override val annotations: List<AnnotationInfo> = Annotations.read(method::getAttribute)
+
+    /** Annotations of each parameter, in order; empty lists if there are none. */
+    val parameterAnnotations: List<List<AnnotationInfo>> by lazy {
+        val attributes = listOf(ParameterAnnotationsAttribute.visibleTag, ParameterAnnotationsAttribute.invisibleTag)
+            .mapNotNull { method.getAttribute(it) as? ParameterAnnotationsAttribute }
+        parameterTypeNames.indices.map { index ->
+            attributes.flatMap { attribute -> attribute.annotations.getOrNull(index).orEmpty().map(Annotations::toInfo) }
+        }
+    }
 
     /** First line of the method body, if the class was compiled with line numbers. */
     val firstLine: Int? = (method.codeAttribute?.getAttribute(LineNumberAttribute.tag) as? LineNumberAttribute)
@@ -256,6 +305,13 @@ class AnnotationInfo internal constructor(val typeName: String, private val valu
 
     /** Binary name of the class, e.g. for `value = Customer.class`. */
     fun className(member: String): String? = (values[member] as? ClassReference)?.name
+
+    /** The classes of a `Class[]` member, or of a single `Class` one. */
+    fun classNames(member: String): List<String> = when (val value = values[member]) {
+        is List<*> -> value.filterIsInstance<ClassReference>().map { it.name }
+        is ClassReference -> listOf(value.name)
+        else -> emptyList()
+    }
 
     fun strings(member: String): List<String> = when (val value = values[member]) {
         is List<*> -> value.filterIsInstance<String>()
@@ -311,7 +367,7 @@ internal object Annotations {
             .flatMap { it.annotations.toList() }
             .map(::toInfo)
 
-    private fun toInfo(annotation: Annotation): AnnotationInfo =
+    fun toInfo(annotation: Annotation): AnnotationInfo =
         AnnotationInfo(
             annotation.typeName,
             annotation.memberNames.orEmpty().associateWith { valueOf(annotation.getMemberValue(it)) }
@@ -352,6 +408,37 @@ internal class GenericType(val name: String, val arguments: List<TypeArgument>) 
                     else -> TypeArgument.Named(argumentType.toString())
                 }
             })
+    }
+}
+
+/** A local variable of a method body, as the local variable table describes it. */
+class LocalVariable internal constructor(
+    val declaringClass: ClassInfo,
+    val methodName: String,
+    val name: String,
+    /** The erased type as in source, e.g. `java.util.List` or `int[]`. */
+    val typeName: String,
+    /** The line of the first assignment, where the variable is declared; null without line numbers. */
+    val line: Int?,
+) {
+    override fun toString(): String = "${declaringClass.displayName}#$methodName: $typeName $name"
+
+    internal companion object {
+        fun read(classInfo: ClassInfo, method: JavassistMethod): List<LocalVariable> {
+            val code = method.codeAttribute ?: return emptyList()
+            val table = code.getAttribute(LocalVariableAttribute.tag) as? LocalVariableAttribute ?: return emptyList()
+            val lines = (code.getAttribute(LineNumberAttribute.tag) as? LineNumberAttribute)?.takeIf { it.tableLength() > 0 }
+            val parameterSlots = Descriptors.parameterTypeNames(method.descriptor).sumOf { if (it == "long" || it == "double") 2L else 1L }.toInt() +
+                if (method.accessFlags and AccessFlag.STATIC == 0) 1 else 0
+            return (0 until table.tableLength()).mapNotNull { i ->
+                val name = table.variableName(i)
+                val startPc = table.startPc(i)
+                if (name == "this" || '$' in name || (startPc == 0 && table.index(i) < parameterSlots)) return@mapNotNull null
+                // The variable starts after the instruction that stores its first value
+                val line = lines?.toLineNumber(maxOf(startPc - 1, 0))?.let(classInfo::sourceLine)
+                LocalVariable(classInfo, method.name, name, Descriptor.toClassName(table.descriptor(i)), line)
+            }
+        }
     }
 }
 

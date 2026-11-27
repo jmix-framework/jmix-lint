@@ -1,8 +1,11 @@
 package io.jmix.lint.core.rules
 
 import io.jmix.lint.core.rules.RuleFixtures.assertMatchesExpectations
+import io.jmix.lint.core.rules.code.ExperimentalElementUsageRule
 import io.jmix.lint.core.rules.code.IncorrectCreateEntityRule
+import io.jmix.lint.core.rules.code.InternalElementUsageRule
 import io.jmix.lint.core.rules.code.InvalidEventListenerRule
+import io.jmix.lint.core.rules.code.ReassignmentInjectVariableRule
 import io.jmix.lint.core.rules.code.RepositoryIdTypeRule
 import io.jmix.lint.core.rules.code.RepositoryPageableParameterMissingRule
 import io.jmix.lint.core.rules.code.UnusedSaveResultRule
@@ -38,6 +41,34 @@ class CodeRulesTest {
 
         assertEquals(RuleFixtures.run(UnusedSaveResultRule(), "savecall").size, reported.size)
         assertEquals(emptyList<Any>(), reportedForOldJmix)
+    }
+
+    @Test
+    fun `usage of classes marked @Internal or @Experimental`() {
+        // The fixtures are in an io.jmix package, which Studio leaves out as Jmix's own code
+        val internal = assertMatchesExpectations(InternalElementUsageRule(frameworkPackage = "io.jmix.core"), "apiusage")
+        val experimental = assertMatchesExpectations(ExperimentalElementUsageRule(frameworkPackage = "io.jmix.core"), "apiusage")
+
+        assertEquals(
+            "Usage of this element in the application code is not recommended. It's a part of internal API and " +
+                "may be changed or removed in the future.",
+            internal.first().message,
+        )
+        assertEquals(
+            "This is a part of experimental API which may be changed or removed in the future. Use at your own risk.",
+            experimental.first().message,
+        )
+        assertEquals(emptyList<Any>(), RuleFixtures.run(InternalElementUsageRule(), "apiusage"))
+    }
+
+    @Test
+    fun `assignment to an injected field`() {
+        val findings = assertMatchesExpectations(ReassignmentInjectVariableRule(), "inject")
+
+        assertEquals(
+            setOf("Assigning value to a field which is assumed to be injected by container"),
+            findings.map { it.message }.toSet(),
+        )
     }
 
     @Test

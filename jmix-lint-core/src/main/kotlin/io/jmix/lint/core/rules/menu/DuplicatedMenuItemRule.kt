@@ -13,7 +13,7 @@ class DuplicatedMenuItemRule : Rule {
         id = "JmixDuplicatedMenuItem",
         name = "Duplicated menu item",
         description = "Reports menu items that appear more than once in a menu configuration: the same id, the " +
-            "same view or screen, or the same bean method.",
+            "same view, or the same bean method.",
     )
 
     override fun check(context: LintContext): List<Finding> =
@@ -38,13 +38,12 @@ class DuplicatedMenuItemRule : Rule {
     private fun identifier(item: XmlElement): String? {
         item.attribute("id")?.takeIf { it.isNotBlank() }?.let { return it }
         item.attribute("view")?.takeIf { it.isNotBlank() }?.let { return it }
-        item.attribute("screen")?.takeIf { it.isNotBlank() }?.let { return it }
         item.attribute("bean")?.takeIf { it.isNotBlank() }?.let { return "$it#${item.attribute("beanMethod").orEmpty()}" }
         return null
     }
 
     private companion object {
         val ITEM_ELEMENTS = setOf("menu", "item")
-        val PROBLEM_ATTRIBUTES = listOf("id", "view", "screen", "class", "bean", "beanMethod")
+        val PROBLEM_ATTRIBUTES = listOf("id", "view", "class", "bean", "beanMethod")
     }
 }

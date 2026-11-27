@@ -50,7 +50,7 @@ class SourceLocator(private val sourceDirs: List<Path>) {
 
     /**
      * The declaration of the field or method. Kotlin property accessors and backing fields resolve to the
-     * property.
+     * property. A constructor resolves to the constructor, or for a Kotlin primary constructor to the class.
      */
     fun declaration(member: MemberInfo): SourceDeclaration? {
         val file = sourceFile(member.declaringClass) ?: return null
@@ -60,7 +60,10 @@ class SourceLocator(private val sourceDirs: List<Path>) {
         val kotlin = outline.language == SourceLanguage.KOTLIN
         return when (member) {
             is FieldInfo -> field(scope, if (kotlin) member.name.removeSuffix("\$delegate") else member.name)
-            is MethodInfo -> method(scope, member, kotlin) ?: if (kotlin) accessorProperty(scope, member.name) else null
+            is MethodInfo -> when {
+                member.name == "<init>" -> constructor(scope, member) ?: if (kotlin) type(outline, member.declaringClass) else null
+                else -> method(scope, member, kotlin) ?: if (kotlin) accessorProperty(scope, member.name) else null
+            }
         }
     }
 
@@ -130,6 +133,13 @@ class SourceLocator(private val sourceDirs: List<Path>) {
         if (candidates.size <= 1) return candidates.firstOrNull()
         method.firstLine?.let { line -> candidates.firstOrNull { line in it.startLine..it.endLine }?.let { return it } }
         return candidates.firstOrNull { it.parameterCount == method.parameterTypeNames.size } ?: candidates.first()
+    }
+
+    /** The constructor whose body holds the first line of the method's code, else the one with as many parameters. */
+    private fun constructor(scope: List<SourceDeclaration>, method: MethodInfo): SourceDeclaration? {
+        val candidates = scope.filter { it.kind == DeclarationKind.CONSTRUCTOR }
+        method.firstLine?.let { line -> candidates.firstOrNull { line in it.startLine..it.endLine }?.let { return it } }
+        return candidates.firstOrNull { it.parameterCount == method.parameterTypeNames.size }
     }
 
     /** The Kotlin property of a getter or setter: `getName` and `setName` of `name`, `isActive` of `isActive`. */

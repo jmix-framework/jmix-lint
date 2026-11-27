@@ -43,7 +43,8 @@ object RuleFixtures {
         fixturePackage: String,
         classesDirs: List<Path> = this.classesDirs,
         dbNameLengths: Map<String, Int> = emptyMap(),
-    ): List<Finding> = runWithSuppressed(rule, fixturePackage, classesDirs, dbNameLengths).first
+        libraries: List<Path> = emptyList(),
+    ): List<Finding> = runWithSuppressed(rule, fixturePackage, classesDirs, dbNameLengths, libraries).first
 
     /** Reported and suppressed findings of [rule] for classes in the fixture package. */
     private fun runWithSuppressed(
@@ -51,8 +52,9 @@ object RuleFixtures {
         fixturePackage: String,
         classesDirs: List<Path>,
         dbNameLengths: Map<String, Int>,
+        libraries: List<Path>,
     ): Pair<List<Finding>, List<Finding>> {
-        val context = LintContext(projectDir, classesDirs, sourceDirs, resourceDirs, classpath, dbNameLengths = dbNameLengths)
+        val context = LintContext(projectDir, classesDirs, sourceDirs, resourceDirs, classpath + libraries, dbNameLengths = dbNameLengths)
         val result = LintEngine(listOf(rule)).run(context)
         assertTrue(result.ruleFailures.isEmpty()) { "Rule failed: ${result.ruleFailures}" }
         val prefix = "io.jmix.lint.fixtures.$fixturePackage."
@@ -65,20 +67,21 @@ object RuleFixtures {
 
     /**
      * Checks that [rule] reports exactly the lines marked with `// expect: <RuleId>`, and suppresses exactly
-     * those marked with `// expect-suppressed: <RuleId>`, once each.
+     * those marked with `// expect-suppressed: <RuleId>`, once each. [libraries] are added to the classpath.
      */
     fun assertMatchesExpectations(
         rule: Rule,
         fixturePackage: String,
         classesDirs: List<Path> = this.classesDirs,
         dbNameLengths: Map<String, Int> = emptyMap(),
+        libraries: List<Path> = emptyList(),
     ): List<Finding> {
         val expected = expected(marker, rule.info.id, fixturePackage)
         val expectedSuppressed = expected(suppressedMarker, rule.info.id, fixturePackage)
         assertTrue(expected.isNotEmpty() || expectedSuppressed.isNotEmpty()) {
             "No '// expect: ${rule.info.id}' markers in fixture package $fixturePackage"
         }
-        val (findings, suppressed) = runWithSuppressed(rule, fixturePackage, classesDirs, dbNameLengths)
+        val (findings, suppressed) = runWithSuppressed(rule, fixturePackage, classesDirs, dbNameLengths, libraries)
         assertEquals(expected, findings.map { "${it.location?.file}:${it.location?.line}" }.sorted()) { findings.joinToString("\n") }
         assertEquals(expectedSuppressed, suppressed.map { "${it.location?.file}:${it.location?.line}" }.sorted()) {
             "Suppressed:\n" + suppressed.joinToString("\n")

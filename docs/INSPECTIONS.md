@@ -2,13 +2,14 @@
 
 Which Jmix Studio inspections can run in jmix-lint, and what it takes to port each one.
 
-Source: the inspection registrations in the Studio repo (`jmix-studio.xml`, `jmix-flowui.xml`,
-`jmix-bpm.xml`, branch `master` at `84702fc4e2`, 2026-11-04). Studio has 93 inspections:
+Source: the inspection registrations in the Studio repo (`jmix-studio.xml` and `jmix-flowui.xml`, branch
+`master` at `84702fc4e2`, 2026-11-04). Studio has 92 inspections there:
 
-- 37 are implemented: the 9 entity rules of the first batch, 16 of the second and 12 data model rules
-  of the third (see [DESIGN.md](DESIGN.md), "Rules");
-- 35 are candidates, listed below by area. One of them, `JmixFlowViewController`, is partly
-  implemented;
+- 43 are implemented: the 9 entity rules of the first batch, 16 of the second, 12 data model rules
+  of the third and 6 application code, role and report rules of the fourth (see [DESIGN.md](DESIGN.md),
+  "Rules");
+- 28 are candidates, listed below by area. Two of them, `JmixFlowViewController` and
+  `JmixDesignTimeReports`, are partly implemented;
 - 21 are not candidates (see the end of this document).
 
 ## How to read the tables
@@ -32,7 +33,7 @@ Inputs:
 
 - **bytecode**: class, field and method signatures and annotations (`ProjectClasses`);
 - **instructions**: method bodies (Javassist `CodeIterator`, `Analyzer` for operand types);
-- **XML**: view descriptors, `fetch-plans.xml`, `menu.xml` and BPMN files in the resource dirs;
+- **XML**: view descriptors, `fetch-plans.xml` and `menu.xml` in the resource dirs;
 - **properties**: message bundles and `application.properties`;
 - **source**: the source text, through `SourceLocator`;
 - **project-wide**: the full check compares several modules. Until the root report from DESIGN.md
@@ -55,10 +56,7 @@ libraries (see DESIGN.md, "Remaining data model inspections").
 
 | Name | ID | Description | Migration |
 |---|---|---|---|
-| Manual assignment to injected field | `JmixReassignmentInjectVariable` | Assignment to a field the container injects. | **Easy** · instructions. `putfield` to an injected field; copy Studio's rule for what counts as injected (`SpringUtils.isInjected`). |
 | Data load in row-level predicate policy | `JmixDataLoadInRowLevelPredicate` | Data loading inside a `@PredicateRowLevelPolicy` method, which runs for every row. | **Medium** · instructions. The predicate is a lambda: follow `invokedynamic` to the lambda method and look for `DataManager` or repository loads there. Lambdas are where ASM may be easier than Javassist (DESIGN.md, "Bytecode library"). |
-| Usage of Jmix @Internal elements | `JmixInternalElementUsage` | Application code uses Jmix API marked `@Internal`. | **Medium** · bytecode, classpath. The annotation has runtime retention, so library classes carry it. Check the types in supertypes, annotations, fields, method signatures and local variables (local variable table) of project classes. |
-| Usage of Jmix @Experimental elements | `JmixExperimentalElementUsage` | Application code uses Jmix API marked `@Experimental`. | **Medium** · bytecode, classpath. Same rule as `JmixInternalElementUsage` with another annotation. |
 | RuntimeException created without a message | `JmixRuntimeException` | `new RuntimeException()` with no message, or with a cause only. | **Easy** · instructions. Off by default in Studio; generic Java style, low priority. |
 | Using org.slf4j.Logger | `JmixUsingLogger` | `System.out` / `System.err` printing or `printStackTrace()` instead of a logger. | **Easy** · instructions. Off by default in Studio; generic Java style, low priority. |
 | Apache Commons Logging call loses the exception stack trace | `JmixLogExceptionLosesStacktrace` | Exception passed as the message of a Commons Logging call. | **Medium** · instructions. Needs operand types on the stack (Javassist `Analyzer`). Commons Logging is rare in Jmix 2.x and later code, so low priority. |
@@ -66,22 +64,20 @@ libraries (see DESIGN.md, "Remaining data model inspections").
 ## Security roles
 
 Design-time resource roles are interfaces with policy annotations, so everything these rules need is
-in bytecode.
+in bytecode. The checks within one role are implemented; what remains compares roles or views across
+the project.
 
 | Name | ID | Description | Migration |
 |---|---|---|---|
 | Duplicated resource role code | `JmixDesignTimeRoleDuplicatedCode` | Two roles with the same code. | **Easy** · bytecode, project-wide. Studio level: `ERROR`. |
 | Duplicated resource role name | `JmixDesignTimeRoleDuplicatedName` | Two roles with the same name. | **Easy** · bytecode, project-wide. |
 | Role policy refers to a missing view | `JmixDesignTimeRoleAbsentScreenInspection` | `@ViewPolicy` or `@MenuPolicy` naming a view that doesn't exist. | **Medium** · bytecode, XML. View ids from `@ViewController` in project and add-on classes, menu ids from `menu.xml`. |
-| Invalid entity attribute policy in a resource role | `JmixDesignTimeRoleEntityAttributePolicy` | Attribute policy for an attribute the entity doesn't have, or granting more than the entity policy. | **Medium** · bytecode. Attributes from the class model; copy Studio's access level comparison. |
-| Invalid view policy in a resource role | `JmixDesignTimeRoleScreenPolicy` | `@MenuPolicy` without a matching `@ViewPolicy`; duplicated or contradicting view policies. | **Medium** · bytecode, XML (menu ids). |
-| Excess permission | `JmixDesignTimeRoleExcessPermission` | Permission already granted elsewhere in the same role, for example by a wildcard. | **Medium** · bytecode. Copy Studio's coverage logic. |
 
 ## Reports
 
 | Name | ID | Description | Migration |
 |---|---|---|---|
-| Invalid report definition | `JmixDesignTimeReports` | Checks `@ReportDef` classes: report code, bands, streaming bands, templates, input parameters and delegate methods. | **Medium** · bytecode, project-wide for duplicated report codes. About 20 checks, all on annotations and method signatures: large but mechanical. |
+| Invalid report definition | `JmixDesignTimeReports` | Checks `@ReportDef` classes: report code, bands, streaming bands, templates, input parameters and delegate methods. | **Partly implemented**: everything but the duplicated report code, which is **Medium** · bytecode, project-wide: Studio compares every report class of the project. |
 
 ## Localization
 
@@ -119,12 +115,6 @@ check Flow view descriptors.
 | Invalid installed delegate | `JmixInvalidInstalledDelegate` | `@Install` method whose signature doesn't match the extension point. | **Hard** · bytecode, XML. Needs the extension point signatures of each component and subject. |
 | Data loading in grid column renderer | `JmixDataLoadInGridColumnRenderer` | `DataManager` or repository loads inside a grid column renderer. | **Hard** · instructions. Renderers are lambdas: needs `invokedynamic` tracing and recognising that the lambda is a renderer. |
 
-## BPM
-
-| Name | ID | Description | Migration |
-|---|---|---|---|
-| Bean has incorrect method params | `BeanMethodParamsFix` | BPMN service task whose `springBean` parameters don't match the bean method. | **Medium** · XML, bytecode. Parse the BPMN files in the resources, resolve the bean name to a class (`@Component` / `@Service` value or class name). Parameter names need `-parameters` (set by Spring Boot's Gradle plugin) or debug info. |
-
 ## Shared infrastructure
 
 Most candidates need one of these, so each is worth building once:
@@ -132,7 +122,7 @@ Most candidates need one of these, so each is worth building once:
 1. **Instruction scanning** (calls with dropped results, `new` and field stores are done, as
    `ClassInfo.instructions`): still missing are the lambda targets of `invokedynamic`.
 2. **Resource model** (done, as `ProjectResources`): XML and `.properties` files with line numbers,
-   menu and fetch plan configs, message bundles. View descriptors and BPMN files come next.
+   menu and fetch plan configs, message bundles. View descriptors come next.
 3. **Application properties**: `jmix.core.available-locales`, `jmix.core.fetch-plans-config`, menu
    config, datasource URLs.
 4. **Classpath index**: annotated classes in dependencies (entities, `@DatatypeDef`,

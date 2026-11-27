@@ -125,17 +125,29 @@ internal object XmlParser {
     fun parse(file: ResourceFile): XmlDocument? = read(file).document
 
     fun read(file: ResourceFile): ParsedXml = try {
-        // A byte order mark is legal in a file but not in the text handed to the parser.
-        val text = String(Files.readAllBytes(file.path), StandardCharsets.UTF_8).removePrefix(BYTE_ORDER_MARK)
-        val handler = Handler(text)
-        val parser = parserFactory().newSAXParser()
-        trySet { parser.setProperty("http://xml.org/sax/properties/lexical-handler", handler) }
-        parser.parse(InputSource(StringReader(text)), handler)
-        ParsedXml(handler.root?.let { XmlDocument(file, it) }, null)
+        val root = parseText(String(Files.readAllBytes(file.path), StandardCharsets.UTF_8))
+        ParsedXml(root?.let { XmlDocument(file, it) }, null)
     } catch (e: SAXParseException) {
         ParsedXml(null, XmlError(file, e.message ?: e.toString(), e.lineNumber.takeIf { it > 0 }, e.columnNumber.takeIf { it > 0 }))
     } catch (e: Exception) {
         ParsedXml(null, XmlError(file, e.message ?: e.toString(), null))
+    }
+
+    /** The root element of XML that isn't a file of the project, e.g. a jar entry; null if it isn't well-formed. */
+    fun parseRoot(content: String): XmlElement? = try {
+        parseText(content)
+    } catch (e: Exception) {
+        null
+    }
+
+    private fun parseText(content: String): XmlElement? {
+        // A byte order mark is legal in a file but not in the text handed to the parser.
+        val text = content.removePrefix(BYTE_ORDER_MARK)
+        val handler = Handler(text)
+        val parser = parserFactory().newSAXParser()
+        trySet { parser.setProperty("http://xml.org/sax/properties/lexical-handler", handler) }
+        parser.parse(InputSource(StringReader(text)), handler)
+        return handler.root
     }
 
     private const val BYTE_ORDER_MARK = "\uFEFF"

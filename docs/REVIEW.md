@@ -2,15 +2,19 @@
 
 What the reviews found and nobody has fixed yet: items 6 to 8 and the smaller observations come from
 the review of 2026-11-12; the notes on the data model rules under "Not checked by the review" from the
-review of 2026-11-25. The items that were fixed (class lookup, task wiring, malformed XML, duplicate
-findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and
-columns, Kotlin data-class entities, `transient` fields, listeners in final classes; and from the second
-review, items 9 to 14 on the data model rules) are described in [DESIGN.md](DESIGN.md) and not repeated
-here. Items keep their numbers when others are deleted.
+review of 2026-11-25; the notes marked 2026-11-27 from the review of that day (seven code, role and
+report rules, and three Studio fixes). The items that were fixed (class lookup, task wiring, malformed
+XML, duplicate findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration
+positions and columns, Kotlin data-class entities, `transient` fields, listeners in final classes; from
+the second review, items 9 to 14 on the data model rules; and from the third, items 15 to 21 and its
+smaller observations on the code and role rules and on Studio) are described in [DESIGN.md](DESIGN.md)
+and not repeated here. Items keep their numbers when others are deleted.
 
 State of the code these notes describe: for items 6 to 8, commit `cf8b4ab` plus the split into
 `jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch of
-twelve data model rules. Delete an item when it is fixed, and move anything decided into DESIGN.md.
+twelve data model rules; for the notes of 2026-11-27, commit `e80cd78` plus the uncommitted batch of seven
+rules, and Studio's `feature/jmix-lint` at `51ae128329` plus its uncommitted changes. Delete an item when
+it is fixed, and move anything decided into DESIGN.md.
 
 Each item says how it was checked:
 
@@ -40,6 +44,17 @@ cache (`~/.gradle/caches/modules-2/files-2.1`) and passed as `implementation fil
 `NotInstantiatedList` extends EclipseLink's `IndirectList`, so compiling against it also needs EclipseLink
 or a two-line stub of `org.eclipse.persistence.indirection.IndirectList`.
 
+The review of 2026-11-27 added `jmix-flowui`, `jmix-security`, `jmix-security-flowui` and `jmix-reports`
+3.0.3, `spring-beans`, `spring-context` and `spring-core` 7.0.9 and `jakarta.annotation-api` the same
+way. The Classic UI case used stubs of `io.jmix.securityui.role.annotation.MenuPolicy` and `ScreenPolicy`
+(with their containers) and `io.jmix.ui.screen.UiController`.
+
+Kotlin sources can be compiled without the Kotlin Gradle plugin, with the compiler that ships in the
+Gradle distribution (`<gradle>/lib/kotlin-*.jar`, main class `org.jetbrains.kotlin.cli.jvm.K2JVMCompiler`):
+run it from `compileJava.doLast` with `-d` set to the Java classes directory, and add `src/main/kotlin`
+to `sourceSets.main.java.srcDir`, so that the plugin sees both the classes and the sources. Spring 7 jars
+need `-Xskip-metadata-version-check` with the Kotlin 2.0 compiler of Gradle 8.14.
+
 ## 6. Documentation that no longer matches the code
 
 - **DESIGN.md, "Open questions"**: "runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules" is a data point
@@ -49,7 +64,13 @@ or a two-line stub of `org.eclipse.persistence.indirection.IndirectList`.
   branch (2026-11-25)". On that date the changes to `IndexOfMissingColumnInspection`,
   `InstanceNameCyclicReferencesInspection`, `EntityColumnNameInspection` and
   `ToManyCollectionInitializationInspection` were uncommitted in the Studio working tree. Check the
-  paragraph again when they are merged, or if they change on the way.
+  paragraph again when they are merged, or if they change on the way. The same goes for the paragraph
+  on `JmixReassignmentInjectVariable` and the role rules (2026-11-26: `SpringUtils.isInjected`,
+  `DesignTimeRoleExcessPermissionInspection`, `DesignTimeRoleScreenPolicyInspection`; 2026-11-27:
+  `ReassignmentInjectVariableInspection` finding the assigned field and leaving out `static` ones, the
+  inferred view id in `DesignTimeRoleScreenPolicyInspection`, `ResourceRolePolicyType.getUiType`), and
+  for the other Studio changes of 2026-11-27 (`SpringUtils.METHOD_ANNOTATIONS` with the `jakarta`
+  annotations, `viewClasses` in `ResourceRolePsi` and the two role writers).
 
 ## 7. Studio: `JmixUnusedSaveResult` on Jmix 2.0 to 2.5
 
@@ -100,7 +121,8 @@ here so they aren't lost. All **Read** unless marked.
 
 ## Not checked by the review
 
-- A Jmix 2.x project after the fixes (petclinic, Jmix 2.5, was last run on 2026-11-11, before them).
+- A Jmix 2.x project beyond petclinic (Jmix 2.5), which has been run with every batch since, last on
+  2026-11-27, and reports its two planted problems only.
 - Any Kotlin project. The Kotlin findings above come from single files compiled by hand.
 - Gradle versions other than 9.8.2 (the build) and 8.14.3 (throwaway projects). The TestKit version
   matrix from DESIGN.md's open questions doesn't exist yet.
@@ -117,3 +139,16 @@ For the data model rules (review of 2026-11-25):
   where they reported only the planted problems and nothing in the real entities.
 - `dbNameLengths` in a multi-module build beyond the one functional test, for example when the root
   project doesn't apply the plugin.
+
+For the rules and Studio fixes of 2026-11-27:
+
+- Studio wasn't run on a project. What Studio does with an implicit `it` and an add-on's menu comes from
+  reading its sources; the other cases are in its inspection tests (`jmix-uast-tests`).
+- Whether the role designer removed a `@ViewPolicy` that has only `viewClasses` before the fix of
+  2026-11-27. The fix has tests (`JavaResourceRoleFlowTest`, `KtResourceRoleFlowTest`) that keep it.
+- `JmixDesignTimeReports` beyond its fixtures. Its checks, messages and anchors were compared with
+  `DesignTimeReportsInspection` and `ReportDefModel` by reading and match. `@BandDef(streaming)` isn't in
+  Jmix 3.0.3 (`jmix-reports` jar), so the streaming checks ran against the stubs only.
+- Kotlin code with several local variable table entries for one variable (suspend functions,
+  `try`/`finally`). The API usage rules merge findings with the same location, or without a line the
+  same target, so one finding is expected; not run.

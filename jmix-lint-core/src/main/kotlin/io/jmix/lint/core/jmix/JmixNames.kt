@@ -88,6 +88,7 @@ object FlowUi {
     const val VIEW = "io.jmix.flowui.view.View"
     const val VIEW_CONTROLLER = "io.jmix.flowui.view.ViewController"
     const val FRAGMENT = "io.jmix.flowui.fragment.Fragment"
+    const val VIEW_COMPONENT = "io.jmix.flowui.view.ViewComponent"
 
     /** `io.jmix.flowui.themes` up to Jmix 2.x, `io.jmix.flowui.theme` since 3.0. */
     val THEME_UTILITY_CLASSES = arrayOf("io.jmix.flowui.theme.ThemeUtilityClasses", "io.jmix.flowui.themes.ThemeUtilityClasses")
@@ -110,6 +111,44 @@ object Spring {
     const val CREATED_DATE = "org.springframework.data.annotation.CreatedDate"
     const val LAST_MODIFIED_BY = "org.springframework.data.annotation.LastModifiedBy"
     const val LAST_MODIFIED_DATE = "org.springframework.data.annotation.LastModifiedDate"
+    const val AUTOWIRED = "org.springframework.beans.factory.annotation.Autowired"
+}
+
+/** Design-time resource roles: annotations of `jmix-security` and `jmix-securityflowui`. */
+object Security {
+    const val RESOURCE_ROLE = "io.jmix.security.role.annotation.ResourceRole"
+    const val ENTITY_ATTRIBUTE_POLICY = "io.jmix.security.role.annotation.EntityAttributePolicy"
+    const val SPECIFIC_POLICY = "io.jmix.security.role.annotation.SpecificPolicy"
+    const val MENU_POLICY = "io.jmix.securityflowui.role.annotation.MenuPolicy"
+    const val VIEW_POLICY = "io.jmix.securityflowui.role.annotation.ViewPolicy"
+}
+
+/** Report definitions in code: annotations of `jmix-reports`. */
+object Reports {
+    private const val PACKAGE = "io.jmix.reports.annotation."
+    const val REPORT_DEF = PACKAGE + "ReportDef"
+    const val BAND_DEF = PACKAGE + "BandDef"
+    const val BAND_DEFS = PACKAGE + "RepeatableBandDef"
+    const val TEMPLATE_DEF = PACKAGE + "TemplateDef"
+    const val TEMPLATE_DEFS = PACKAGE + "RepeatableTemplateDef"
+    const val INPUT_PARAMETER_DEF = PACKAGE + "InputParameterDef"
+    const val INPUT_PARAMETER_DEFS = PACKAGE + "RepeatableInputParameterDef"
+    val DELEGATES = arrayOf(
+        PACKAGE + "ReportDelegate", PACKAGE + "InputParameterDelegate", PACKAGE + "TemplateDelegate",
+        PACKAGE + "DataSetDelegate", PACKAGE + "ValueFormatDelegate",
+    )
+}
+
+/** Annotations of fields that a container injects (Studio's `SpringUtils.isInjected`). */
+object Injection {
+    val FIELD_ANNOTATIONS: Array<String> = arrayOf(
+        Spring.AUTOWIRED,
+        "javax.annotation.Resource", "jakarta.annotation.Resource",
+        "javax.inject.Inject", "jakarta.inject.Inject",
+        "javax.inject.Named", "jakarta.inject.Named",
+        "javax.persistence.PersistenceContext", "jakarta.persistence.PersistenceContext",
+        FlowUi.VIEW_COMPONENT,
+    )
 }
 
 /** Lombok annotations; Lombok keeps them in the source only. */
