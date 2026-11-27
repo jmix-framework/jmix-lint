@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Orders">
+    <data>
+        <collection id="ordersDc" class="io.jmix.lint.fixtures.planrefs.PrOrderKt">
+            <fetchPlan extends="_base">
+                <property name="number"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+                <property name="comment"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+                <property name="customer" fetchPlan="_instance_name">
+                    <property name="name"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+                    <property name="email"/>
+                </property>
+            </fetchPlan>
+            <loader id="ordersDl"/>
+        </collection>
+        <instance id="orderDc" class="io.jmix.lint.fixtures.planrefs.PrOrderKt">
+            <fetchPlan>
+                <property name="comment" fetchPlan="_base"/> <!-- expect: JmixFetchPlanEntityReference -->
+                <property name="number"> <!-- expect: JmixFetchPlanEntityReference -->
+                    <property name="value"/>
+                </property>
+                <property name="customer" fetchPlan="_base">
+                    <property name="email"/>
+                </property>
+            </fetchPlan>
+        </instance>
+    </data>
+</view>

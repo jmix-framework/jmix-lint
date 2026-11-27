@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<fetchPlans xmlns="http://jmix.io/schema/core/fetch-plans">
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrCustomer" name="customer-base" extends="_base">
+        <property name="name"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="email"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="rank"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="status"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="address"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="lastModifiedBy"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <!-- Not in _base: the id, references, element collections and transient attributes; traits aren't reported -->
+        <property name="id"/>
+        <property name="version"/>
+        <property name="createdBy"/>
+        <property name="createdDate"/>
+        <property name="tags"/>
+        <property name="note"/>
+        <property name="group" fetchPlan="_instance_name"/>
+        <property name="orders" fetchPlan="_base">
+            <property name="number"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+            <property name="total"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+            <property name="customer"/>
+        </property>
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrCustomer" name="customer-instance" extends="_instance_name">
+        <property name="name"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="rank"/>
+    </fetchPlan>
+    <!-- Fetch plans of the configuration files extend each other -->
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrCustomer" name="customer-shared" extends="customer-instance">
+        <property name="name"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="rank"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="email"/>
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrCustomer" name="customer-chain" extends="customer-shared">
+        <property name="email"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="status"/>
+    </fetchPlan>
+    <!-- Studio checks unnecessary properties only in fetch plans with a class attribute -->
+    <fetchPlan entity="pr_Customer" name="customer-local" extends="_local">
+        <property name="email"/>
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrCustomer" name="references">
+        <property name="email" fetchPlan="_base"/> <!-- expect: JmixFetchPlanEntityReference -->
+        <property name="unknown"> <!-- expect: JmixFetchPlanEntityReference -->
+            <property name="value"/>
+        </property>
+        <property name="group" fetchPlan="_base"/>
+        <property name="computed" fetchPlan="_base"/>
+        <property name="archivedOrders" fetchPlan="_base"/>
+        <property name="address">
+            <property name="city"/>
+        </property>
+        <property name="orders">
+            <property name="total"/>
+            <property name="customer">
+                <property name="email"> <!-- expect: JmixFetchPlanEntityReference -->
+                    <property name="value"/>
+                </property>
+            </property>
+        </property>
+    </fetchPlan>
+    <fetchPlan entity="pr_Customer" name="by-entity-name">
+        <property name="name" fetchPlan="_base"/> <!-- expect: JmixFetchPlanEntityReference -->
+    </fetchPlan>
+    <!-- A property that widens what the extended fetch plan loads isn't unnecessary: Jmix merges the two -->
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrLine" name="line-full" extends="_base">
+        <property name="order" fetchPlan="_instance_name"/>
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrLine" name="line-deep" extends="_base">
+        <property name="product" fetchPlan="_base">
+            <property name="supplier" fetchPlan="_base"/>
+        </property>
+        <property name="quantity"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrLine" name="line-min" extends="_instance_name">
+        <property name="product" fetchPlan="_base"/>
+    </fetchPlan>
+    <!-- _base loads the references of the instance name with _base, _instance_name with _instance_name -->
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrLine" name="line-same" extends="_base">
+        <property name="product" fetchPlan="_base"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="quantity" fetchPlan="_base"/> <!-- expect: JmixUnnecessaryFetchPlanProperty expect: JmixFetchPlanEntityReference -->
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrLine" name="line-instance" extends="_instance_name">
+        <property name="product" fetchPlan="_instance_name"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+        <property name="quantity"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+    </fetchPlan>
+    <!-- A fetch plan of a configuration file gives a reference the fetch plan its property names -->
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrLine" name="line-chain" extends="line-full">
+        <property name="order" fetchPlan="_base"/>
+        <property name="product"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrLine" name="line-chain-same" extends="line-full">
+        <property name="order" fetchPlan="_instance_name"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrLine" name="line-inline" extends="_base">
+        <property name="order">
+            <property name="number"/>
+        </property>
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrLine" name="line-inline-named" extends="line-inline">
+        <property name="order" fetchPlan="_instance_name"/>
+    </fetchPlan>
+    <fetchPlan class="io.jmix.lint.fixtures.planrefs.PrLine" name="line-inline-plain" extends="line-inline">
+        <property name="order"/> <!-- expect: JmixUnnecessaryFetchPlanProperty -->
+    </fetchPlan>
+</fetchPlans>

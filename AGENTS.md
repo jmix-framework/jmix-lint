@@ -33,7 +33,8 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   files in rules; extend those classes instead.
 - Studio's entity model is ported to `io.jmix.lint.core.jmix`: attributes (`EntityAttributes.kt`),
   column names (`EntityColumns.kt`), instance names (`InstanceNames.kt`), data stores and mandatory
-  attributes (`Entities.kt`); resource role policies are read by `ResourceRoles.kt`. Rules reuse and
+  attributes (`Entities.kt`), traits (`EntityTraits.kt`), built-in fetch plans and fetch plan property
+  references (`FetchPlans.kt`); resource role policies are read by `ResourceRoles.kt`. Rules reuse and
   extend these instead of deriving the model again.
 - Annotations kept in the source only, such as Lombok's, are read from the declaration in the source
   outline (`context.sources.declaration(...)`), and resolved with `SourceOutline.refersTo`.

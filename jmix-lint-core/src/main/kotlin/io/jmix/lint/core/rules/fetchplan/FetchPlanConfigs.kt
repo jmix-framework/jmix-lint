@@ -15,10 +15,17 @@ internal object FetchPlanConfigs {
     const val NAME = "name"
     const val CLASS = "class"
     const val ENTITY = "entity"
+    const val EXTENDS = "extends"
+
+    /** The fetch plan of a reference property, e.g. `<property name="customer" fetchPlan="_base">`. */
+    const val PROPERTY_FETCH_PLAN = "fetchPlan"
 
     fun of(context: LintContext): List<XmlDocument> = context.resources.xmlDocuments(ROOT)
 
     /** All `<fetchPlan>` elements of the file. */
     fun fetchPlans(document: XmlDocument): List<XmlElement> =
         (sequenceOf(document.root) + document.root.descendants()).filter { it.name == FETCH_PLAN }.toList()
+
+    /** The `<property>` elements directly inside a fetch plan or property. */
+    fun properties(element: XmlElement): List<XmlElement> = element.children.filter { it.name == PROPERTY }
 }

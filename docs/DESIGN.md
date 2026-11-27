@@ -546,6 +546,51 @@ Resources:
 | `DuplicateMessageKeyInspection` | Same key in two message bundles of the module, same locale |
 | `MissingMessagePropertyFileInspection` | `@MessageSourceBasenames` pack without a file for a locale the other bundles have |
 
+Resources and classes:
+
+| Rule | Checks |
+|---|---|
+| `JmixFetchPlanEntityReference` | Property with a `fetchPlan` attribute or nested properties whose attribute isn't a reference to an entity, in fetch plan configuration files and Flow UI view and fragment descriptors |
+| `JmixUnnecessaryFetchPlanProperty` | Property that the extended fetch plan already includes, in fetch plan configuration files and Flow UI view and fragment descriptors |
+| `JmixDataModelLocalizedMessageMissing` | Entity or enum class, entity attribute or enum constant without a localized message in the module's message bundles |
+
+- The entity of a fetch plan is its `class`, else its `entity` name among the module's entities; an
+  inline fetch plan of a view, fragment or main view descriptor takes the `class` of its data container.
+  Descriptors are recognized by the namespace of their root element, as Studio's
+  `FlowUtils.isViewOrFragmentDescriptor` does. A property refers to
+  an entity if the field with its name, in the class or its superclasses, or else the public getter
+  annotated `@JmixProperty`, has a Jmix entity as its type or as its only type argument, a wildcard
+  by its upper bound as Jmix's `MetaModelLoader` takes it (Studio's `EntitySearch.getPropertyReferenceClass`,
+  which takes the bound since its `feature/jmix-lint` branch, 2026-11-27).
+- `JmixUnnecessaryFetchPlanProperty` replicates Studio's model of the built-in fetch plans
+  (`FetchPlanController`), not Jmix's: `_local` holds the attributes, inherited ones included, of a known
+  datatype or enum that are persistent (any attribute of a DTO entity), but not the id; `_instance_name`
+  the instance name attributes; `_base` both and the embedded attributes. A fetch plan of a configuration
+  file includes its own properties and those of the fetch plan it extends, followed by name through the
+  entity and its parent entities. Only fetch plans with a `class` are checked (in a configuration file),
+  only the entity's own attributes, and not trait attributes (a `@JmixGeneratedValue` UUID, an `Integer`
+  `@Version`, the tenant id, and the audit and soft delete attributes when the entity has both of a pair),
+  as in Studio. Nested properties with a `fetchPlan` attribute are checked against that fetch plan of the
+  referenced entity.
+- A property that widens what the extended fetch plan loads isn't unnecessary, because Jmix merges it
+  into the property that fetch plan already has (`FetchPlanBuilder.add`): one with nested properties, or
+  a reference or embedded attribute with a `fetchPlan` other than the one the extended fetch plan gives
+  it. The built-in fetch plans give what Jmix's `FetchPlanRepositoryImpl` builds, not Studio's model:
+  `_base` gives `_base` (Studio's `FetchPlanController` gives the references of the instance name
+  `_instance_name` there) and `_instance_name` gives `_instance_name`; a fetch plan of a configuration
+  file gives the one its property names, and nothing comparable if the property has nested properties.
+  A property without a `fetchPlan` and nested properties is still reported, and so is a `fetchPlan` on
+  an attribute that isn't a reference. Studio does the same since its `feature/jmix-lint` branch
+  (2026-11-27); its releases report every property the extended fetch plan has.
+- `JmixDataModelLocalizedMessageMissing` checks top-level `@JmixEntity` classes and enums that implement
+  `EnumClass`, as Studio does with the classes of each file. The keys are `<package>/<Class>` (not for a
+  mapped superclass), `<package>/<Class>.<attribute>` and `<package>/<Enum>.<CONSTANT>`; a key counts if
+  a file of any locale has it. Attributes are the fields written in the source that are neither static nor
+  final (a Kotlin `val` isn't checked, as in Studio) and are persistent, a DTO attribute or annotated
+  `@JmixProperty`, then the public getters annotated `@JmixProperty`. Studio's class-level
+  `JmixDataModelAttributesLocalizationMissing` reports the same messages again for its quick fix and isn't
+  ported.
+
 Known differences from Studio:
 
 - Field names containing `$` (compiler-generated, such as Kotlin's `name$delegate`) are ignored by
@@ -579,6 +624,20 @@ Known differences from Studio:
 - `JmixInternalElementUsage` and `JmixExperimentalElementUsage` don't check the parameters of lambdas
   compiled to methods of their own (Java lambdas, Kotlin lambdas that aren't inlined): in bytecode they
   can't be told from the variables the lambda captures. Studio checks them.
+- The fetch plan rules look for the fetch plans that others extend in the module's configuration files.
+  Studio finds those of all modules and add-ons on the classpath, and knows the datatypes add-ons define
+  with `@DatatypeDef`; jmix-lint knows Studio's basic datatypes, enums, `FileRef` and the module's own
+  `@DatatypeDef` classes. An attribute of another type isn't in `_local`.
+- A fetch plan that names its entity by `entity` is resolved among the module's entities. Studio's
+  `EntitySearch.findByName` also searches the libraries, so the fetch plans of a configuration file for
+  an add-on's entity, named that way, are checked by Studio only.
+- `JmixFetchPlanEntityReference` checks Flow UI descriptors as Studio does since its `feature/jmix-lint`
+  branch (2026-11-27). Studio releases before that check fetch plan configuration files and Classic UI
+  screen descriptors (out of scope here), not Flow UI ones.
+- `JmixDataModelLocalizedMessageMissing` looks for messages in the module's bundles: the main bundle of
+  its application or Jmix module class and the packs of their `@MessageSourceBasenames`. Studio also
+  looks in the bundles of the Jmix modules the module depends on. A module without such a class isn't
+  checked.
 - `JmixDesignTimeReports` reads band and template annotations written inside an explicit
   `@RepeatableBandDef(...)` or `@RepeatableTemplateDef(...)` container; Studio doesn't, and its findings
   for them would point at the class.

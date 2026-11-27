@@ -32,9 +32,12 @@ import io.jmix.lint.core.rules.entity.ToManyCollectionInitializationRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanNameRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanPropertyRule
 import io.jmix.lint.core.rules.fetchplan.FetchPlanClassAttributeRule
+import io.jmix.lint.core.rules.fetchplan.FetchPlanEntityReferenceRule
 import io.jmix.lint.core.rules.fetchplan.FetchPlanNameAttributeRule
+import io.jmix.lint.core.rules.fetchplan.UnnecessaryFetchPlanPropertyRule
 import io.jmix.lint.core.rules.menu.DuplicatedMenuItemRule
 import io.jmix.lint.core.rules.menu.MenuItemIconRule
+import io.jmix.lint.core.rules.messages.DataModelLocalizedMessageMissingRule
 import io.jmix.lint.core.rules.messages.DuplicateMessageKeyRule
 import io.jmix.lint.core.rules.messages.MissingMessagePropertyFileRule
 import io.jmix.lint.core.rules.reports.DesignTimeReportsRule
@@ -101,8 +104,11 @@ object BuiltInRules {
         DuplicateFetchPlanNameRule(),
         DuplicateFetchPlanPropertyRule(),
         FetchPlanClassAttributeRule(),
+        FetchPlanEntityReferenceRule(),
         FetchPlanNameAttributeRule(),
+        UnnecessaryFetchPlanPropertyRule(),
         // Localization
+        DataModelLocalizedMessageMissingRule(),
         DuplicateMessageKeyRule(),
         MissingMessagePropertyFileRule(),
     )

@@ -3,18 +3,23 @@
 What the reviews found and nobody has fixed yet: items 6 to 8 and the smaller observations come from
 the review of 2026-11-12; the notes on the data model rules under "Not checked by the review" from the
 review of 2026-11-25; the notes marked 2026-11-27 from the review of that day (seven code, role and
-report rules, and three Studio fixes). The items that were fixed (class lookup, task wiring, malformed
-XML, duplicate findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration
-positions and columns, Kotlin data-class entities, `transient` fields, listeners in final classes; from
-the second review, items 9 to 14 on the data model rules; and from the third, items 15 to 21 and its
-smaller observations on the code and role rules and on Studio) are described in [DESIGN.md](DESIGN.md)
-and not repeated here. Items keep their numbers when others are deleted.
+report rules, and three Studio fixes); the notes on the fetch plan and localization rules under "Not
+checked by the review" from a second review on 2026-11-27 (three rules, and Studio's check of Flow UI
+descriptors). The items that were fixed (class lookup, task wiring, malformed XML, duplicate findings,
+`saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and columns, Kotlin
+data-class entities, `transient` fields, listeners in final classes; from the second review, items 9 to
+14 on the data model rules; from the third, items 15 to 21 and its smaller observations on the code and
+role rules and on Studio; and from the fourth, item 22 and its smaller observations on the fetch plan
+rules) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when
+others are deleted.
 
 State of the code these notes describe: for items 6 to 8, commit `cf8b4ab` plus the split into
 `jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch of
 twelve data model rules; for the notes of 2026-11-27, commit `e80cd78` plus the uncommitted batch of seven
-rules, and Studio's `feature/jmix-lint` at `51ae128329` plus its uncommitted changes. Delete an item when
-it is fixed, and move anything decided into DESIGN.md.
+rules, and Studio's `feature/jmix-lint` at `51ae128329` plus its uncommitted changes; for the fetch plan
+and localization notes, commit `1c22e2a` plus the uncommitted batch of three rules, and Studio's
+`feature/jmix-lint` at `a9b31a265c` plus its uncommitted change. Delete an item when it is
+fixed, and move anything decided into DESIGN.md.
 
 Each item says how it was checked:
 
@@ -70,7 +75,10 @@ need `-Xskip-metadata-version-check` with the Kotlin 2.0 compiler of Gradle 8.14
   `ReassignmentInjectVariableInspection` finding the assigned field and leaving out `static` ones, the
   inferred view id in `DesignTimeRoleScreenPolicyInspection`, `ResourceRolePolicyType.getUiType`), and
   for the other Studio changes of 2026-11-27 (`SpringUtils.METHOD_ANNOTATIONS` with the `jakarta`
-  annotations, `viewClasses` in `ResourceRolePsi` and the two role writers).
+  annotations, `viewClasses` in `ResourceRolePsi` and the two role writers, and Flow UI descriptors in
+  `FetchPlanEntityReferenceInspection`), and the paragraphs on the fetch plan rules (2026-11-27:
+  properties that widen the extended fetch plan in `UnnecessaryFetchPlanPropertyInspection`, the wildcard
+  bound in `EntitySearch.getPropertyReferenceClass`).
 
 ## 7. Studio: `JmixUnusedSaveResult` on Jmix 2.0 to 2.5
 
@@ -152,3 +160,21 @@ For the rules and Studio fixes of 2026-11-27:
 - Kotlin code with several local variable table entries for one variable (suspend functions,
   `try`/`finally`). The API usage rules merge findings with the same location, or without a line the
   same target, so one finding is expected; not run.
+
+For the fetch plan and localization rules (second review of 2026-11-27):
+
+- Studio wasn't run. `FetchPlanEntityReferenceInspection`, `UnnecessaryFetchPlanPropertyInspection`,
+  `FetchPlanController`, `FetchPlan.getParent` and `getPropertyEx`, `EntityTrait` and
+  `DataModelLocalizedMessageMissingInspection` were compared with the rules by reading; the messages
+  match. Studio's tests (the new Flow one for both platforms, the Classic one and the
+  unnecessary-property one) passed on 2026-11-27 by their result files, not run again by the review.
+- DTO entities. Jmix's `_local` leaves out a read-only property of an entity that isn't a JPA entity
+  unless it is marked to be included (`FetchPlanRepositoryImpl.isPersistent`); Studio's model of `_local`,
+  which the rule copies, holds every attribute of a DTO entity. A fetch plan of a DTO entity that
+  extends `_local` and lists such a property would be reported though the property is needed. Read.
+- A fetch plan that redefines a name it extends (`name="_base" extends="_base"`, or two shared fetch
+  plans with one name in different files) and an entity that replaces its parent. Studio's
+  `FetchPlan.getParent` has special cases for both (`getParentFetchPlanWithSameName`,
+  `isReplaceParent`) that `EntityFetchPlans.parent` follows only in part.
+- Messages in a module without an application or Jmix module class, and bundles named by
+  `@MessageSourceBasenames`, beyond the fixtures.

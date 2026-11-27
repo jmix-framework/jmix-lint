@@ -4,9 +4,12 @@ import io.jmix.lint.core.rules.RuleFixtures.assertMatchesExpectations
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanNameRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanPropertyRule
 import io.jmix.lint.core.rules.fetchplan.FetchPlanClassAttributeRule
+import io.jmix.lint.core.rules.fetchplan.FetchPlanEntityReferenceRule
 import io.jmix.lint.core.rules.fetchplan.FetchPlanNameAttributeRule
+import io.jmix.lint.core.rules.fetchplan.UnnecessaryFetchPlanPropertyRule
 import io.jmix.lint.core.rules.menu.DuplicatedMenuItemRule
 import io.jmix.lint.core.rules.menu.MenuItemIconRule
+import io.jmix.lint.core.rules.messages.DataModelLocalizedMessageMissingRule
 import io.jmix.lint.core.rules.messages.DuplicateMessageKeyRule
 import io.jmix.lint.core.rules.messages.MissingMessagePropertyFileRule
 import io.jmix.lint.core.rules.xml.MalformedXmlRule
@@ -77,5 +80,53 @@ class ResourceRulesTest {
         val findings = assertMatchesExpectations(MissingMessagePropertyFileRule(), "messages")
 
         assertEquals("Missing message property file(s): 'messages_ru'.", findings.single().message)
+    }
+
+    @Test
+    fun `fetch plan property that does not point to an entity`() {
+        val messages = assertMatchesExpectations(FetchPlanEntityReferenceRule(), "planrefs").map { it.message }.toSet()
+
+        assertEquals(
+            setOf(
+                "Property \"email\" does not point to entity",
+                "Property \"unknown\" does not point to entity",
+                "Property \"name\" does not point to entity",
+                "Property \"comment\" does not point to entity",
+                "Property \"number\" does not point to entity",
+                "Property \"rank\" does not point to entity",
+                "Property \"quantity\" does not point to entity",
+            ),
+            messages,
+        )
+    }
+
+    @Test
+    fun `fetch plan property that the extended fetch plan includes`() {
+        val messages = assertMatchesExpectations(UnnecessaryFetchPlanPropertyRule(), "planrefs").map { it.message }.toSet()
+
+        assertTrue("Property \"name\" is already included into \"_base\" fetch plan" in messages) { messages.toString() }
+        assertTrue("Property \"rank\" is already included into \"customer-instance\" fetch plan" in messages) { messages.toString() }
+        assertTrue("Property \"email\" is already included into \"customer-shared\" fetch plan" in messages) { messages.toString() }
+        assertTrue("Property \"order\" is already included into \"line-full\" fetch plan" in messages) { messages.toString() }
+        assertTrue("Property \"product\" is already included into \"_instance_name\" fetch plan" in messages) { messages.toString() }
+    }
+
+    @Test
+    fun `entity, attribute and enum constant without a localized message`() {
+        val messages = assertMatchesExpectations(DataModelLocalizedMessageMissingRule(), "localization").map { it.message }.toSet()
+
+        assertEquals(
+            setOf(
+                "Localized message not found for entity attribute \"email\"",
+                "Localized message not found for entity attribute \"fullName\"",
+                "Localized message not found for entity class \"LcOrder\"",
+                "Localized message not found for entity attribute \"code\"",
+                "Localized message not found for entity attribute \"value\"",
+                "Localized message not found for entity attribute \"shown\"",
+                "Localized message not found for enum attribute \"CLOSED\"",
+                "Localized message not found for entity attribute \"title\"",
+            ),
+            messages,
+        )
     }
 }

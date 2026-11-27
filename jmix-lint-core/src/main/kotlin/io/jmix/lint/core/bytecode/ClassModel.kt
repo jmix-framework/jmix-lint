@@ -206,6 +206,9 @@ class FieldInfo internal constructor(override val declaringClass: ClassInfo, fie
     /** The Java `transient` modifier (`@kotlin.jvm.Transient` in Kotlin), not JPA's `@Transient`. */
     val isTransient: Boolean = field.accessFlags and AccessFlag.TRANSIENT != 0
 
+    /** A constant of an enum class. */
+    val isEnumConstant: Boolean = field.accessFlags and AccessFlag.ENUM != 0
+
     private val signature: String? = (field.getAttribute(SignatureAttribute.tag) as? SignatureAttribute)?.signature
 
     /**
@@ -257,6 +260,21 @@ class MethodInfo internal constructor(override val declaringClass: ClassInfo, pr
                 false
             }
         } ?: false
+
+    /**
+     * Class names of the type arguments of the declared return type, as [FieldInfo.typeArgumentNames]:
+     * `[com.company.Order]` for `List<Order>`.
+     */
+    val returnTypeArgumentNames: List<String?> by lazy {
+        val signature = (method.getAttribute(SignatureAttribute.tag) as? SignatureAttribute)?.signature ?: return@lazy emptyList()
+        try {
+            (SignatureAttribute.toMethodSignature(signature).returnType as? SignatureAttribute.ClassType)
+                ?.typeArguments.orEmpty()
+                .map { (it.type as? SignatureAttribute.ClassType)?.name }
+        } catch (e: BadBytecode) {
+            emptyList()
+        }
+    }
 
     override val annotations: List<AnnotationInfo> = Annotations.read(method::getAttribute)
 

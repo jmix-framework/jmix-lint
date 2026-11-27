@@ -65,7 +65,7 @@ fun ProjectClasses.referencedEntity(attribute: EntityAttribute): ReferencedEntit
 
 class ReferencedEntity(val entity: ClassInfo, val embedded: Boolean)
 
-private val COLLECTION_TYPES = setOf(
+internal val COLLECTION_TYPES = setOf(
     "java.util.Collection", "java.util.List", "java.util.Set", "java.util.SortedSet", "java.util.NavigableSet",
     "java.util.ArrayList", "java.util.LinkedList", "java.util.HashSet", "java.util.LinkedHashSet", "java.util.TreeSet",
 )

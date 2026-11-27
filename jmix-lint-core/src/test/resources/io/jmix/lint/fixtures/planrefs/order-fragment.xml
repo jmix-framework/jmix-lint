@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<fragment xmlns="http://jmix.io/schema/flowui/fragment">
+    <data>
+        <instance id="customerDc" class="io.jmix.lint.fixtures.planrefs.PrCustomer">
+            <fetchPlan>
+                <property name="group" fetchPlan="_base"/>
+                <property name="rank" fetchPlan="_base"/> <!-- expect: JmixFetchPlanEntityReference -->
+            </fetchPlan>
+        </instance>
+    </data>
+</fragment>

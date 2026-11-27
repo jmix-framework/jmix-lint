@@ -24,6 +24,9 @@ object Jmix {
     const val TENANT_ID = "io.jmix.core.annotation.TenantId"
     const val DELETED_BY = "io.jmix.core.annotation.DeletedBy"
     const val DELETED_DATE = "io.jmix.core.annotation.DeletedDate"
+    const val JMIX_EMBEDDED = "io.jmix.core.entity.annotation.JmixEmbedded"
+    const val DATATYPE_DEF = "io.jmix.core.metamodel.annotation.DatatypeDef"
+    const val FILE_REF = "io.jmix.core.FileRef"
 
     /** Lazy-loading collections for to-many attributes: since Jmix 2.5, and before. */
     val NOT_INSTANTIATED_COLLECTIONS = listOf("io.jmix.eclipselink.lazyloading.", "io.jmix.data.impl.lazyloading.")

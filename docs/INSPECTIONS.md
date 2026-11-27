@@ -5,12 +5,12 @@ Which Jmix Studio inspections can run in jmix-lint, and what it takes to port ea
 Source: the inspection registrations in the Studio repo (`jmix-studio.xml` and `jmix-flowui.xml`, branch
 `master` at `84702fc4e2`, 2026-11-04). Studio has 92 inspections there:
 
-- 43 are implemented: the 9 entity rules of the first batch, 16 of the second, 12 data model rules
-  of the third and 6 application code, role and report rules of the fourth (see [DESIGN.md](DESIGN.md),
-  "Rules");
-- 28 are candidates, listed below by area. Two of them, `JmixFlowViewController` and
+- 46 are implemented: the 9 entity rules of the first batch, 16 of the second, 12 data model rules
+  of the third, 6 application code, role and report rules of the fourth, and 3 fetch plan and
+  localization rules of the fifth (see [DESIGN.md](DESIGN.md), "Rules");
+- 24 are candidates, listed below by area. Two of them, `JmixFlowViewController` and
   `JmixDesignTimeReports`, are partly implemented;
-- 21 are not candidates (see the end of this document).
+- 22 are not candidates (see the end of this document).
 
 ## How to read the tables
 
@@ -81,22 +81,17 @@ the project.
 
 ## Localization
 
-| Name | ID | Description | Migration |
-|---|---|---|---|
-| Localized message not found | `JmixDataModelLocalizedMessageMissing` | Entity, enum or attribute without a localized message. | **Medium** · bytecode, properties. Classes and attributes from bytecode, keys from the module's message bundles. Useful for agents: new entities often come without messages. |
-| Multiple attribute localized messages not found | `JmixDataModelAttributesLocalizationMissing` | Class with two or more attributes missing messages, reported once per class. | **Medium** · bytecode, properties. Same data as `JmixDataModelLocalizedMessageMissing`. Studio has it for a bulk quick fix; in a linter it mostly duplicates that rule, so port one of the two. |
+Implemented: `JmixDataModelLocalizedMessageMissing`. Its class-level twin
+`JmixDataModelAttributesLocalizationMissing` isn't a candidate (see the end of this document).
 
 ## Fetch plans
 
 Shared fetch plans live in fetch plan config files (`fetch-plans.xml`, set by
-`jmix.core.fetch-plans-config`). The four plain fetch plan config checks are implemented.
-`JmixFetchPlanEntityReference` checks the config files and Classic UI descriptors; the other two also
-check Flow view descriptors.
+`jmix.core.fetch-plans-config`). The four plain fetch plan config checks, `JmixFetchPlanEntityReference`
+and `JmixUnnecessaryFetchPlanProperty` are implemented.
 
 | Name | ID | Description | Migration |
 |---|---|---|---|
-| Fetch plan property does not point to entity | `JmixFetchPlanEntityReference` | Property with nested properties or a `fetchPlan` attribute that isn't a reference. | **Medium** · XML, bytecode. Resolve property types through the entity classes. |
-| Unnecessary fetch plan property | `JmixUnnecessaryFetchPlanProperty` | Property already included by the extended fetch plan (`_base`, `_instance_name`, ...). | **Medium** · XML, bytecode. Replicate the contents of Jmix's built-in fetch plans and `extends`. Also covers Flow view descriptors. |
 | Attribute is not included into the fetch plan | `JmixAttributeNotExistsInFetchPlan` | UI component shows an attribute that its container's fetch plan doesn't load. | **Hard** · XML, bytecode. Needs to know which component attributes bind entity properties (Studio's component library) plus fetch plan resolution. Valuable but costly. |
 
 ## Views (Flow UI)
@@ -122,7 +117,8 @@ Most candidates need one of these, so each is worth building once:
 1. **Instruction scanning** (calls with dropped results, `new` and field stores are done, as
    `ClassInfo.instructions`): still missing are the lambda targets of `invokedynamic`.
 2. **Resource model** (done, as `ProjectResources`): XML and `.properties` files with line numbers,
-   menu and fetch plan configs, message bundles. View descriptors come next.
+   menu and fetch plan configs, message bundles, and Flow UI view and fragment descriptors recognized
+   by their root element (`ViewDescriptors`), without a model of their components.
 3. **Application properties**: `jmix.core.available-locales`, `jmix.core.fetch-plans-config`, menu
    config, datasource URLs.
 4. **Classpath index**: annotated classes in dependencies (entities, `@DatatypeDef`,
@@ -137,3 +133,4 @@ Most candidates need one of these, so each is worth building once:
 |---|---|
 | Classic UI only (Jmix 1.x): they check Classic screen descriptors, extended screens, composite components or Classic `@Install`. Some have Flow counterparts inside `JmixFlowViewDescriptor`. | `JmixWindowLayout`, `JmixUnnecessaryFetchPlanAttributeInDataContainer`, `JmixPropertyPaths`, `JmixGridLayout`, `JmixForm`, `JmixAssembleBaseScreen`, `JmixTagNameExtendedScreens`, `JmixLocationExtendedScreens`, `JmixDuplicatePropertyExtendedScreens`, `JmixExtIndex`, `JmixDataStoreAttribute`, `JmixDataContainerSemantics`, `JmixConflictingSizes`, `JmixIncorrectHierarchyPropertyType`, `JmixJavaIdentifier`, `JmixCompositeComponent`, `JmixActionTrackSelection`, `JmixUniqueActionId`, `JmixUniquePropertyName`, `JmixInstalledMethodsClashed` |
 | Checks Spring MVC controllers despite its name; needs its own review before porting. | `UnhandledControllerExceptionInspection` |
+| Reports the messages of `JmixDataModelLocalizedMessageMissing` again, once per class, for Studio's bulk quick fix. | `JmixDataModelAttributesLocalizationMissing` |
