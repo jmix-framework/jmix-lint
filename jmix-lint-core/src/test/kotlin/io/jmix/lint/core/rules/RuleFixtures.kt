@@ -115,9 +115,10 @@ object RuleFixtures {
 
     /**
      * Copies the compiled classes of [packages] (not of their subpackages) to [targetDir], leaving out the
-     * methods named [removedMethod]: the classes as a Jmix version without that method has them.
+     * methods named [removedMethod] and the fields named [removedField]: the classes as a Jmix version without
+     * that method or enum constant has them.
      */
-    fun copyClasses(packages: List<String>, targetDir: Path, removedMethod: String? = null) {
+    fun copyClasses(packages: List<String>, targetDir: Path, removedMethod: String? = null, removedField: String? = null) {
         val pool = ClassPool(true)
         classesDirs.forEach { pool.insertClassPath(it.toString()) }
         for (packageName in packages) {
@@ -130,9 +131,15 @@ object RuleFixtures {
             for (className in classNames) {
                 val ctClass = pool.get(className)
                 ctClass.declaredMethods.filter { it.name == removedMethod }.forEach(ctClass::removeMethod)
+                ctClass.declaredFields.filter { it.name == removedField }.forEach(ctClass::removeField)
                 ctClass.writeFile(targetDir.toString())
             }
         }
+    }
+
+    /** Writes an empty public class named [className] to [targetDir], replacing a copied one. */
+    fun writeEmptyClass(className: String, targetDir: Path) {
+        ClassPool(true).makeClass(className).writeFile(targetDir.toString())
     }
 
     private fun expected(marker: Regex, ruleId: String, fixturePackage: String): List<String> =

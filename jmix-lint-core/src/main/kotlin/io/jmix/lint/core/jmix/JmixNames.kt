@@ -92,6 +92,13 @@ object FlowUi {
     const val VIEW_CONTROLLER = "io.jmix.flowui.view.ViewController"
     const val FRAGMENT = "io.jmix.flowui.fragment.Fragment"
     const val VIEW_COMPONENT = "io.jmix.flowui.view.ViewComponent"
+    const val VIEW_DESCRIPTOR = "io.jmix.flowui.view.ViewDescriptor"
+    const val FRAGMENT_DESCRIPTOR = "io.jmix.flowui.fragment.FragmentDescriptor"
+    const val STANDARD_DETAIL_VIEW = "io.jmix.flowui.view.StandardDetailView"
+    const val SUBSCRIBE = "io.jmix.flowui.view.Subscribe"
+    const val INSTALL = "io.jmix.flowui.view.Install"
+    const val EDITED_ENTITY_CONTAINER = "io.jmix.flowui.view.EditedEntityContainer"
+    const val LOOKUP_COMPONENT = "io.jmix.flowui.view.LookupComponent"
 
     /** `io.jmix.flowui.themes` up to Jmix 2.x, `io.jmix.flowui.theme` since 3.0. */
     val THEME_UTILITY_CLASSES = arrayOf("io.jmix.flowui.theme.ThemeUtilityClasses", "io.jmix.flowui.themes.ThemeUtilityClasses")
@@ -100,6 +107,7 @@ object FlowUi {
 object Vaadin {
     const val COMPONENT = "com.vaadin.flow.component.Component"
     const val ROUTE = "com.vaadin.flow.router.Route"
+    const val SELECTION_EVENT = "com.vaadin.flow.data.selection.SelectionEvent"
 }
 
 object Spring {
@@ -115,6 +123,7 @@ object Spring {
     const val LAST_MODIFIED_BY = "org.springframework.data.annotation.LastModifiedBy"
     const val LAST_MODIFIED_DATE = "org.springframework.data.annotation.LastModifiedDate"
     const val AUTOWIRED = "org.springframework.beans.factory.annotation.Autowired"
+    const val APPLICATION_EVENT = "org.springframework.context.ApplicationEvent"
 }
 
 /** Design-time resource roles: annotations of `jmix-security` and `jmix-securityflowui`. */

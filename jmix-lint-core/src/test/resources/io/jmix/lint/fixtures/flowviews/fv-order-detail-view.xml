@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Order">
+    <data>
+        <instance id="orderDc" class="io.jmix.lint.fixtures.flowviews.FvOrder">
+            <fetchPlan extends="_base">
+                <property name="lines" fetchPlan="_base"/>
+            </fetchPlan>
+            <loader id="orderDl" provided="false"/>
+            <collection id="linesDc" property="lines">
+                <instance id="lineOrderDc" property="order"/> <!-- expect: JmixFlowViewDescriptor -->
+            </collection>
+            <instance id="customerDc" property="customer"/> <!-- expect: JmixFlowViewDescriptor -->
+        </instance>
+        <instance id="unplannedOrderDc" class="io.jmix.lint.fixtures.flowviews.FvOrder">
+            <loader id="unplannedOrderDl"/>
+            <collection id="unplannedLinesDc" property="lines"/> <!-- expect: JmixFlowViewDescriptor -->
+        </instance>
+        <instance id="inlineOrderDc" class="io.jmix.lint.fixtures.flowviews.FvOrder">
+            <fetchPlan>
+                <property name="customer"/>
+                <property name="lines">
+                    <property name="order" fetchPlan="_base"/>
+                </property>
+            </fetchPlan>
+            <loader id="inlineOrderDl"/>
+            <instance id="inlineCustomerDc" property="customer"/>
+            <collection id="inlineLinesDc" property="lines">
+                <instance id="inlineLineOrderDc" property="order">
+                    <instance id="inlineLineOrderCustomerDc" property="customer"/> <!-- expect: JmixFlowViewDescriptor -->
+                </instance>
+            </collection>
+        </instance>
+        <instance id="namedOrderDc" class="io.jmix.lint.fixtures.flowviews.FvOrder" fetchPlan="_base">
+            <loader id="namedOrderDl"/>
+            <collection id="namedLinesDc" property="lines"/> <!-- expect: JmixFlowViewDescriptor -->
+        </instance>
+        <!-- The application's code loads DTO entities: no fetch plan is needed -->
+        <instance id="dtoDc" class="io.jmix.lint.fixtures.flowviews.FvDto">
+            <collection id="dtoItemsDc" property="items"/>
+            <collection id="dtoLinesDc" property="lines"/>
+        </instance>
+        <collection id="providedCustomersDc" class="io.jmix.lint.fixtures.flowviews.FvCustomer" provided="true"> <!-- expect: JmixProvidedAttributeForFragmentInspection -->
+            <collection id="providedOrdersDc" property="orders"/>
+        </collection>
+    </data>
+    <actions>
+        <action id="saveAction" type="detail_saveClose"/>
+        <action id="closeAction" type="detail_close"/>
+    </actions>
+    <layout>
+        <button id="saveBtn" action="saveAction"/>
+    </layout>
+</view>

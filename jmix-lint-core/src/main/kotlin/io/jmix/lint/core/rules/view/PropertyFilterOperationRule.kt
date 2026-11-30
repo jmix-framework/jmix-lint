@@ -1,0 +1,155 @@
+package io.jmix.lint.core.rules.view
+
+import io.jmix.lint.core.Finding
+import io.jmix.lint.core.LintContext
+import io.jmix.lint.core.Rule
+import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.bytecode.ClassInfo
+import io.jmix.lint.core.finding
+import io.jmix.lint.core.jmix.COLLECTION_TYPES
+import io.jmix.lint.core.jmix.Jmix
+import io.jmix.lint.core.jmix.isJmixEntity
+import io.jmix.lint.core.jmix.propertyReferenceClass
+import io.jmix.lint.core.jmix.propertyType
+import io.jmix.lint.core.resource.XmlDocument
+import io.jmix.lint.core.resource.XmlElement
+
+/**
+ * Port of Studio's `PropertyFilterOperationInspection` for Flow UI: a `propertyFilter` whose operation doesn't
+ * fit the type of its property, the property resolved through the entity of the data container whose loader
+ * the filter (or its generic filter) names. The operations are those of Jmix's
+ * `PropertyFilterSupport.getAvailableOperations`, as Studio's check uses them on its `feature/jmix-lint`
+ * branch: a primitive counts as its wrapper, a to-many reference has only the collection operations, and a
+ * type Jmix has no list for gets `EQUAL`, `NOT_EQUAL` and `IS_SET`. Element collections aren't checked.
+ *
+ * Two operations depend on the Jmix version, which the project's `jmix-flowui` tells: `DATE_EQUALS` exists
+ * since Jmix 2.7.0, and a `FileRef` property has only `IS_SET` since 2.7.5. Without `jmix-flowui` on the
+ * classpath the rule assumes the latest version.
+ */
+class PropertyFilterOperationRule : Rule {
+
+    override val info = RuleInfo(
+        id = "JmixPropertyFilterOperation",
+        name = "Non-appropriate operation type for the property",
+        description = "Reports propertyFilter components in Flow UI descriptors whose operation doesn't fit the " +
+            "type of the property.",
+    )
+
+    override fun check(context: LintContext): List<Finding> {
+        val version = JmixVersion.of(context)
+        return ViewDescriptors.of(context).flatMap { document ->
+            DescriptorElements.all(document)
+                .filter { it.name == PROPERTY_FILTER && DescriptorElements.isFlowElement(it) }
+                .mapNotNull { check(context, version, document, it) }
+                .toList()
+        }
+    }
+
+    /** What the project's Jmix version offers. */
+    private class JmixVersion(val dateEquals: Boolean, val fileRefIsSetOnly: Boolean) {
+        companion object {
+            fun of(context: LintContext): JmixVersion {
+                val operations = context.classes.find(OPERATION_ENUM)
+                val support = context.classes.find(PROPERTY_FILTER_SUPPORT)
+                return JmixVersion(
+                    dateEquals = operations?.fields?.any { it.isEnumConstant && it.name == DATE_EQUALS } ?: true,
+                    fileRefIsSetOnly = support?.referencedClassNames?.contains(FILE_REF) ?: true,
+                )
+            }
+        }
+    }
+
+    private fun check(context: LintContext, version: JmixVersion, document: XmlDocument, filter: XmlElement): Finding? {
+        val operation = filter.attribute(OPERATION)?.takeIf { it.isNotBlank() } ?: return null
+        val property = filter.attribute(PROPERTY)?.takeIf { it.isNotBlank() } ?: return null
+        val entity = entity(context, document, filter) ?: return null
+        val operations = operations(context, version, entity, property) ?: return null
+        if (operation in operations) return null
+        return finding(
+            "Non-appropriate operation type \"$operation\" for the property \"$property\"",
+            context.locate(document.file, filter, OPERATION),
+            "${document.file.resourcePath}#$property@${filter.line}",
+        )
+    }
+
+    /** The entity of the container whose loader the filter, or the generic filter around it, names. */
+    private fun entity(context: LintContext, document: XmlDocument, filter: XmlElement): ClassInfo? {
+        val owner = DescriptorElements.ancestors(filter).firstOrNull { it.name == GENERIC_FILTER } ?: filter
+        val loaderId = owner.attribute(DATA_LOADER) ?: return null
+        val loader = DescriptorElements.all(document).firstOrNull { it.name == LOADER && it.attribute(DescriptorElements.ID) == loaderId }
+        val className = loader?.parent?.attribute(CLASS) ?: return null
+        return context.classes.find(className)?.takeIf { it.isJmixEntity }
+    }
+
+    /** The operations Jmix offers for the property path; null if it can't be resolved or isn't checked. */
+    private fun operations(context: LintContext, version: JmixVersion, entity: ClassInfo, path: String): Set<String>? {
+        val classes = context.classes
+        val names = path.split('.')
+        var owner = entity
+        for (name in names.dropLast(1)) {
+            owner = classes.propertyReferenceClass(owner, name) ?: return null
+        }
+        val type = classes.propertyType(owner, names.last()) ?: return null
+        val collection = type.name in COLLECTION_TYPES
+        val elementName = (if (collection) type.arguments.singleOrNull() else type.name) ?: return null
+        val element = classes.find(elementName)
+        return when {
+            element != null && element.isJmixEntity -> if (collection) COLLECTION_OPERATIONS else REFERENCE_OPERATIONS
+            collection -> null
+            element != null && element.isEnum -> REFERENCE_OPERATIONS
+            else -> datatypeOperations(context, version, BOXED[elementName] ?: elementName)
+        }
+    }
+
+    private fun datatypeOperations(context: LintContext, version: JmixVersion, typeName: String): Set<String> = when (typeName) {
+        STRING -> STRING_OPERATIONS
+        in DATE_TIME_TYPES -> if (version.dateEquals) DATE_TIME_OPERATIONS else DATE_TIME_OPERATIONS - DATE_EQUALS
+        in TIME_TYPES -> TIME_OPERATIONS
+        BOOLEAN -> DEFAULT_OPERATIONS
+        UUID, URI -> UUID_OPERATIONS
+        FILE_REF -> if (version.fileRefIsSetOnly) setOf(IS_SET) else DEFAULT_OPERATIONS
+        else -> {
+            val number = context.classes.find(typeName)?.let { context.classes.extends(it, NUMBER) } == true
+            if (number) NUMBER_OPERATIONS else DEFAULT_OPERATIONS
+        }
+    }
+
+    private companion object {
+        const val PROPERTY_FILTER = "propertyFilter"
+        const val GENERIC_FILTER = "genericFilter"
+        const val LOADER = "loader"
+        const val OPERATION = "operation"
+        const val PROPERTY = "property"
+        const val DATA_LOADER = "dataLoader"
+        const val CLASS = "class"
+
+        const val OPERATION_ENUM = "io.jmix.flowui.component.propertyfilter.PropertyFilter\$Operation"
+        const val PROPERTY_FILTER_SUPPORT = "io.jmix.flowui.component.propertyfilter.PropertyFilterSupport"
+        const val FILE_REF = Jmix.FILE_REF
+        const val DATE_EQUALS = "DATE_EQUALS"
+        const val IS_SET = "IS_SET"
+
+        const val STRING = "java.lang.String"
+        const val BOOLEAN = "java.lang.Boolean"
+        const val NUMBER = "java.lang.Number"
+        const val UUID = "java.util.UUID"
+        const val URI = "java.net.URI"
+
+        val DATE_TIME_TYPES = setOf("java.util.Date", "java.sql.Date", "java.time.LocalDate", "java.time.LocalDateTime", "java.time.OffsetDateTime")
+        val TIME_TYPES = setOf("java.sql.Time", "java.time.LocalTime", "java.time.OffsetTime")
+        val BOXED = mapOf(
+            "boolean" to BOOLEAN, "byte" to "java.lang.Byte", "char" to "java.lang.Character", "short" to "java.lang.Short",
+            "int" to "java.lang.Integer", "long" to "java.lang.Long", "float" to "java.lang.Float", "double" to "java.lang.Double",
+        )
+
+        val DEFAULT_OPERATIONS = setOf("EQUAL", "NOT_EQUAL", IS_SET)
+        val REFERENCE_OPERATIONS = DEFAULT_OPERATIONS + setOf("IN_LIST", "NOT_IN_LIST")
+        val COLLECTION_OPERATIONS = setOf("IS_COLLECTION_EMPTY", "MEMBER_OF_COLLECTION", "NOT_MEMBER_OF_COLLECTION")
+        val UUID_OPERATIONS = REFERENCE_OPERATIONS
+        val STRING_OPERATIONS = REFERENCE_OPERATIONS + setOf("CONTAINS", "NOT_CONTAINS", "STARTS_WITH", "ENDS_WITH")
+        val COMPARISONS = DEFAULT_OPERATIONS + setOf("GREATER", "GREATER_OR_EQUAL", "LESS", "LESS_OR_EQUAL")
+        val NUMBER_OPERATIONS = COMPARISONS + setOf("IN_LIST", "NOT_IN_LIST")
+        val DATE_TIME_OPERATIONS = NUMBER_OPERATIONS + setOf("IN_INTERVAL", DATE_EQUALS)
+        val TIME_OPERATIONS = COMPARISONS + "IN_INTERVAL"
+    }
+}

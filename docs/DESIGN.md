@@ -302,7 +302,7 @@ How a rule is built:
 - Generic supertypes are resolved with `ProjectClasses.typeArguments`, through intermediate generic
   interfaces such as `UuidEntityRepository<T> extends JmixDataRepository<T, UUID>`.
 - Resources are read through `context.resources` (`ProjectResources`): XML with the line and column of
-  each element and attribute, where each element ends and the comments before it, and `.properties`
+  each element and attribute, where each element ends, its text and the comments before it, and `.properties`
   files with the line and column of each key and the comments before it. Configuration files are
   recognized by their root element (`menu-config`, `fetchPlans`), not by the application properties
   that list them. A file that isn't well-formed is left out of `xmlDocuments` and listed, with the
@@ -531,6 +531,47 @@ Flow UI views:
 | `JmixIncorrectCreateGuiComponent` | `new` of an `io.jmix.*` class that extends Vaadin's `Component` |
 | `JmixFlowThemeUtilityClasses` | String field of a `@ThemeUtilityClasses` class that isn't `public static final` |
 | `JmixFlowViewController` | Only the duplicated `@Route` value check, within the module |
+| `JmixUiControllerClassAnnotations` | `@EditedEntityContainer` or `@LookupComponent` naming an id the descriptor doesn't have, or on a class that isn't a view or fragment |
+| `JmixInvalidEventHandler` | `@Subscribe` method outside a view or fragment, with a return value, without a single event parameter, or whose target id the descriptor doesn't have or puts in a lazy tab; not the event type the component expects |
+
+Flow UI descriptors (and, for some checks, their controllers):
+
+| Rule | Checks |
+|---|---|
+| `JmixProvidedAttributeForFragmentInspection` | `provided="true"` on a data container or loader of a view or main view descriptor |
+| `JmixPropertyFilterOperation` | `propertyFilter` whose operation doesn't fit the type of its property |
+| `JmixFlowViewDescriptor` | Only duplicate ids, ids that aren't Java identifiers, collection loaders that load every instance, `itemsQuery` without `:searchString`, nested data containers the fetch plan doesn't load, and detail actions outside detail views |
+
+- A controller's descriptor is the `value` (else `path`) of `@ViewDescriptor` or `@FragmentDescriptor` of
+  the class or a superclass, relative to the class's package unless it starts with `/`, as Jmix resolves
+  it; only descriptors among the module's resources are found. The reverse, the controllers of a
+  descriptor, are the module's view and fragment classes whose descriptor it is. An id is found if any
+  element of the descriptor has it; for a `@Subscribe` path such as `dataGrid.create`, the first part.
+  Studio looks ids up in its component library, which knows which elements can be injected.
+- A class whose descriptor isn't found, such as a base class of views, isn't checked for missing ids.
+  Studio reports every id of such a class as missing; it doesn't since its `feature/jmix-lint` branch
+  (2026-11-27). `@EditedEntityContainer` and `@LookupComponent` are inherited, so a base class of views
+  or fragments counts as a UI controller there too.
+- Only a lazy tab of a `tabSheet` other than its first is lazy, as Jmix's `TabSheetLoader` loads it;
+  Studio's releases also take the first tab and tabs of `tabs`.
+- `JmixPropertyFilterOperation` resolves the property through the `class` of the data container whose
+  loader the filter, or the `genericFilter` around it, names, and offers the operations of Jmix's
+  `PropertyFilterSupport.getAvailableOperations`: a primitive counts as its wrapper; date types add
+  `IN_INTERVAL` and `DATE_EQUALS`, time types `IN_INTERVAL`; a to-many reference has only the collection
+  operations; types Jmix has no list for get `EQUAL`, `NOT_EQUAL` and `IS_SET`. Two operations depend on
+  the Jmix version (bytecode of `jmix-flowui` 2.5.0 to 3.1.1): `DATE_EQUALS` exists since 2.7.0, and since
+  2.7.5 a `FileRef` property has `IS_SET` only, before that the default three. The rule tells them from
+  the project's `jmix-flowui`, by the `DATE_EQUALS` constant of `PropertyFilter.Operation` and by whether
+  `PropertyFilterSupport` refers to `FileRef` (`ClassInfo.referencedClassNames`); without `jmix-flowui` it
+  assumes the latest version. Element collections aren't checked. Studio's releases treat a primitive as
+  an unknown type, lack `DATE_EQUALS`, the time types' `IN_INTERVAL` and the `FileRef` case, and allow the
+  value operations on a to-many reference; its check for Flow UI matches since its `feature/jmix-lint`
+  branch (2026-11-27 and 2026-11-30), where it tells the versions from the project's Jmix version.
+- `JmixProvidedAttributeForFragmentInspection` reports `provided="true"` only: Jmix reads the value with
+  `Boolean.parseBoolean` and fails with "Host data holder is null" for `true` outside a fragment, on a
+  loader as on a container. Studio's releases report the attribute whatever its value, on containers only,
+  in any XML file with such elements; its `feature/jmix-lint` branch checks the value `true`, loaders and
+  UI descriptors only.
 
 Resources:
 
@@ -643,6 +684,19 @@ Known differences from Studio:
   for them would point at the class.
 - `JmixDesignTimeRoleScreenPolicy`: when the role grants no view itself, the finding points at its
   `@MenuPolicy`; Studio points at the first view policy, which can be in the role it extends.
+- `JmixFlowViewDescriptor` counts duplicate ids in the scopes Studio does (a layout, the data components,
+  the facets, one `actions` element, the tabs of one tab sheet), but leaves out the elements whose ids
+  Studio composes with their owner's from its component library by name: component actions, grid columns,
+  tabs, the items of menus and drop-down buttons, generic filters and map layers. Except for tabs, it leaves
+  out everything below them too; Studio still visits the components nested in them, such as a button in a
+  column's renderer, so jmix-lint can report fewer duplicates there, never more. It skips a nested data
+  container that names its own fetch plan, and one whose root container's entity or own entity is a DTO
+  entity, before reporting a missing fetch plan (Studio checks those of a REST data store).
+  The checks that need the descriptor's controller, the load delegate of an empty loader and the detail
+  view of a detail action, skip a descriptor whose controller isn't found in the module; Studio reports
+  there.
+- `JmixInvalidEventHandler` skips a parameter type whose class hierarchy isn't on the classpath; Studio
+  reports an unresolved type.
 
 ### Remaining data model inspections
 

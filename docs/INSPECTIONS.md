@@ -5,11 +5,13 @@ Which Jmix Studio inspections can run in jmix-lint, and what it takes to port ea
 Source: the inspection registrations in the Studio repo (`jmix-studio.xml` and `jmix-flowui.xml`, branch
 `master` at `84702fc4e2`, 2026-11-04). Studio has 92 inspections there:
 
-- 46 are implemented: the 9 entity rules of the first batch, 16 of the second, 12 data model rules
-  of the third, 6 application code, role and report rules of the fourth, and 3 fetch plan and
-  localization rules of the fifth (see [DESIGN.md](DESIGN.md), "Rules");
-- 24 are candidates, listed below by area. Two of them, `JmixFlowViewController` and
-  `JmixDesignTimeReports`, are partly implemented;
+- 49 are implemented: the 9 entity rules of the first batch, 16 of the second, 12 data model rules
+  of the third, 6 application code, role and report rules of the fourth, 3 fetch plan and
+  localization rules of the fifth, and 3 Flow UI view rules of the sixth (see [DESIGN.md](DESIGN.md),
+  "Rules");
+- 21 are candidates, listed below by area. Four of them, `JmixFlowViewController`,
+  `JmixFlowViewDescriptor`, `JmixInvalidEventHandler` and `JmixDesignTimeReports`, are partly
+  implemented;
 - 22 are not candidates (see the end of this document).
 
 ## How to read the tables
@@ -96,15 +98,15 @@ and `JmixUnnecessaryFetchPlanProperty` are implemented.
 
 ## Views (Flow UI)
 
+Implemented: `JmixProvidedAttributeForFragmentInspection`, `JmixPropertyFilterOperation` and
+`JmixUiControllerClassAnnotations`.
+
 | Name | ID | Description | Migration |
 |---|---|---|---|
-| View descriptor semantics | `JmixFlowViewDescriptor` | Semantic errors the XSD can't express: misplaced components, conflicting attributes, broken data references, duplicate ids and property names, component-specific rules. | **Hard** as a whole, **Easy** to **Medium** in parts. Structure checks need Studio's component metadata. Duplicate ids and property names, id naming, `dataStore`, loaders and queries are plain XML (plus entity classes) and can be ported first. |
+| View descriptor semantics | `JmixFlowViewDescriptor` | Semantic errors the XSD can't express: misplaced components, conflicting attributes, broken data references, duplicate ids and property names, component-specific rules. | **Partly implemented**: duplicate ids, ids that aren't Java identifiers, empty collection loaders, `itemsQuery` without `:searchString`, nested data containers the fetch plan doesn't load, detail actions outside detail views. Left: duplicate property names and column ids, `dataStore`, icons, number attributes, URL query parameters, form layouts, cards and single-child components are **Easy** to **Medium** (XML, some with entity classes or data stores); the structure checks (sub-tags a component allows) are **Hard**: they need Studio's component metadata. |
 | View controller semantics | `JmixFlowViewController` | Duplicated `@Route` value; fragment controller type that doesn't match the descriptor's content. | **Partly implemented**: duplicated routes within the module. Left: routes of other modules and add-ons (project-wide, classpath index) and the fragment type, which is **Hard**: it maps the root XML element to a component class. |
-| Incorrect "provided" attribute of data containers and loaders | `JmixProvidedAttributeForFragmentInspection` | `provided` on a data container or loader outside a fragment descriptor. | **Easy** · XML. Covers Flow and Classic fragments. |
-| Non-appropriate operation type for the property | `JmixPropertyFilterOperation` | `propertyFilter` operation that doesn't fit the property type. | **Medium** · XML, bytecode. Property type through the container's entity class; copy Studio's operation table. |
-| UI Controller class annotations problems | `JmixUiControllerClassAnnotations` | `@EditedEntityContainer` or `@LookupComponent` naming a missing id, or used outside a UI controller. | **Medium** · bytecode, XML. Find the descriptor from `@ViewDescriptor` and check the ids. |
 | Too many ComponentRenderers in grid | `JmixTooManyComponentRenderersInGrid` | Grid with more than 3 `ComponentRenderer`s. | **Medium** · bytecode, instructions. `@Supply` renderer methods are easy to count; `addComponentColumn` calls need the grid field each call is made on. |
-| Invalid event handler | `JmixInvalidEventHandler` | `@Subscribe` method with a wrong signature, an unknown target, or a target in a lazy tab. | **Medium** for target checks (bytecode, XML ids). **Hard** for the expected event type, which comes from Studio's component library. |
+| Invalid event handler | `JmixInvalidEventHandler` | `@Subscribe` method with a wrong signature, an unknown target, or a target in a lazy tab. | **Partly implemented**: everything but the event type the target expects, which is **Hard**: it comes from Studio's component library. |
 | Screen controller injects | `JmixScreenControllerInjects` | Injected field whose type doesn't match the descriptor element, missing component, component in a lazy tab. | **Hard** · bytecode, XML. Needs the XML element to class mapping from Studio's component library. |
 | Injected component without type parameter | `JmixInjectedComponentGenerics` | Raw type for an injected generic component (Java only). | **Hard** · bytecode, XML. Raw types are visible in bytecode, but the expected type comes from Studio's component library. |
 | Invalid installed delegate | `JmixInvalidInstalledDelegate` | `@Install` method whose signature doesn't match the extension point. | **Hard** · bytecode, XML. Needs the extension point signatures of each component and subject. |
@@ -118,7 +120,8 @@ Most candidates need one of these, so each is worth building once:
    `ClassInfo.instructions`): still missing are the lambda targets of `invokedynamic`.
 2. **Resource model** (done, as `ProjectResources`): XML and `.properties` files with line numbers,
    menu and fetch plan configs, message bundles, and Flow UI view and fragment descriptors recognized
-   by their root element (`ViewDescriptors`), without a model of their components.
+   by their root element (`ViewDescriptors`) and joined with their controllers (`ViewControllers`),
+   without a model of their components.
 3. **Application properties**: `jmix.core.available-locales`, `jmix.core.fetch-plans-config`, menu
    config, datasource URLs.
 4. **Classpath index**: annotated classes in dependencies (entities, `@DatatypeDef`,

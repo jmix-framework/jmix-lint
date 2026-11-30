@@ -5,21 +5,25 @@ the review of 2026-11-12; the notes on the data model rules under "Not checked b
 review of 2026-11-25; the notes marked 2026-11-27 from the review of that day (seven code, role and
 report rules, and three Studio fixes); the notes on the fetch plan and localization rules under "Not
 checked by the review" from a second review on 2026-11-27 (three rules, and Studio's check of Flow UI
-descriptors). The items that were fixed (class lookup, task wiring, malformed XML, duplicate findings,
-`saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and columns, Kotlin
-data-class entities, `transient` fields, listeners in final classes; from the second review, items 9 to
-14 on the data model rules; from the third, items 15 to 21 and its smaller observations on the code and
-role rules and on Studio; and from the fourth, item 22 and its smaller observations on the fetch plan
-rules) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when
-others are deleted.
+descriptors); the notes on the Flow UI view rules from the review of 2026-11-30 (five rules, and four
+Studio inspections). The items that were fixed (class lookup, task wiring, malformed XML, duplicate
+findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and columns,
+Kotlin data-class entities, `transient` fields, listeners in final classes; from the second review, items
+9 to 14 on the data model rules; from the third, items 15 to 21 and its smaller observations on the code
+and role rules and on Studio; from the fourth, item 22 and its smaller observations on the fetch plan
+rules; and from the fifth, items 23 and 24 and two of its smaller observations on the Flow UI view rules)
+are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when others are
+deleted.
 
 State of the code these notes describe: for items 6 to 8, commit `cf8b4ab` plus the split into
 `jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch of
 twelve data model rules; for the notes of 2026-11-27, commit `e80cd78` plus the uncommitted batch of seven
 rules, and Studio's `feature/jmix-lint` at `51ae128329` plus its uncommitted changes; for the fetch plan
 and localization notes, commit `1c22e2a` plus the uncommitted batch of three rules, and Studio's
-`feature/jmix-lint` at `a9b31a265c` plus its uncommitted change. Delete an item when it is
-fixed, and move anything decided into DESIGN.md.
+`feature/jmix-lint` at `a9b31a265c` plus its uncommitted change; for the Flow UI view notes, commit
+`cc79717` plus the uncommitted batch of five rules, and Studio's `feature/jmix-lint` at `edcfd41dcc` plus
+its uncommitted changes. Delete an item when it is fixed, and move anything decided
+into DESIGN.md.
 
 Each item says how it was checked:
 
@@ -60,6 +64,18 @@ run it from `compileJava.doLast` with `-d` set to the Java classes directory, an
 to `sourceSets.main.java.srcDir`, so that the plugin sees both the classes and the sources. Spring 7 jars
 need `-Xskip-metadata-version-check` with the Kotlin 2.0 compiler of Gradle 8.14.
 
+Studio's inspection tests run from the command line with a JDK 25 (the review of 2026-11-30 used
+`jbr-25.0.3`). With JDK 21, `:jmix-intellij:instrumentCode` fails with an `UnsupportedClassVersionError`
+(class file version 69.0).
+
+```
+JAVA_HOME=<jdk 25> ./gradlew :jmix-flowui:test --tests "*FlowInvalidEventHandlerInspectionTest"
+```
+
+The Gradle projects are `jmix-flowui` (`modules/jmix-ui/jmix-flowui`), `jmix-uast-tests` and
+`jmix-intellij`. Gradle keeps the result files of the last test run only, so an earlier run can't be
+checked from `build/test-results` afterwards.
+
 ## 6. Documentation that no longer matches the code
 
 - **DESIGN.md, "Open questions"**: "runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules" is a data point
@@ -78,7 +94,14 @@ need `-Xskip-metadata-version-check` with the Kotlin 2.0 compiler of Gradle 8.14
   annotations, `viewClasses` in `ResourceRolePsi` and the two role writers, and Flow UI descriptors in
   `FetchPlanEntityReferenceInspection`), and the paragraphs on the fetch plan rules (2026-11-27:
   properties that widen the extended fetch plan in `UnnecessaryFetchPlanPropertyInspection`, the wildcard
-  bound in `EntitySearch.getPropertyReferenceClass`).
+  bound in `EntitySearch.getPropertyReferenceClass`), and on the Flow UI view rules (2026-11-27,
+  uncommitted: provided loaders and UI descriptors only in `ProvidedAttributeForFragmentInspection`, Flow
+  UI operations in `PropertyFilterOperationInspection` and `IN_INTERVAL` for time types in
+  `PropertyFilterWizardSupport`, the lazy tab and the controller without a descriptor in
+  `InvalidEventHandlerInspection`, base classes and controllers without a descriptor in
+  `UiControllerClassAnnotationsInspection`; 2026-11-30: only `provided="true"`, DTO entities before the
+  missing fetch plan in `FlowViewDescriptorInspection`, the Jmix versions of `DATE_EQUALS` and of the
+  `FileRef` operations in `PropertyFilterWizardSupport` with `PlatformVersion.jmix_2_7_5_plus`).
 
 ## 7. Studio: `JmixUnusedSaveResult` on Jmix 2.0 to 2.5
 
@@ -127,10 +150,18 @@ here so they aren't lost. All **Read** unless marked.
   Studio sources and matched. A test that resolves each name in real Jmix 2.x and 3.x jars would keep it
   that way.
 
+On the Flow UI view rules and the Studio inspections they follow (review of 2026-11-30):
+
+- **Seven findings in the real views of the planted `jmix-crm` copy** (**Run**): "Empty collection loader
+  will load all instances of the entity" for the lookup collections of `invoice-detail-view.xml`,
+  `invoice-list-view.xml`, `order-list-view.xml` and `payment-list-view.xml`, which have
+  `<loader readOnly="true"/>` and no query, delegate or pagination. Studio's check gives the same by
+  reading. Worth a look by whoever owns the project; nothing to change in the rule.
+
 ## Not checked by the review
 
 - A Jmix 2.x project beyond petclinic (Jmix 2.5), which has been run with every batch since, last on
-  2026-11-27, and reports its two planted problems only.
+  2026-11-30, and reports only what was planted in it.
 - Any Kotlin project. The Kotlin findings above come from single files compiled by hand.
 - Gradle versions other than 9.8.2 (the build) and 8.14.3 (throwaway projects). The TestKit version
   matrix from DESIGN.md's open questions doesn't exist yet.
@@ -178,3 +209,24 @@ For the fetch plan and localization rules (second review of 2026-11-27):
   `isReplaceParent`) that `EntityFetchPlans.parent` follows only in part.
 - Messages in a module without an application or Jmix module class, and bundles named by
   `@MessageSourceBasenames`, beyond the fixtures.
+
+For the Flow UI view rules (review of 2026-11-30):
+
+- Studio wasn't run on a project. Its tests were: the four new Flow UI tests of `jmix-flowui` on both
+  platforms, and `InvalidEventHandlerTest`, `InvalidEventHandlerFlowUiInspectionTest`,
+  `UiControllerClassAnnotationsInspectionTest` and `PropertyFilterWizardSupportTest` of
+  `jmix-uast-tests`, all passing with the uncommitted changes.
+- Controllers on a real classpath beyond the planted `jmix-crm` copy (28 descriptors, no false report
+  from the controller rules) and petclinic. The throwaway project of the review had descriptors and
+  entities only; the controller cases are those of the fixtures, which use stubs of the Jmix and Vaadin
+  classes.
+- Kotlin controllers beyond the one fixture.
+- Which other elements Studio's component library gives composite ids (`hasCompositeInjectId`: the
+  children of any element group that isn't the view). jmix-lint counts the components of a layout that
+  aren't in its own list as having plain ids; a duplicate inside such a group would be reported by
+  jmix-lint and not by Studio. None turned up in the two projects.
+- A handler parameter that is an abstract event class or an interface other than `SelectionEvent`.
+  Studio's `EventsPsiUtils.isEventClass` and the rule reject it ("must have single argument with type
+  that extends java.util.EventObject"); whether Jmix subscribes such a handler wasn't checked.
+- A property filter on a type without a Jmix datatype. Jmix throws for it; the rule gives the default
+  operations.

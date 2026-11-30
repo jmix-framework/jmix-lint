@@ -69,6 +69,7 @@ class XmlElement internal constructor(
     val precedingComments: List<String>,
 ) {
     private val mutableChildren = mutableListOf<XmlElement>()
+    private val textBuilder = StringBuilder()
 
     /** Line where the element ends: of its end tag, or of its start tag if it is empty. */
     var endLine: Int = line
@@ -80,6 +81,10 @@ class XmlElement internal constructor(
 
     val children: List<XmlElement>
         get() = mutableChildren
+
+    /** The character data directly inside the element, CDATA sections included, as written. */
+    val text: String
+        get() = textBuilder.toString()
 
     /** Value of the attribute with this qualified name, e.g. `view` or `ext:index`. */
     fun attribute(name: String): String? = attributes[name]
@@ -97,6 +102,10 @@ class XmlElement internal constructor(
 
     internal fun add(child: XmlElement) {
         mutableChildren += child
+    }
+
+    internal fun appendText(ch: CharArray, start: Int, length: Int) {
+        textBuilder.append(ch, start, length)
     }
 
     override fun toString(): String = "<$name> at line $line"
@@ -220,6 +229,10 @@ internal object XmlParser {
             }
             // Comments at the end of an element precede no sibling
             comments = mutableListOf()
+        }
+
+        override fun characters(ch: CharArray, start: Int, length: Int) {
+            stack.lastOrNull()?.appendText(ch, start, length)
         }
 
         override fun comment(ch: CharArray, start: Int, length: Int) {

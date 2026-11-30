@@ -5,7 +5,10 @@ import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.jmix.BuiltInFetchPlans
 import io.jmix.lint.core.jmix.EntityLookup
 import io.jmix.lint.core.jmix.builtInFetchPlan
+import io.jmix.lint.core.jmix.idField
 import io.jmix.lint.core.jmix.parentEntity
+import io.jmix.lint.core.jmix.propertyReferenceClass
+import io.jmix.lint.core.resource.XmlElement
 import io.jmix.lint.core.rules.fetchplan.FetchPlanConfigs.CLASS
 import io.jmix.lint.core.rules.fetchplan.FetchPlanConfigs.ENTITY
 import io.jmix.lint.core.rules.fetchplan.FetchPlanConfigs.EXTENDS
@@ -29,8 +32,11 @@ internal class EntityFetchPlans(private val context: LintContext, private val lo
         val builtIn: Boolean = false,
     )
 
-    /** A property of a fetch plan: the fetch plan it names for a reference, if any, and whether it has nested properties. */
-    class Property(val name: String, val fetchPlan: String?, val nested: Boolean)
+    /**
+     * A property of a fetch plan: the fetch plan it names for a reference, if any, whether it has nested
+     * properties, and those of them that have a name.
+     */
+    class Property(val name: String, val fetchPlan: String?, val nested: Boolean, val children: Map<String, Property> = emptyMap())
 
     private val shared: Map<String, List<FetchPlan>> by lazy {
         FetchPlanConfigs.of(context)
@@ -38,15 +44,39 @@ internal class EntityFetchPlans(private val context: LintContext, private val lo
             .mapNotNull { element ->
                 val name = element.attribute(NAME)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
                 val entity = lookup.find(element.attribute(CLASS), element.attribute(ENTITY)) ?: return@mapNotNull null
-                val properties = FetchPlanConfigs.properties(element)
-                    .mapNotNull { property ->
-                        val propertyName = property.attribute(NAME) ?: return@mapNotNull null
-                        Property(propertyName, property.attribute(PROPERTY_FETCH_PLAN), FetchPlanConfigs.properties(property).isNotEmpty())
-                    }
-                    .associateBy { it.name }
-                FetchPlan(entity, name, properties, element.attribute(EXTENDS))
+                FetchPlan(entity, name, properties(element), element.attribute(EXTENDS))
             }
             .groupBy { it.entity.name }
+    }
+
+    /** An inline fetch plan, such as that of a data container, of [entity]. */
+    fun inline(entity: ClassInfo, element: XmlElement): FetchPlan =
+        FetchPlan(entity, INLINE, properties(element), element.attribute(EXTENDS))
+
+    /**
+     * True if the fetch plan loads the property path, such as `customer.address` (Studio's
+     * `FetchPlanController.getFetchPlanPropertiesPaths`): each property is in the fetch plan or one it
+     * extends, and the next one in the nested properties of a reference or in the fetch plan it is loaded
+     * with. The entity's id is always loaded.
+     */
+    fun includesPath(fetchPlan: FetchPlan, path: List<String>): Boolean = includesPath(fetchPlan, path, 0)
+
+    private fun includesPath(fetchPlan: FetchPlan, path: List<String>, depth: Int): Boolean {
+        val name = path.firstOrNull() ?: return true
+        val found = findProperty(fetchPlan, name)
+        if (path.size == 1) {
+            return found != null || (depth == 0 && context.classes.idField(fetchPlan.entity)?.name == name)
+        }
+        if (found == null || depth >= MAX_PATH_DEPTH) return false
+        val (holder, property) = found
+        val referenced = context.classes.propertyReferenceClass(fetchPlan.entity, name) ?: return false
+        val nested = if (property.children.isNotEmpty()) {
+            FetchPlan(referenced, INLINE, property.children, property.fetchPlan)
+        } else {
+            val nestedName = givenFetchPlan(holder, property) ?: return false
+            byName(referenced, nestedName).lastOrNull() ?: return false
+        }
+        return includesPath(nested, path.drop(1), depth + 1)
     }
 
     /** The entity's fetch plans with this name. */
@@ -93,7 +123,22 @@ internal class EntityFetchPlans(private val context: LintContext, private val lo
             .firstNotNullOfOrNull { byName(it, parentName).lastOrNull() }
     }
 
+    private fun properties(element: XmlElement): Map<String, Property> =
+        FetchPlanConfigs.properties(element)
+            .mapNotNull { property ->
+                val propertyName = property.attribute(NAME) ?: return@mapNotNull null
+                val nested = FetchPlanConfigs.properties(property)
+                Property(propertyName, property.attribute(PROPERTY_FETCH_PLAN), nested.isNotEmpty(), properties(property))
+            }
+            .associateBy { it.name }
+
     private companion object {
         const val MAX_DEPTH = 32
+
+        /** Studio follows paths six properties deep at most. */
+        const val MAX_PATH_DEPTH = 5
+
+        /** The name of an inline fetch plan; Jmix gives it none. */
+        const val INLINE = ""
     }
 }

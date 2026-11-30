@@ -45,9 +45,14 @@ import io.jmix.lint.core.rules.security.DesignTimeRoleEntityAttributePolicyRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleExcessPermissionRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleScreenPolicyRule
 import io.jmix.lint.core.rules.view.IncorrectCreateUiComponentRule
+import io.jmix.lint.core.rules.view.InvalidEventHandlerRule
+import io.jmix.lint.core.rules.view.PropertyFilterOperationRule
+import io.jmix.lint.core.rules.view.ProvidedAttributeRule
 import io.jmix.lint.core.rules.view.ThemeUtilityClassesRule
 import io.jmix.lint.core.rules.view.TransactionalAnnotationUsageRule
+import io.jmix.lint.core.rules.view.UiControllerClassAnnotationsRule
 import io.jmix.lint.core.rules.view.ViewControllerRouteRule
+import io.jmix.lint.core.rules.view.ViewDescriptorRule
 import io.jmix.lint.core.rules.xml.MalformedXmlRule
 
 object BuiltInRules {
@@ -92,9 +97,14 @@ object BuiltInRules {
         DesignTimeReportsRule(),
         // Flow UI views
         IncorrectCreateUiComponentRule(),
+        InvalidEventHandlerRule(),
+        PropertyFilterOperationRule(),
+        ProvidedAttributeRule(),
         ThemeUtilityClassesRule(),
         TransactionalAnnotationUsageRule(),
+        UiControllerClassAnnotationsRule(),
         ViewControllerRouteRule(),
+        ViewDescriptorRule(),
         // Resources
         MalformedXmlRule(),
         // Menu

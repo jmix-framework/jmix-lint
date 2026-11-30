@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<fragment xmlns="http://jmix.io/schema/flowui/fragment">
+    <data>
+        <collection id="customersDc" class="io.jmix.lint.fixtures.flowviews.FvCustomer" provided="true">
+            <loader id="customersDl" provided="true"/>
+        </collection>
+    </data>
+    <content>
+        <vbox id="root">
+            <dataGrid id="customersGrid" dataContainer="customersDc">
+                <actions>
+                    <action id="closeAction" type="detail_close"/> <!-- expect: JmixFlowViewDescriptor -->
+                </actions>
+            </dataGrid>
+        </vbox>
+    </content>
+</fragment>

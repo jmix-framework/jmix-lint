@@ -37,20 +37,30 @@ class EntityLookup(private val classes: ProjectClasses) {
  * with @JmixProperty; of a type with one type argument, such as a collection, the argument. Null if that
  * isn't a Jmix entity, or there is no such property.
  */
-fun ProjectClasses.propertyReferenceClass(entity: ClassInfo, name: String): ClassInfo? {
+fun ProjectClasses.propertyReferenceClass(entity: ClassInfo, name: String): ClassInfo? =
+    propertyType(entity, name)?.elementName?.let(::find)?.takeIf { it.isJmixEntity }
+
+/** The declared type of a property and its type arguments; the upper bound of a `? extends` wildcard, null for another. */
+class PropertyType(val name: String, val arguments: List<String?>) {
+    /** The type argument of a type with exactly one, such as a collection's element type; else the type itself. */
+    val elementName: String?
+        get() = singleTypeArgumentOr(arguments, name)
+}
+
+/**
+ * The type of the property as Studio's `EntityUtil.getActualProperty` finds it: the field with this name in
+ * the class or its superclasses, else the public getter annotated with @JmixProperty. Null if there is none.
+ */
+fun ProjectClasses.propertyType(entity: ClassInfo, name: String): PropertyType? {
     if (name.isBlank()) return null
     val hierarchy = listOf(entity) + superclasses(entity)
     val field = hierarchy.firstNotNullOfOrNull { type -> type.fields.firstOrNull { it.name == name } }
-    val typeName = if (field != null) {
-        singleTypeArgumentOr(field.typeArgumentNames, field.typeName)
-    } else {
-        val getterName = "get" + capitalizeJavaBean(name)
-        val getter = hierarchy.firstNotNullOfOrNull { type ->
-            type.methods.firstOrNull { it.name == getterName && it.isPublic && !it.isStatic && it.hasAnnotation(Jmix.JMIX_PROPERTY) }
-        } ?: return null
-        singleTypeArgumentOr(getter.returnTypeArgumentNames, getter.returnTypeName)
+    if (field != null) return PropertyType(field.typeName, field.typeArgumentNames)
+    val getterName = "get" + capitalizeJavaBean(name)
+    val getter = hierarchy.firstNotNullOfOrNull { type ->
+        type.methods.firstOrNull { it.name == getterName && it.isPublic && !it.isStatic && it.hasAnnotation(Jmix.JMIX_PROPERTY) }
     } ?: return null
-    return find(typeName)?.takeIf { it.isJmixEntity }
+    return PropertyType(getter.returnTypeName, getter.returnTypeArgumentNames)
 }
 
 /**

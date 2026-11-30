@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Orders">
+    <data>
+        <collection id="ordersDc" class="io.jmix.lint.fixtures.flowviews.FvOrder">
+            <fetchPlan extends="_base"/>
+            <loader id="ordersDl">
+                <query>
+                    <![CDATA[select e from fv_Order e]]>
+                </query>
+            </loader>
+        </collection>
+        <collection id="ordersDc" class="io.jmix.lint.fixtures.flowviews.FvOrder"/> <!-- expect: JmixFlowViewDescriptor -->
+        <collection id="allCustomersDc" class="io.jmix.lint.fixtures.flowviews.FvCustomer">
+            <loader id="allCustomersDl"/> <!-- expect: JmixFlowViewDescriptor -->
+        </collection>
+        <collection id="anonymousDc" class="io.jmix.lint.fixtures.flowviews.FvCustomer">
+            <loader/> <!-- expect: JmixFlowViewDescriptor -->
+        </collection>
+        <collection id="blankQueryDc" class="io.jmix.lint.fixtures.flowviews.FvCustomer">
+            <loader id="blankQueryDl"> <!-- expect: JmixFlowViewDescriptor -->
+                <query><![CDATA[  ]]></query>
+            </loader>
+        </collection>
+        <collection id="pagedDc" class="io.jmix.lint.fixtures.flowviews.FvCustomer">
+            <loader id="pagedDl"/>
+        </collection>
+        <collection id="limitedDc" class="io.jmix.lint.fixtures.flowviews.FvCustomer">
+            <loader id="limitedDl" maxResults="50"/>
+        </collection>
+        <collection id="delegatedDc" class="io.jmix.lint.fixtures.flowviews.FvCustomer">
+            <loader id="delegatedDl"/>
+        </collection>
+        <collection id="dtosDc" class="io.jmix.lint.fixtures.flowviews.FvDto">
+            <loader id="dtosDl"/>
+        </collection>
+        <keyValueCollection id="statsDc">
+            <loader id="statsDl"/>
+        </keyValueCollection>
+    </data>
+    <facets>
+        <urlQueryParameters id="urlParams"/>
+        <dataLoadCoordinator id="urlParams"/> <!-- expect: JmixFlowViewDescriptor -->
+    </facets>
+    <actions>
+        <action id="refreshAction" type="list_refresh"/>
+        <action id="closeAction" type="detail_close"/> <!-- expect: JmixFlowViewDescriptor -->
+        <action id="refreshAction"/> <!-- expect: JmixFlowViewDescriptor -->
+    </actions>
+    <layout>
+        <hbox id="buttonsPanel">
+            <button id="createBtn"/>
+            <button id="createBtn"/> <!-- expect: JmixFlowViewDescriptor -->
+            <button id="wrong-id"/> <!-- expect: JmixFlowViewDescriptor -->
+            <button id="class"/> <!-- expect: JmixFlowViewDescriptor -->
+            <button id="_valid$Id1"/>
+        </hbox>
+        <propertyFilter id="numberFilter" dataLoader="ordersDl" property="number" operation="CONTAINS"/>
+        <propertyFilter id="numberGreater" dataLoader="ordersDl" property="number" operation="GREATER"/> <!-- expect: JmixPropertyFilterOperation -->
+        <propertyFilter id="ageFilter" dataLoader="ordersDl" property="customer.age" operation="GREATER"/>
+        <propertyFilter id="activeFilter" dataLoader="ordersDl" property="customer.active" operation="GREATER"/> <!-- expect: JmixPropertyFilterOperation -->
+        <propertyFilter id="ratingFilter" dataLoader="ordersDl" property="customer.rating" operation="LESS_OR_EQUAL"/>
+        <propertyFilter id="birthDateFilter" dataLoader="ordersDl" property="customer.birthDate" operation="DATE_EQUALS"/>
+        <propertyFilter id="callTimeFilter" dataLoader="ordersDl" property="customer.callTime" operation="IN_INTERVAL"/>
+        <propertyFilter id="callTimeList" dataLoader="ordersDl" property="customer.callTime" operation="IN_LIST"/> <!-- expect: JmixPropertyFilterOperation -->
+        <propertyFilter id="statusFilter" dataLoader="ordersDl" property="customer.status" operation="CONTAINS"/> <!-- expect: JmixPropertyFilterOperation -->
+        <propertyFilter id="photoEqual" dataLoader="ordersDl" property="customer.photo" operation="EQUAL"/> <!-- expect: JmixPropertyFilterOperation -->
+        <propertyFilter id="photoSet" dataLoader="ordersDl" property="customer.photo" operation="IS_SET"/>
+        <propertyFilter id="customerFilter" dataLoader="ordersDl" property="customer" operation="IN_LIST"/>
+        <propertyFilter id="customerEmpty" dataLoader="ordersDl" property="customer" operation="IS_COLLECTION_EMPTY"/> <!-- expect: JmixPropertyFilterOperation -->
+        <propertyFilter id="linesFilter" dataLoader="ordersDl" property="lines" operation="MEMBER_OF_COLLECTION"/>
+        <propertyFilter id="linesEqual" dataLoader="ordersDl" property="lines" operation="EQUAL"/> <!-- expect: JmixPropertyFilterOperation -->
+        <propertyFilter id="unknownFilter" dataLoader="ordersDl" property="unknown" operation="GREATER"/>
+        <propertyFilter id="otherLoaderFilter" dataLoader="missingDl" property="number" operation="GREATER"/>
+        <genericFilter id="genericFilter" dataLoader="ordersDl">
+            <configurations>
+                <configuration id="defaultConfiguration" name="Default">
+                    <propertyFilter id="numberFilter" property="number" operation="LESS"/> <!-- expect: JmixPropertyFilterOperation -->
+                </configuration>
+            </configurations>
+        </genericFilter>
+        <entityComboBox id="customerField">
+            <itemsQuery class="io.jmix.lint.fixtures.flowviews.FvCustomer">
+                <query><![CDATA[select e from fv_Customer e where e.name like :searchString order by e.name]]></query>
+            </itemsQuery>
+        </entityComboBox>
+        <entityComboBox id="quotedField">
+            <itemsQuery class="io.jmix.lint.fixtures.flowviews.FvCustomer">
+                <query><![CDATA[select e from fv_Customer e where e.name like ':searchString']]></query> <!-- expect: JmixFlowViewDescriptor -->
+            </itemsQuery>
+        </entityComboBox>
+        <entityComboBox id="prefixField">
+            <itemsQuery class="io.jmix.lint.fixtures.flowviews.FvCustomer">
+                <query><![CDATA[select e from fv_Customer e where e.name like :searchStringValue]]></query> <!-- expect: JmixFlowViewDescriptor -->
+            </itemsQuery>
+        </entityComboBox>
+        <dataGrid id="ordersDataGrid" dataContainer="ordersDc">
+            <actions>
+                <action id="create" type="list_create"/>
+                <action id="edit" type="list_edit"/>
+            </actions>
+            <columns>
+                <column property="number"/>
+            </columns>
+        </dataGrid>
+        <dataGrid id="otherGrid" dataContainer="ordersDc">
+            <actions>
+                <action id="create" type="list_create"/>
+                <action id="create" type="list_edit"/> <!-- expect: JmixFlowViewDescriptor -->
+            </actions>
+        </dataGrid>
+        <dropdownButton id="moreBtn">
+            <items>
+                <actionItem id="createBtn" ref="refreshAction"/>
+            </items>
+        </dropdownButton>
+        <simplePagination id="pagination" dataLoader="pagedDl"/>
+        <tabSheet id="tabSheet">
+            <tab id="firstTab" lazy="true">
+                <button id="firstTabBtn"/>
+            </tab>
+            <tab id="secondTab" lazy="true">
+                <button id="lazyBtn"/>
+            </tab>
+            <tab id="secondTab"> <!-- expect: JmixFlowViewDescriptor -->
+                <button id="ordersDataGrid"/> <!-- expect: JmixFlowViewDescriptor -->
+            </tab>
+        </tabSheet>
+    </layout>
+</view>

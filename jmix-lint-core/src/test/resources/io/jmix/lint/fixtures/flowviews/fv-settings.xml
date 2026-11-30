@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Not a view descriptor: its elements aren't data components -->
+<settings xmlns="http://example.com/settings">
+    <collection id="items" provided="true"/>
+    <button id="not-checked"/>
+</settings>

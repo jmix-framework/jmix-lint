@@ -9,9 +9,11 @@ import io.jmix.lint.core.resource.XmlDocument
  */
 internal object ViewDescriptors {
     private val ROOTS = listOf("view", "fragment", "mainView")
-    private val NAMESPACES = setOf(
+    const val FRAGMENT_NAMESPACE = "http://jmix.io/schema/flowui/fragment"
+
+    val NAMESPACES = setOf(
         "http://jmix.io/schema/flowui/view",
-        "http://jmix.io/schema/flowui/fragment",
+        FRAGMENT_NAMESPACE,
         "http://jmix.io/schema/flowui/main-view",
         "http://jmix.io/schema/tabmod/main-view",
     )

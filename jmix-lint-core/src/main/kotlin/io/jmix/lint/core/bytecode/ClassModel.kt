@@ -128,6 +128,14 @@ class ClassInfo internal constructor(private val classFile: ClassFile) : Annotat
      */
     val instructions: List<Instruction> by lazy { InstructionScanner.scan(this, classFile) }
 
+    /**
+     * Names of the classes the class file refers to anywhere: supertypes, members, method bodies (`Foo.class`
+     * literals included). A way to tell library versions apart by what their code uses.
+     */
+    val referencedClassNames: Set<String> by lazy {
+        classFile.constPool.classNames.map { it.replace('/', '.') }.toSet()
+    }
+
     /** Names of the class's type parameters, e.g. `[T, ID]`. */
     internal val typeParameterNames: List<String> by lazy {
         classSignature?.parameters.orEmpty().map { it.name }
