@@ -2,17 +2,17 @@
 
 Which Jmix Studio inspections can run in jmix-lint, and what it takes to port each one.
 
-Source: the inspection registrations in the Studio repo (`jmix-studio.xml` and `jmix-flowui.xml`, branch
-`master` at `84702fc4e2`, 2026-11-04). Studio has 92 inspections there:
+Source: the inspection registrations in the Studio repo (`jmix-studio.xml`, `jmix-flowui.xml` and
+`jmix-bpm.xml`, branch `master` at `84702fc4e2`, 2026-11-04). Studio has 93 inspections there:
 
-- 49 are implemented: the 9 entity rules of the first batch, 16 of the second, 12 data model rules
+- 52 are implemented: the 9 entity rules of the first batch, 16 of the second, 12 data model rules
   of the third, 6 application code, role and report rules of the fourth, 3 fetch plan and
-  localization rules of the fifth, and 3 Flow UI view rules of the sixth (see [DESIGN.md](DESIGN.md),
-  "Rules");
-- 21 are candidates, listed below by area. Four of them, `JmixFlowViewController`,
+  localization rules of the fifth, 3 Flow UI view rules of the sixth, and 3 rules about method bodies
+  and lambdas of the seventh (see [DESIGN.md](DESIGN.md), "Rules");
+- 15 are candidates, listed below by area. Four of them, `JmixFlowViewController`,
   `JmixFlowViewDescriptor`, `JmixInvalidEventHandler` and `JmixDesignTimeReports`, are partly
   implemented;
-- 22 are not candidates (see the end of this document).
+- 26 are not candidates (see the end of this document).
 
 ## How to read the tables
 
@@ -54,15 +54,6 @@ libraries (see DESIGN.md, "Remaining data model inspections").
 | Misuse of the @ReplaceEntity annotation | `JmixReplaceEntityInSameProject` | `@ReplaceEntity` pointing at an entity of the same project; it is meant for add-on entities. | **Medium** · bytecode. The plugin must tell the rule which classpath entries are modules of the project; Gradle knows them as project dependencies. |
 | Unknown datatype in @PropertyDatatype | `JmixUnknownPropertyDatatype` | `@PropertyDatatype` value that isn't the id of any `@DatatypeDef` in the project or its libraries. | **Medium** · bytecode, classpath. Needs the `@DatatypeDef` ids from jars: a scan, or the jmix-core datatypes plus the project's own. Studio level: `ERROR`. |
 
-## Application code
-
-| Name | ID | Description | Migration |
-|---|---|---|---|
-| Data load in row-level predicate policy | `JmixDataLoadInRowLevelPredicate` | Data loading inside a `@PredicateRowLevelPolicy` method, which runs for every row. | **Medium** · instructions. The predicate is a lambda: follow `invokedynamic` to the lambda method and look for `DataManager` or repository loads there. Lambdas are where ASM may be easier than Javassist (DESIGN.md, "Bytecode library"). |
-| RuntimeException created without a message | `JmixRuntimeException` | `new RuntimeException()` with no message, or with a cause only. | **Easy** · instructions. Off by default in Studio; generic Java style, low priority. |
-| Using org.slf4j.Logger | `JmixUsingLogger` | `System.out` / `System.err` printing or `printStackTrace()` instead of a logger. | **Easy** · instructions. Off by default in Studio; generic Java style, low priority. |
-| Apache Commons Logging call loses the exception stack trace | `JmixLogExceptionLosesStacktrace` | Exception passed as the message of a Commons Logging call. | **Medium** · instructions. Needs operand types on the stack (Javassist `Analyzer`). Commons Logging is rare in Jmix 2.x and later code, so low priority. |
-
 ## Security roles
 
 Design-time resource roles are interfaces with policy annotations, so everything these rules need is
@@ -98,26 +89,27 @@ and `JmixUnnecessaryFetchPlanProperty` are implemented.
 
 ## Views (Flow UI)
 
-Implemented: `JmixProvidedAttributeForFragmentInspection`, `JmixPropertyFilterOperation` and
-`JmixUiControllerClassAnnotations`.
+Implemented: `JmixProvidedAttributeForFragmentInspection`, `JmixPropertyFilterOperation`,
+`JmixUiControllerClassAnnotations`, `JmixTooManyComponentRenderersInGrid` and
+`JmixDataLoadInGridColumnRenderer`.
 
 | Name | ID | Description | Migration |
 |---|---|---|---|
-| View descriptor semantics | `JmixFlowViewDescriptor` | Semantic errors the XSD can't express: misplaced components, conflicting attributes, broken data references, duplicate ids and property names, component-specific rules. | **Partly implemented**: duplicate ids, ids that aren't Java identifiers, empty collection loaders, `itemsQuery` without `:searchString`, nested data containers the fetch plan doesn't load, detail actions outside detail views. Left: duplicate property names and column ids, `dataStore`, icons, number attributes, URL query parameters, form layouts, cards and single-child components are **Easy** to **Medium** (XML, some with entity classes or data stores); the structure checks (sub-tags a component allows) are **Hard**: they need Studio's component metadata. |
+| View descriptor semantics | `JmixFlowViewDescriptor` | Semantic errors the XSD can't express: misplaced components, conflicting attributes, broken data references, duplicate ids and property names, component-specific rules. | **Partly implemented**: everything that needs plain XML only (see DESIGN.md, "Rules"). Left: `dataStore` is **Medium** (needs the data stores of the application properties); icons are **Medium** (needs the icon sets of Vaadin and Jmix); number attributes, the data binding of form fields and the structure checks (sub-tags a component allows) are **Hard**: they need Studio's component metadata. |
 | View controller semantics | `JmixFlowViewController` | Duplicated `@Route` value; fragment controller type that doesn't match the descriptor's content. | **Partly implemented**: duplicated routes within the module. Left: routes of other modules and add-ons (project-wide, classpath index) and the fragment type, which is **Hard**: it maps the root XML element to a component class. |
-| Too many ComponentRenderers in grid | `JmixTooManyComponentRenderersInGrid` | Grid with more than 3 `ComponentRenderer`s. | **Medium** · bytecode, instructions. `@Supply` renderer methods are easy to count; `addComponentColumn` calls need the grid field each call is made on. |
 | Invalid event handler | `JmixInvalidEventHandler` | `@Subscribe` method with a wrong signature, an unknown target, or a target in a lazy tab. | **Partly implemented**: everything but the event type the target expects, which is **Hard**: it comes from Studio's component library. |
 | Screen controller injects | `JmixScreenControllerInjects` | Injected field whose type doesn't match the descriptor element, missing component, component in a lazy tab. | **Hard** · bytecode, XML. Needs the XML element to class mapping from Studio's component library. |
 | Injected component without type parameter | `JmixInjectedComponentGenerics` | Raw type for an injected generic component (Java only). | **Hard** · bytecode, XML. Raw types are visible in bytecode, but the expected type comes from Studio's component library. |
 | Invalid installed delegate | `JmixInvalidInstalledDelegate` | `@Install` method whose signature doesn't match the extension point. | **Hard** · bytecode, XML. Needs the extension point signatures of each component and subject. |
-| Data loading in grid column renderer | `JmixDataLoadInGridColumnRenderer` | `DataManager` or repository loads inside a grid column renderer. | **Hard** · instructions. Renderers are lambdas: needs `invokedynamic` tracing and recognising that the lambda is a renderer. |
 
 ## Shared infrastructure
 
 Most candidates need one of these, so each is worth building once:
 
-1. **Instruction scanning** (calls with dropped results, `new` and field stores are done, as
-   `ClassInfo.instructions`): still missing are the lambda targets of `invokedynamic`.
+1. **Instruction scanning** (done, as `ClassInfo.instructions`): calls with dropped results, `new`,
+   field stores, lambdas created with `invokedynamic`, where the receiver and arguments of a call come
+   from (`FrameAnalyzer`), and the instructions of a method with its lambdas and anonymous classes
+   (`bodyInstructions`).
 2. **Resource model** (done, as `ProjectResources`): XML and `.properties` files with line numbers,
    menu and fetch plan configs, message bundles, and Flow UI view and fragment descriptors recognized
    by their root element (`ViewDescriptors`) and joined with their controllers (`ViewControllers`),
@@ -136,4 +128,6 @@ Most candidates need one of these, so each is worth building once:
 |---|---|
 | Classic UI only (Jmix 1.x): they check Classic screen descriptors, extended screens, composite components or Classic `@Install`. Some have Flow counterparts inside `JmixFlowViewDescriptor`. | `JmixWindowLayout`, `JmixUnnecessaryFetchPlanAttributeInDataContainer`, `JmixPropertyPaths`, `JmixGridLayout`, `JmixForm`, `JmixAssembleBaseScreen`, `JmixTagNameExtendedScreens`, `JmixLocationExtendedScreens`, `JmixDuplicatePropertyExtendedScreens`, `JmixExtIndex`, `JmixDataStoreAttribute`, `JmixDataContainerSemantics`, `JmixConflictingSizes`, `JmixIncorrectHierarchyPropertyType`, `JmixJavaIdentifier`, `JmixCompositeComponent`, `JmixActionTrackSelection`, `JmixUniqueActionId`, `JmixUniquePropertyName`, `JmixInstalledMethodsClashed` |
 | Checks Spring MVC controllers despite its name; needs its own review before porting. | `UnhandledControllerExceptionInspection` |
+| BPM add-on: BPMN process files are out of scope. | `BeanMethodParamsFix` |
+| Generic Java style, not specific to Jmix: Jmix Lint checks Jmix defects only. Off by default in Studio, except the last. | `JmixRuntimeException`, `JmixUsingLogger`, `JmixLogExceptionLosesStacktrace` |
 | Reports the messages of `JmixDataModelLocalizedMessageMissing` again, once per class, for Studio's bulk quick fix. | `JmixDataModelAttributesLocalizationMissing` |

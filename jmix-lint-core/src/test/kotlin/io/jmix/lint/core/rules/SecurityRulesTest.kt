@@ -1,6 +1,7 @@
 package io.jmix.lint.core.rules
 
 import io.jmix.lint.core.rules.RuleFixtures.assertMatchesExpectations
+import io.jmix.lint.core.rules.security.DataLoadInRowLevelPredicateRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleEntityAttributePolicyRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleExcessPermissionRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleScreenPolicyRule
@@ -80,4 +81,15 @@ class SecurityRulesTest {
 
     private fun menu(items: String) =
         """<menu-config xmlns="http://jmix.io/schema/flowui/menu"><menu id="addon" title="Add-on">$items</menu></menu-config>"""
+
+    @Test
+    fun `data load in a row-level predicate policy`() {
+        val findings = assertMatchesExpectations(DataLoadInRowLevelPredicateRule(), "rowlevel")
+
+        assertEquals(
+            "Data is loaded inside a row-level predicate policy. The predicate runs for every row, which may cause " +
+                "N+1 queries; consider a @JpqlRowLevelPolicy instead",
+            findings.first().message,
+        )
+    }
 }

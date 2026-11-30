@@ -25,7 +25,19 @@ import io.jmix.lint.core.rules.view.DescriptorElements.isFlowElement
  *
  * - Duplicate ids: among the components of a layout (component actions, grid columns, tabs, menu and drop-down
  *   items, generic filters and map layers have ids of their own and aren't counted), the data containers and
- *   loaders, the facets, the actions of one `actions` element and the tabs of one tab sheet.
+ *   loaders, the facets, the actions of one `actions` element and the tabs of one tab sheet. Inside a drop-down
+ *   button, user menu, map or generic filter, ids repeated among siblings (Studio composes the ids there with
+ *   those of their owners and compares the whole subtree).
+ * - Properties of one fetch plan or property with the same name; columns of one grid with the same key,
+ *   property or id.
+ * - An editable column of a grid whose data container's loader is read-only.
+ * - A card's `titleHeadingLevel` outside 1..6, and title and subtitle attributes or elements that a title or
+ *   subtitle element or a header element overrides.
+ * - More than one component in an `emptyStateComponent`, in a tab of a tab sheet (besides a tooltip) and in the
+ *   content of a fragment; more than four in a `boardRow`.
+ * - A URL query parameter whose component isn't found or isn't of the kind the parameter binds.
+ * - A form layout's `labelsPosition="ASIDE"` with components not wrapped in a `formItem`, and auto-responsive
+ *   attributes without `autoResponsive="true"`. Studio checks these for Jmix 2.1 and later only.
  * - An `id` that isn't a Java identifier.
  * - A collection loader without a query, a load delegate, `maxResults` or a pagination: it loads every
  *   instance of the entity. DTO entities without a data store aren't checked.
@@ -44,9 +56,11 @@ class ViewDescriptorRule : Rule {
         id = "JmixFlowViewDescriptor",
         name = "View descriptor semantics",
         description = "Reports duplicate and invalid ids, collection loaders that load every instance, items " +
-            "queries without :searchString, nested data containers the fetch plan doesn't load, and detail " +
-            "actions outside detail views in Flow UI descriptors. Only these checks of the Studio inspection " +
-            "are implemented.",
+            "queries without :searchString, nested data containers the fetch plan doesn't load, detail " +
+            "actions outside detail views, duplicate fetch plan properties and grid columns, editable columns " +
+            "of read-only loaders, misused card, tab, form layout and board row content, and URL query " +
+            "parameters bound to missing or wrong components in Flow UI descriptors. Checks that need " +
+            "component metadata, icon sets or application properties aren't implemented.",
     )
 
     override fun check(context: LintContext): List<Finding> {
@@ -71,16 +85,135 @@ class ViewDescriptorRule : Rule {
                 checkId(element)
                 checkNestedContainer(element)
                 checkDetailAction(element)
-                if (!isFlowElement(element)) continue
+                if (element.namespace !in ViewDescriptors.ELEMENT_NAMESPACES) continue
                 when (element.name) {
                     LAYOUT, APP_LAYOUT -> checkDuplicates(layoutComponents(element))
                     DATA, FACETS, ACTIONS -> checkDuplicates(element.descendants())
                     TAB_SHEET -> checkDuplicates(element.children.asSequence().filter { it.name == TAB })
                     LOADER -> checkEmptyCollectionLoader(element)
                     ITEMS_QUERY -> checkItemsQuery(element)
+                    FETCH_PLAN, PROPERTIES, PROPERTY -> checkDuplicatedPropertyNames(element)
+                    COLUMNS -> checkDuplicatedColumns(element)
+                    COLUMN -> checkEditableColumn(element)
+                    CARD -> checkCard(element)
+                    EMPTY_STATE_COMPONENT -> checkSingleChild(element, tooltipAllowed = false)
+                    TAB -> if (element.parent?.name == TAB_SHEET) checkSingleChild(element, tooltipAllowed = true)
+                    CONTENT -> if (document.root.name == FRAGMENT) checkFragmentContent(element)
+                    URL_QUERY_PARAMETERS -> checkQueryParameters(element)
+                    BOARD_ROW -> checkBoardRow(element)
+                    DROPDOWN_BUTTON, USER_MENU, GEO_MAP -> element.descendants().forEach { checkDuplicates(it.children.asSequence()) }
+                    GENERIC_FILTER -> (sequenceOf(element) + element.descendants()).forEach { checkDuplicates(it.children.asSequence()) }
+                    FORM_LAYOUT -> checkFormLayout(element)
                 }
             }
             return findings.distinctBy { it.location to it.message }
+        }
+
+        /** Properties of one fetch plan, property or `properties` element with the same name. */
+        private fun checkDuplicatedPropertyNames(owner: XmlElement) {
+            val seen = hashSetOf<String>()
+            for (property in owner.children.filter { it.name == PROPERTY }) {
+                val name = property.attribute(NAME)?.takeIf { it.isNotEmpty() } ?: continue
+                if (!seen.add(name)) report("Duplicated attribute \"$NAME = $name\"", property, NAME)
+            }
+        }
+
+        /** Columns of one grid with the same `key`, else `property`, else `id`. */
+        private fun checkDuplicatedColumns(columns: XmlElement) {
+            val seen = hashSetOf<String>()
+            for (column in columns.children) {
+                val attribute = listOf(KEY, PROPERTY).firstOrNull { column.hasAttribute(it) } ?: ID
+                val value = column.attribute(attribute)?.takeIf { it.isNotEmpty() } ?: continue
+                if (!seen.add(value)) report("Duplicated column with id \"$value\"", column, attribute)
+            }
+        }
+
+        /** An editable column of a grid whose data container has a read-only loader. */
+        private fun checkEditableColumn(column: XmlElement) {
+            if (column.attribute(EDITABLE) != TRUE) return
+            val containerId = column.parent?.parent?.attribute(DATA_CONTAINER) ?: return
+            val container = DescriptorElements.all(document).firstOrNull { element ->
+                element.attribute(ID) == containerId && element.name in DATA_CONTAINERS && ancestors(element).any { it.name == DATA }
+            } ?: return
+            val loader = container.children.firstOrNull { it.name == LOADER } ?: return
+            if (loader.attribute(READ_ONLY) == TRUE) {
+                report(
+                    "The corresponding data loader is read-only. Your changes will not be automatically saved on saving the DataContext",
+                    column,
+                    EDITABLE,
+                )
+            }
+        }
+
+        private fun checkCard(card: XmlElement) {
+            card.attribute(TITLE_HEADING_LEVEL)?.toIntOrNull()?.let { level ->
+                if (level !in 1..6) report("Values outside the range [1, 6] can cause accessibility issues", card, TITLE_HEADING_LEVEL)
+            }
+            val titleElement = card.children.firstOrNull { it.name == TITLE }
+            val subtitleElement = card.children.firstOrNull { it.name == SUBTITLE }
+            val header = card.children.firstOrNull { it.name == HEADER }
+            for ((attribute, element) in listOf(TITLE to titleElement, SUBTITLE to subtitleElement)) {
+                if (!card.attribute(attribute).isNullOrBlank() && element != null) {
+                    report("Title and Subtitle attributes will be ignored when related elements are present", card, attribute)
+                }
+            }
+            if (header != null && (titleElement != null || subtitleElement != null)) {
+                val message = "Title and Subtitle elements and attributes will be ignored when Header element is present"
+                listOfNotNull(titleElement, subtitleElement).forEach { report(message, it, null) }
+                listOf(TITLE, SUBTITLE).filter { card.hasAttribute(it) }.forEach { report(message, card, it) }
+            }
+        }
+
+        /** An element that holds one component, or for a tab of a tab sheet one component and a tooltip. */
+        private fun checkSingleChild(element: XmlElement, tooltipAllowed: Boolean) {
+            val children = element.children
+            if (children.size <= 1) return
+            val tooltips = children.count { it.name == TOOLTIP }
+            val others = children.size - tooltips
+            if (tooltipAllowed && tooltips < 2 && others < 2) return
+            val message = if (tooltipAllowed) {
+                "${element.name} can not contain more than 2 components (and one of them can only be a tooltip)"
+            } else {
+                "${element.name} can not contain more than 1 component"
+            }
+            report(message, element, null)
+        }
+
+        private fun checkFragmentContent(content: XmlElement) {
+            if (content.children.size > 1) report("Fragment content can not have more than one child tag", content, null)
+        }
+
+        /** The components that URL query parameters bind: present, and of a kind the parameter works with. */
+        private fun checkQueryParameters(parameters: XmlElement) {
+            for (parameter in parameters.children) {
+                val componentId = parameter.attribute(COMPONENT) ?: continue
+                val component = DescriptorElements.byId(document, componentId)
+                val valid = QUERY_PARAMETER_COMPONENTS[parameter.name]
+                when {
+                    component == null -> report("Component with id \"$componentId\" not found", parameter, COMPONENT)
+                    valid != null && component.name !in valid ->
+                        report("Referenced component should be ${valid.joinToString(" or ") { "<$it>" }}", parameter, COMPONENT)
+                }
+            }
+        }
+
+        private fun checkBoardRow(row: XmlElement) {
+            if (row.children.size > 4) report("A \"${row.name}\" element cannot have more than 4 nested elements", row, null)
+        }
+
+        private fun checkFormLayout(formLayout: XmlElement) {
+            val asideSteps = formLayout.children.firstOrNull { it.name == RESPONSIVE_STEPS }
+                ?.children.orEmpty()
+                .any { it.name == RESPONSIVE_STEP && it.attribute(LABELS_POSITION) == ASIDE }
+            if (formLayout.attribute(LABELS_POSITION) == ASIDE || asideSteps) {
+                formLayout.children.filter { it.name !in FORM_LAYOUT_ELEMENTS }.forEach {
+                    report("labelsPosition=\"ASIDE\" property has effect only for <formItem> child", it, null)
+                }
+            }
+            if (formLayout.attribute(AUTO_RESPONSIVE).toBoolean()) return
+            AUTO_RESPONSIVE_ATTRIBUTES.filter { !formLayout.attribute(it).isNullOrBlank() }.forEach {
+                report("$it only works when the $AUTO_RESPONSIVE attribute is true", formLayout, null)
+            }
         }
 
         private fun report(message: String, element: XmlElement, attribute: String?) {
@@ -220,6 +353,54 @@ class ViewDescriptorRule : Rule {
         const val SUBJECT = "subject"
         const val DETAIL_ACTION_PREFIX = "detail_"
         const val MAPS_NAMESPACE = "http://jmix.io/schema/maps/ui"
+        const val GEO_MAP = "geoMap"
+        const val PROPERTIES = "properties"
+        const val NAME = "name"
+        const val KEY = "key"
+        const val COLUMNS = "columns"
+        const val COLUMN = "column"
+        const val EDITABLE = "editable"
+        const val READ_ONLY = "readOnly"
+        const val DATA_CONTAINER = "dataContainer"
+        const val TRUE = "true"
+        const val CARD = "card"
+        const val TITLE = "title"
+        const val SUBTITLE = "subtitle"
+        const val HEADER = "header"
+        const val TITLE_HEADING_LEVEL = "titleHeadingLevel"
+        const val EMPTY_STATE_COMPONENT = "emptyStateComponent"
+        const val TOOLTIP = "tooltip"
+        const val CONTENT = "content"
+        const val FRAGMENT = "fragment"
+        const val URL_QUERY_PARAMETERS = "urlQueryParameters"
+        const val COMPONENT = "component"
+        const val BOARD_ROW = "boardRow"
+        const val DROPDOWN_BUTTON = "dropdownButton"
+        const val USER_MENU = "userMenu"
+        const val GENERIC_FILTER = "genericFilter"
+        const val FORM_LAYOUT = "formLayout"
+        const val RESPONSIVE_STEPS = "responsiveSteps"
+        const val RESPONSIVE_STEP = "responsiveStep"
+        const val LABELS_POSITION = "labelsPosition"
+        const val ASIDE = "ASIDE"
+        const val AUTO_RESPONSIVE = "autoResponsive"
+
+        val DATA_CONTAINERS = setOf("instance", COLLECTION, "keyValueInstance", "keyValueCollection")
+        val FORM_LAYOUT_ELEMENTS = setOf(RESPONSIVE_STEPS, RESPONSIVE_STEP, "formItem")
+        val AUTO_RESPONSIVE_ATTRIBUTES = listOf(
+            "autoRows", "expandFields", "expandColumns", "columnSpacing", "rowSpacing", "minColumns", "maxColumns",
+            "columnWidth", "labelSpacing", "labelsAside",
+        )
+
+        /** The components a URL query parameter can bind (Studio's `getUrlQueryParameterValidComponentReferences`). */
+        val QUERY_PARAMETER_COMPONENTS = mapOf(
+            "dataGridFilter" to listOf("dataGrid", "treeDataGrid"),
+            "groupDataGridFilter" to listOf("groupDataGrid"),
+            "pagination" to listOf("simplePagination"),
+            "propertyFilter" to listOf("propertyFilter"),
+            "genericFilter" to listOf("genericFilter"),
+            "calendarParameters" to listOf("calendar"),
+        )
 
         val NESTED_CONTAINERS = setOf("instance", COLLECTION)
         val PAGINATIONS = setOf("pagination", "simplePagination")
@@ -227,7 +408,7 @@ class ViewDescriptorRule : Rule {
         val LOAD_DELEGATE_SUBJECTS = setOf("loadDelegate", "loadFromRepositoryDelegate")
 
         /** Elements whose ids, and those of the elements inside them, are composed with the id of their owner. */
-        val OWN_ID_SUBTREES = setOf("columns", "column", ACTIONS, ACTION, "genericFilter", "items", "item")
+        val OWN_ID_SUBTREES = setOf(COLUMNS, COLUMN, ACTIONS, ACTION, GENERIC_FILTER, "items", "item")
 
         val JPQL_STRING_LITERAL = Regex("""'(?:''|[^'])*'""")
         val SEARCH_STRING_PARAMETER = Regex(""":searchString(?![A-Za-z0-9_$])""")

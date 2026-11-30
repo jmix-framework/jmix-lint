@@ -21,6 +21,9 @@ sealed interface Instruction {
     /** Name of the method that contains the instruction. */
     val methodName: String
 
+    /** Descriptor of the method that contains the instruction, e.g. `(Ljava/lang/String;)V`. */
+    val methodDescriptor: String
+
     /** Source line, if the class was compiled with line numbers. */
     val line: Int?
 
@@ -33,6 +36,7 @@ sealed interface Instruction {
 class MethodCall internal constructor(
     override val declaringClass: ClassInfo,
     override val methodName: String,
+    override val methodDescriptor: String,
     override val line: Int?,
     /** Binary name of the class or interface the call names, e.g. `io.jmix.core.DataManager`. */
     val ownerName: String,
@@ -40,6 +44,10 @@ class MethodCall internal constructor(
     val descriptor: String,
     /** True if the result is dropped right away, as for a call used as a statement. */
     val isResultDiscarded: Boolean,
+    /** Where the object the method is called on comes from; null for a static call or if it isn't known. */
+    val receiver: StackValue? = null,
+    /** Where each argument comes from, in order; an element is null if it isn't known. Empty if not analysed. */
+    val arguments: List<StackValue?> = emptyList(),
 ) : Instruction {
 
     /** Parameter types as in source, without generics. */
@@ -60,6 +68,7 @@ class MethodCall internal constructor(
 class FieldStore internal constructor(
     override val declaringClass: ClassInfo,
     override val methodName: String,
+    override val methodDescriptor: String,
     override val line: Int?,
     /** Binary name of the class that declares the field. */
     val ownerName: String,
@@ -84,11 +93,46 @@ sealed interface ValueSource {
 class ObjectCreation internal constructor(
     override val declaringClass: ClassInfo,
     override val methodName: String,
+    override val methodDescriptor: String,
     override val line: Int?,
     /** Binary name of the created class. */
     val className: String,
 ) : Instruction {
     override fun toString(): String = "$displayName -> new $className"
+}
+
+/**
+ * A read of a static field (`getstatic`). Kotlin before 2.0 compiles a lambda that captures nothing to a class
+ * with a single instance in its static `INSTANCE` field, which the code reads instead of creating the lambda.
+ */
+class StaticFieldRead internal constructor(
+    override val declaringClass: ClassInfo,
+    override val methodName: String,
+    override val methodDescriptor: String,
+    override val line: Int?,
+    /** Binary name of the class the instruction names. */
+    val ownerName: String,
+    val fieldName: String,
+) : Instruction {
+    override fun toString(): String = "$displayName -> $ownerName.$fieldName"
+}
+
+/**
+ * Creation of a lambda or method reference (`invokedynamic` with `LambdaMetafactory`). A lambda's body is a
+ * synthetic method of the class, [implementation]; a method reference's is the method it names.
+ */
+class LambdaCreation internal constructor(
+    override val declaringClass: ClassInfo,
+    override val methodName: String,
+    override val methodDescriptor: String,
+    override val line: Int?,
+    val implementation: MethodRef,
+) : Instruction {
+    /** A lambda written in the source, not a method reference: Java's `lambda$...` and Kotlin's `...$lambda...` bodies. */
+    val isLambdaBody: Boolean
+        get() = implementation.isLambdaBodyIn(declaringClass.name)
+
+    override fun toString(): String = "$displayName -> lambda ${implementation.ownerName}.${implementation.name}"
 }
 
 internal object InstructionScanner {
@@ -100,7 +144,7 @@ internal object InstructionScanner {
             .filter { !(classInfo.isEnhanced && Enhancement.isGeneratedMethod(it)) }
             .forEach { method ->
                 try {
-                    scanMethod(classInfo, classFile.constPool, method, result)
+                    scanMethod(classInfo, classFile, method, result)
                 } catch (e: BadBytecode) {
                     // A method body Javassist can't read contributes nothing.
                 }
@@ -108,10 +152,17 @@ internal object InstructionScanner {
         return result
     }
 
-    private fun scanMethod(classInfo: ClassInfo, constPool: ConstPool, method: JavassistMethod, result: MutableList<Instruction>) {
+    private fun scanMethod(classInfo: ClassInfo, classFile: ClassFile, method: JavassistMethod, result: MutableList<Instruction>) {
+        val constPool = classFile.constPool
         val code = method.codeAttribute ?: return
         val lines = (code.getAttribute(LineNumberAttribute.tag) as? LineNumberAttribute)?.takeIf { it.tableLength() > 0 }
         val jumpTargets = jumpTargets(code)
+        // What the operand stack holds at each call; nothing if the method can't be analysed
+        val frames = try {
+            FrameAnalyzer(classFile, method).analyze()
+        } catch (e: Exception) {
+            null
+        }
         val iterator = code.iterator()
         // Start of each instruction read so far, to look at what produced a stored value
         val previous = ArrayList<Int>()
@@ -122,20 +173,35 @@ internal object InstructionScanner {
                 Opcode.INVOKEVIRTUAL, Opcode.INVOKESPECIAL, Opcode.INVOKESTATIC, Opcode.INVOKEINTERFACE -> {
                     val ref = iterator.u16bitAt(index + 1)
                     val member = memberRef(constPool, ref) ?: continue
+                    val frame = frames?.calls?.get(index)
                     result += MethodCall(
-                        classInfo, method.name, line,
+                        classInfo, method.name, method.descriptor, line,
                         ownerName = member.first, name = member.second, descriptor = member.third,
                         isResultDiscarded = isResultDiscarded(iterator),
+                        receiver = frame?.receiver,
+                        arguments = frame?.arguments.orEmpty(),
                     )
+                }
+                Opcode.INVOKEDYNAMIC -> {
+                    val implementation = frames?.lambdas?.get(index) ?: continue
+                    result += LambdaCreation(classInfo, method.name, method.descriptor, line, implementation)
                 }
                 Opcode.NEW -> {
                     val className = constPool.getClassInfo(iterator.u16bitAt(index + 1)) ?: continue
-                    result += ObjectCreation(classInfo, method.name, line, className)
+                    result += ObjectCreation(classInfo, method.name, method.descriptor, line, className)
+                }
+                Opcode.GETSTATIC -> {
+                    val ref = iterator.u16bitAt(index + 1)
+                    result += StaticFieldRead(
+                        classInfo, method.name, method.descriptor, line,
+                        ownerName = constPool.getFieldrefClassName(ref),
+                        fieldName = constPool.getFieldrefName(ref),
+                    )
                 }
                 Opcode.PUTFIELD -> {
                     val ref = iterator.u16bitAt(index + 1)
                     result += FieldStore(
-                        classInfo, method.name, line,
+                        classInfo, method.name, method.descriptor, line,
                         ownerName = constPool.getFieldrefClassName(ref),
                         fieldName = constPool.getFieldrefName(ref),
                         valueSource = valueSource(iterator, constPool, previous + index, jumpTargets),

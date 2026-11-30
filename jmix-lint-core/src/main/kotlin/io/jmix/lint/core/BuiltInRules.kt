@@ -41,14 +41,17 @@ import io.jmix.lint.core.rules.messages.DataModelLocalizedMessageMissingRule
 import io.jmix.lint.core.rules.messages.DuplicateMessageKeyRule
 import io.jmix.lint.core.rules.messages.MissingMessagePropertyFileRule
 import io.jmix.lint.core.rules.reports.DesignTimeReportsRule
+import io.jmix.lint.core.rules.security.DataLoadInRowLevelPredicateRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleEntityAttributePolicyRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleExcessPermissionRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleScreenPolicyRule
+import io.jmix.lint.core.rules.view.DataLoadInGridColumnRendererRule
 import io.jmix.lint.core.rules.view.IncorrectCreateUiComponentRule
 import io.jmix.lint.core.rules.view.InvalidEventHandlerRule
 import io.jmix.lint.core.rules.view.PropertyFilterOperationRule
 import io.jmix.lint.core.rules.view.ProvidedAttributeRule
 import io.jmix.lint.core.rules.view.ThemeUtilityClassesRule
+import io.jmix.lint.core.rules.view.TooManyComponentRenderersRule
 import io.jmix.lint.core.rules.view.TransactionalAnnotationUsageRule
 import io.jmix.lint.core.rules.view.UiControllerClassAnnotationsRule
 import io.jmix.lint.core.rules.view.ViewControllerRouteRule
@@ -89,18 +92,21 @@ object BuiltInRules {
         RepositoryIdTypeRule(),
         RepositoryPageableParameterMissingRule(),
         UnusedSaveResultRule(),
-        // Design-time security roles
+        // Security roles
+        DataLoadInRowLevelPredicateRule(),
         DesignTimeRoleEntityAttributePolicyRule(),
         DesignTimeRoleExcessPermissionRule(),
         DesignTimeRoleScreenPolicyRule(),
         // Reports
         DesignTimeReportsRule(),
         // Flow UI views
+        DataLoadInGridColumnRendererRule(),
         IncorrectCreateUiComponentRule(),
         InvalidEventHandlerRule(),
         PropertyFilterOperationRule(),
         ProvidedAttributeRule(),
         ThemeUtilityClassesRule(),
+        TooManyComponentRenderersRule(),
         TransactionalAnnotationUsageRule(),
         UiControllerClassAnnotationsRule(),
         ViewControllerRouteRule(),

@@ -12,4 +12,5 @@ public interface UnconstrainedDataManager {
     void saveWithoutReload(Object... entities);
 
     <E> E create(Class<E> entityClass);
+    <E> FluentLoader<E> load(Class<E> entityClass);
 }

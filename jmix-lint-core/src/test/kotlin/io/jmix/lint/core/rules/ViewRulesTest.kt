@@ -1,11 +1,13 @@
 package io.jmix.lint.core.rules
 
 import io.jmix.lint.core.rules.RuleFixtures.assertMatchesExpectations
+import io.jmix.lint.core.rules.view.DataLoadInGridColumnRendererRule
 import io.jmix.lint.core.rules.view.IncorrectCreateUiComponentRule
 import io.jmix.lint.core.rules.view.InvalidEventHandlerRule
 import io.jmix.lint.core.rules.view.PropertyFilterOperationRule
 import io.jmix.lint.core.rules.view.ProvidedAttributeRule
 import io.jmix.lint.core.rules.view.ThemeUtilityClassesRule
+import io.jmix.lint.core.rules.view.TooManyComponentRenderersRule
 import io.jmix.lint.core.rules.view.TransactionalAnnotationUsageRule
 import io.jmix.lint.core.rules.view.UiControllerClassAnnotationsRule
 import io.jmix.lint.core.rules.view.ViewControllerRouteRule
@@ -127,8 +129,51 @@ class ViewRulesTest {
                 "Nested data container references property \"lines.order.customer\", but the property is not included in the fetch plan",
                 "Nested data container references property \"lines\", but the property is not included in the fetch plan",
                 "Detail action can be placed only inside detail view",
+                "Duplicated attribute \"name = customer\"",
+                "Duplicated attribute \"name = product\"",
+                "Duplicated column with id \"number\"",
+                "Duplicated column with id \"total\"",
+                "The corresponding data loader is read-only. Your changes will not be automatically saved on saving the DataContext",
+                "Values outside the range [1, 6] can cause accessibility issues",
+                "Title and Subtitle attributes will be ignored when related elements are present",
+                "Title and Subtitle elements and attributes will be ignored when Header element is present",
+                "emptyStateComponent can not contain more than 1 component",
+                "tab can not contain more than 2 components (and one of them can only be a tooltip)",
+                "Fragment content can not have more than one child tag",
+                "Referenced component should be <simplePagination>",
+                "Component with id \"missingFilter\" not found",
+                "A \"boardRow\" element cannot have more than 4 nested elements",
+                "Duplicate id \"first\"",
+                "Duplicate id \"byNumber\"",
+                "Duplicate id \"tiles\"",
+                "labelsPosition=\"ASIDE\" property has effect only for <formItem> child",
+                "maxColumns only works when the autoResponsive attribute is true",
             ),
             messages,
         )
+    }
+
+    @Test
+    fun `too many component renderers in a grid`() {
+        val messages = assertMatchesExpectations(TooManyComponentRenderersRule(), "grids").map { it.message }.toSet()
+
+        assertEquals(
+            setOf(
+                "Grid 'ordersGrid' has 4 ComponentRenderers (more than 3). ComponentRenderer renders a full component " +
+                    "per cell; prefer LitRenderer or TextRenderer for simple cells.",
+                "Grid 'customersGrid' has 4 ComponentRenderers (more than 3). ComponentRenderer renders a full " +
+                    "component per cell; prefer LitRenderer or TextRenderer for simple cells.",
+                "Grid 'captured' has 4 ComponentRenderers (more than 3). ComponentRenderer renders a full " +
+                    "component per cell; prefer LitRenderer or TextRenderer for simple cells.",
+                "Grid 'reportGrid' has 4 ComponentRenderers (more than 3). ComponentRenderer renders a full " +
+                    "component per cell; prefer LitRenderer or TextRenderer for simple cells.",
+            ),
+            messages,
+        )
+    }
+
+    @Test
+    fun `data load in a grid column renderer`() {
+        assertMatchesExpectations(DataLoadInGridColumnRendererRule(), "grids")
     }
 }

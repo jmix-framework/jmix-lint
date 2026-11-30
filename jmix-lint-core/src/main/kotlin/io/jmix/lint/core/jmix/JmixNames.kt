@@ -99,6 +99,7 @@ object FlowUi {
     const val INSTALL = "io.jmix.flowui.view.Install"
     const val EDITED_ENTITY_CONTAINER = "io.jmix.flowui.view.EditedEntityContainer"
     const val LOOKUP_COMPONENT = "io.jmix.flowui.view.LookupComponent"
+    const val SUPPLY = "io.jmix.flowui.view.Supply"
 
     /** `io.jmix.flowui.themes` up to Jmix 2.x, `io.jmix.flowui.theme` since 3.0. */
     val THEME_UTILITY_CLASSES = arrayOf("io.jmix.flowui.theme.ThemeUtilityClasses", "io.jmix.flowui.themes.ThemeUtilityClasses")
@@ -108,6 +109,9 @@ object Vaadin {
     const val COMPONENT = "com.vaadin.flow.component.Component"
     const val ROUTE = "com.vaadin.flow.router.Route"
     const val SELECTION_EVENT = "com.vaadin.flow.data.selection.SelectionEvent"
+    const val GRID = "com.vaadin.flow.component.grid.Grid"
+    const val RENDERER = "com.vaadin.flow.data.renderer.Renderer"
+    const val COMPONENT_RENDERER = "com.vaadin.flow.data.renderer.ComponentRenderer"
 }
 
 object Spring {
@@ -133,6 +137,8 @@ object Security {
     const val SPECIFIC_POLICY = "io.jmix.security.role.annotation.SpecificPolicy"
     const val MENU_POLICY = "io.jmix.securityflowui.role.annotation.MenuPolicy"
     const val VIEW_POLICY = "io.jmix.securityflowui.role.annotation.ViewPolicy"
+    const val ROW_LEVEL_ROLE = "io.jmix.security.role.annotation.RowLevelRole"
+    const val PREDICATE_ROW_LEVEL_POLICY = "io.jmix.security.role.annotation.PredicateRowLevelPolicy"
 }
 
 /** Report definitions in code: annotations of `jmix-reports`. */

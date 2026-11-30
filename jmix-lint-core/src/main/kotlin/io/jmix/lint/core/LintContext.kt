@@ -3,11 +3,13 @@ package io.jmix.lint.core
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.bytecode.FieldStore
 import io.jmix.lint.core.bytecode.Instruction
+import io.jmix.lint.core.bytecode.LambdaCreation
 import io.jmix.lint.core.bytecode.MemberInfo
 import io.jmix.lint.core.bytecode.MethodCall
 import io.jmix.lint.core.bytecode.MethodInfo
 import io.jmix.lint.core.bytecode.ObjectCreation
 import io.jmix.lint.core.bytecode.ProjectClasses
+import io.jmix.lint.core.bytecode.StaticFieldRead
 import io.jmix.lint.core.bytecode.ValueSource
 import io.jmix.lint.core.resource.ProjectResources
 import io.jmix.lint.core.resource.ResourceFile
@@ -114,6 +116,8 @@ class LintContext(
         val name = when (instruction) {
             is MethodCall -> instruction.name.takeUnless { it.startsWith("<") }
             is ObjectCreation -> instruction.className.simpleClassName()
+            is LambdaCreation -> null
+            is StaticFieldRead -> instruction.fieldName
             is FieldStore -> when (val source = instruction.valueSource) {
                 is ValueSource.Construction -> source.className.simpleClassName()
                 is ValueSource.CallResult -> source.name

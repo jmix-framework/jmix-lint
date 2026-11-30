@@ -27,7 +27,8 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   library can clash. Add one only after agreeing on it, and relocate it in the plugin's `shadowJar`
   like Javassist (see "Packaging" in the design doc).
 - Rules read bytecode only through `ProjectClasses` (`io.jmix.lint.core.bytecode`), method bodies
-  through `ClassInfo.instructions`, resources through `context.resources` (XML and `.properties` with
+  through `ClassInfo.instructions` (with the receiver and arguments of each call, and the lambdas
+  created) or `ProjectClasses.bodyInstructions` (a method with its lambdas and anonymous classes), resources through `context.resources` (XML and `.properties` with
   positions and comments), and Java/Kotlin sources through `context.sources` (`SourceLocator`, backed by
   the tokenizer and declaration outline in `io.jmix.lint.core.source`). Never use `javassist.*` or parse
   files in rules; extend those classes instead.
@@ -65,6 +66,7 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   with `check`" in the design doc). The same applies when a rule starts reporting more cases.
 - Every rule needs tests with **both Java and Kotlin** fixtures when it reads user code. Kotlin
   compiles differently (final methods, lambdas, inlined `forEach`, `object` fields), so check both.
+- Port only inspections that find Jmix-specific defects; generic Java style checks are out of scope.
 - Rules live in `io.jmix.lint.core.rules.<area>` and are registered in `BuiltInRules`. Copy the logic and
   message from the Studio inspection; note any deliberate difference in the design doc.
 

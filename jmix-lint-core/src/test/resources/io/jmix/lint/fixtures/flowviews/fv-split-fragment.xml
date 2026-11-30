@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- A fragment whose content has two roots. The fragment has no controller. -->
+<fragment xmlns="http://jmix.io/schema/flowui/fragment">
+    <content> <!-- expect: JmixFlowViewDescriptor -->
+        <span id="first"/>
+        <span id="second"/>
+    </content>
+</fragment>

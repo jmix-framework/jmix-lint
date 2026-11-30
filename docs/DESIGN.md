@@ -11,6 +11,9 @@ in-editor feedback and quick fixes.
 Scope of the first versions:
 
 - Jmix 2.x+ projects (Flow UI). Classic UI (Jmix 1.x) checks are out of scope.
+- Jmix-specific defects only. Studio inspections that check generic Java style (`JmixRuntimeException`,
+  `JmixUsingLogger`, `JmixLogExceptionLosesStacktrace`) are left to general-purpose linters (decided
+  2026-11-30).
 - Java and Kotlin application code, plus Jmix XML (view descriptors, fetch plans, menu).
 - Reporting only. Automatic fixes may come later.
 
@@ -114,8 +117,9 @@ Decided (2026-11-10): **Javassist**, current release (`3.33.0-GA`), relocated in
 - Annotations are read by name from the class file, never with `getAnnotation(Class)`, which needs the
   annotation classes to be loadable.
 - Kotlin details (nullability, properties) will need `kotlin-metadata-jvm` whichever library we use.
-- Revisit ASM if rules that follow lambdas get painful: Javassist exposes `invokedynamic` bootstrap
-  methods only at a low level, and both Java and Kotlin compile lambdas that way.
+- Lambdas are followed with Javassist too: an `invokedynamic` whose bootstrap method is
+  `LambdaMetafactory` names the method that implements the lambda in its bootstrap arguments, read from
+  the constant pool. Revisit ASM if this low-level access gets painful.
 
 Why 3.33 and not the enhancer's 3.24.1 (December 2018): 3.24.1 predates support for Java 11
 `CONSTANT_Dynamic`, the Java 21 `MethodParameters` fix and the record and sealed-class attributes.
@@ -296,9 +300,27 @@ How a rule is built:
 - Rules read classes through `ProjectClasses` and the Jmix/JPA helpers in `io.jmix.lint.core.jmix`
   (`isJmixEntity`, `isDtoEntity`, `allMembers`, annotation name constants for `jakarta` and `javax`).
 - Method bodies are read through `ClassInfo.instructions`: method calls (with whether the result is
-  dropped) and `new`, with their line numbers. Lambda bodies are synthetic methods of the enclosing
+  dropped), `new`, stores into instance fields, reads of static fields and lambda creations, with their
+  line numbers. Lambda bodies are synthetic methods of the enclosing
   class, so they are included; methods added by entity enhancement are not. An instruction without a
   line is in code the compiler generated, such as a Kotlin data class's `copy()`.
+- Where the receiver and the arguments of a call come from is in `MethodCall.receiver` and
+  `MethodCall.arguments`, as a `StackValue`: a field, a local variable, an object created with `new` (with
+  its line), the result of another call, or a lambda (with the method that implements it), else unknown.
+  `FrameAnalyzer` (`bytecode/Frames.kt`) finds them by following the operand stack through the method
+  body, branches included; a value that comes from two places at a join point is unknown, except that a
+  `null` on one side doesn't count (Kotlin's check of a `lateinit` property). Values stored in a local
+  variable aren't followed further: the value is that variable. A method with `jsr`/`ret` (class files
+  older than Java 6) gets no values. `LambdaCreation` is the `invokedynamic` that creates a lambda or a
+  method reference, with its implementation method.
+- `ProjectClasses.bodyInstructions(class, method)` gives the instructions of a method as a reader sees
+  its body: its own, and those of the lambdas and anonymous classes written in it, nested ones included
+  (lambda bodies are the class's `lambda$...` or Kotlin's `...$lambda...` methods, anonymous classes the
+  classes `Outer$<number>` or Kotlin's `Outer$method$<number>` it creates with `new`, or whose static
+  `INSTANCE` it reads: Kotlin before 2.0, or with `-Xlambdas=class` or `@JvmSerializableLambda`, compiles a
+  lambda to a class, and one that captures nothing to a singleton). Method references aren't followed: the
+  method they name has a body of its own. `EnclosingMethods` goes the other way: the method a lambda body
+  or a method of an anonymous class is written in.
 - Generic supertypes are resolved with `ProjectClasses.typeArguments`, through intermediate generic
   interfaces such as `UuidEntityRepository<T> extends JmixDataRepository<T, UUID>`.
 - Resources are read through `context.resources` (`ProjectResources`): XML with the line and column of
@@ -489,7 +511,15 @@ Design-time security roles (resource role interfaces and their policy annotation
 | `JmixDesignTimeRoleEntityAttributePolicy` | Attribute given both `VIEW` and `MODIFY` by `@EntityAttributePolicy` annotations of a role for the same entity class |
 | `JmixDesignTimeRoleExcessPermission` | `"*"` listed with other values in `@MenuPolicy`, `@ViewPolicy` (`@ScreenPolicy`), `@SpecificPolicy` or `@EntityAttributePolicy` |
 | `JmixDesignTimeRoleScreenPolicy` | View menu item granted by `@MenuPolicy` whose view the role's `@ViewPolicy` annotations, its own or inherited, don't grant |
+| `JmixDataLoadInRowLevelPredicate` | Data load in a `@PredicateRowLevelPolicy` method of a `@RowLevelRole` interface, the lambdas and anonymous classes written in it included |
 
+- A data load is a call, as Studio's `DataLoadCallInspection.isDataLoadCall` recognizes it, of a
+  `load...` method of `DataManager` or `UnconstrainedDataManager`, or of a method of a
+  `JmixDataRepository` that doesn't write (`save...`, `delete...`, `remove...`, `flush...`), isn't
+  one of `Object`'s and isn't `create()` (it instantiates an entity) or `getDataManager()`, on a subtype
+  of those (`jmix/DataLoads.kt`). The predicate is usually a lambda
+  returned by the method, so its body is read with `bodyInstructions`. A Kotlin interface compiles the
+  body of a method with a default to its `$DefaultImpls` class, which is read instead.
 - Policy annotations are read from the role's own methods: written once, or repeated, which the
   compiler puts in the `...Container` annotation. Only Flow UI's (`io.jmix.securityflowui`) are read:
   Classic UI's `@ScreenPolicy` and `io.jmix.securityui.role.annotation.MenuPolicy` are out of scope.
@@ -533,6 +563,35 @@ Flow UI views:
 | `JmixFlowViewController` | Only the duplicated `@Route` value check, within the module |
 | `JmixUiControllerClassAnnotations` | `@EditedEntityContainer` or `@LookupComponent` naming an id the descriptor doesn't have, or on a class that isn't a view or fragment |
 | `JmixInvalidEventHandler` | `@Subscribe` method outside a view or fragment, with a return value, without a single event parameter, or whose target id the descriptor doesn't have or puts in a lazy tab; not the event type the component expects |
+| `JmixTooManyComponentRenderersInGrid` | More than three `ComponentRenderer`s for one grid in one source file |
+| `JmixDataLoadInGridColumnRenderer` | Data load in a lambda that renders grid cells |
+
+- `JmixTooManyComponentRenderersInGrid` counts, per source file and grid, the `addComponentColumn` calls
+  and the `addColumn` calls whose first argument is a `new ComponentRenderer`, on a Vaadin `Grid`, and the
+  `@Supply(subject = "renderer", to = "<grid>.<column>")` methods of a view or fragment, for a
+  `dataGrid`, `treeDataGrid` or `groupDataGrid` of its descriptor, that create a `ComponentRenderer`. Each
+  of them is reported. Which grid a call is made on:
+  - a field, the result of a method without parameters (a getter by its property: `getOrdersGrid()` is
+    `ordersGrid`, which is also how a class reads its own Kotlin property that isn't private) and the grid
+    id of `@Supply` are one grid by their name, so a field, its getter and the id of the same name are one
+    grid, as in Studio;
+  - a parameter or local variable is one grid within the method it is written in, lambdas and anonymous
+    classes included (`EnclosingMethods`), where the compiler passes it as Kotlin's `$grid` parameter or
+    Java's `val$grid` field. Variables of the same name in different methods are different grids;
+  - `this`, and Kotlin's receiver variables of `apply`, `with` and `run` (`$this$...`), aren't counted:
+    in the source those calls have no receiver, and Studio doesn't count them either.
+- `JmixDataLoadInGridColumnRenderer` looks at the lambdas passed to a call that makes or configures a
+  renderer: a constructor or method of a Vaadin `Renderer` subtype, or a method that returns one, such as
+  `new ComponentRenderer<>(item -> ...)` or `LitRenderer.of(...).withProperty("x", item -> ...)`, and
+  `Grid.addComponentColumn(item -> ...)`, which Vaadin implements as `addColumn(new ComponentRenderer<>(...))`.
+  The lambda's body is read with `bodyInstructions`; data loads are those of `JmixDataLoadInRowLevelPredicate`.
+  Method references and anonymous classes passed instead of a lambda aren't checked, as in Studio, and
+  neither is a value provider (`grid.addColumn(item -> ...)`): it isn't a renderer, though it runs for every
+  row as well.
+- These three rules follow Studio as changed on its `feature/jmix-lint` branch (2026-11-30): Studio's
+  releases count variables of the same name in different methods as one grid and a getter by its own name,
+  don't look at `addComponentColumn` for data loads, and count `create()` and `getDataManager()` of a
+  repository as data loads.
 
 Flow UI descriptors (and, for some checks, their controllers):
 
@@ -540,7 +599,7 @@ Flow UI descriptors (and, for some checks, their controllers):
 |---|---|
 | `JmixProvidedAttributeForFragmentInspection` | `provided="true"` on a data container or loader of a view or main view descriptor |
 | `JmixPropertyFilterOperation` | `propertyFilter` whose operation doesn't fit the type of its property |
-| `JmixFlowViewDescriptor` | Only duplicate ids, ids that aren't Java identifiers, collection loaders that load every instance, `itemsQuery` without `:searchString`, nested data containers the fetch plan doesn't load, and detail actions outside detail views |
+| `JmixFlowViewDescriptor` | Duplicate ids, ids that aren't Java identifiers, collection loaders that load every instance, `itemsQuery` without `:searchString`, nested data containers the fetch plan doesn't load, detail actions outside detail views, duplicate property names in a fetch plan, duplicate grid column ids, editable columns of a read-only loader, card title and header conflicts, more than one component where one is allowed, URL query parameters bound to a missing or wrong component, more than four components in a `boardRow`, and form layout attributes that have no effect. Not the checks that need Studio's component library (sub-tags, number attributes, data binding of form fields), icon sets (icons) or application properties (`dataStore`) |
 
 - A controller's descriptor is the `value` (else `path`) of `@ViewDescriptor` or `@FragmentDescriptor` of
   the class or a superclass, relative to the class's package unless it starts with `/`, as Jmix resolves
@@ -695,6 +754,19 @@ Known differences from Studio:
   The checks that need the descriptor's controller, the load delegate of an empty loader and the detail
   view of a detail action, skip a descriptor whose controller isn't found in the module; Studio reports
   there.
+- `JmixFlowViewDescriptor` checks the elements of the namespaces Studio does (`FlowNameSpaces.descriptorNamespaces`:
+  the view, fragment and main view namespaces and those of the add-ons, such as maps and Vaadin board).
+  Inside a drop-down button, user menu, map or generic filter, Studio composes ids with those of their
+  owners from its component library and compares the whole subtree; jmix-lint compares siblings only,
+  which have the same owner, so it can report fewer duplicates there, never more. Studio checks form
+  layouts only in Jmix 2.1 and later; jmix-lint doesn't tell the versions apart there, and the attributes
+  it checks (`labelsPosition`, `autoResponsive` and those that depend on it) don't exist before.
+- `JmixTooManyComponentRenderersInGrid` tells local variables apart by method and name, not by the variable:
+  in Kotlin, the implicit `it` of two inline lambdas in one function (`grid1.also { it... }`,
+  `grid2.also { it... }`) is one grid to it. Studio resolves each `it` to its own lambda's parameter. Which
+  name Studio gives a Kotlin property wasn't checked: its Kotlin tests of this inspection are switched off.
+- `JmixDataLoadInRowLevelPredicate` checks row-level roles nested in another class too; Studio looks at the
+  top-level classes of a file only.
 - `JmixInvalidEventHandler` skips a parameter type whose class hierarchy isn't on the classpath; Studio
   reports an unresolved type.
 

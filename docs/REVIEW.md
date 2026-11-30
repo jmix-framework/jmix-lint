@@ -1,17 +1,20 @@
 # Review: open items
 
-What the reviews found and nobody has fixed yet: items 6 to 8 and the smaller observations come from
-the review of 2026-11-12; the notes on the data model rules under "Not checked by the review" from the
-review of 2026-11-25; the notes marked 2026-11-27 from the review of that day (seven code, role and
-report rules, and three Studio fixes); the notes on the fetch plan and localization rules under "Not
-checked by the review" from a second review on 2026-11-27 (three rules, and Studio's check of Flow UI
-descriptors); the notes on the Flow UI view rules from the review of 2026-11-30 (five rules, and four
-Studio inspections). The items that were fixed (class lookup, task wiring, malformed XML, duplicate
+What the reviews found and nobody has fixed yet: items 6 to 8 and the smaller observations come from the
+review of 2026-11-12; the notes on the data model rules under "Not checked by the review" from the review
+of 2026-11-25; the notes marked 2026-11-27 from the review of that day (seven code, role and report
+rules, and three Studio fixes); the notes on the fetch plan and localization rules under "Not checked by
+the review" from a second review on 2026-11-27 (three rules, and Studio's check of Flow UI descriptors);
+the notes on the Flow UI view rules from the review of 2026-11-30 (five rules, and four Studio
+inspections); the notes on the rules about method bodies and lambdas under "Not checked by the review" from
+a second review on 2026-11-30 (three rules, the analysis of the operand stack behind them, and the new checks
+of `JmixFlowViewDescriptor`). The items that were fixed (class lookup, task wiring, malformed XML, duplicate
 findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and columns,
 Kotlin data-class entities, `transient` fields, listeners in final classes; from the second review, items
 9 to 14 on the data model rules; from the third, items 15 to 21 and its smaller observations on the code
 and role rules and on Studio; from the fourth, item 22 and its smaller observations on the fetch plan
-rules; and from the fifth, items 23 and 24 and two of its smaller observations on the Flow UI view rules)
+rules; from the fifth, items 23 and 24 and two of its smaller observations on the Flow UI view rules; and
+from the sixth, items 25 to 28 and its smaller observations on the rules about method bodies and lambdas)
 are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when others are
 deleted.
 
@@ -22,8 +25,9 @@ rules, and Studio's `feature/jmix-lint` at `51ae128329` plus its uncommitted cha
 and localization notes, commit `1c22e2a` plus the uncommitted batch of three rules, and Studio's
 `feature/jmix-lint` at `a9b31a265c` plus its uncommitted change; for the Flow UI view notes, commit
 `cc79717` plus the uncommitted batch of five rules, and Studio's `feature/jmix-lint` at `edcfd41dcc` plus
-its uncommitted changes. Delete an item when it is fixed, and move anything decided
-into DESIGN.md.
+its uncommitted changes; for the notes on method bodies and lambdas, commit `7cad514` plus the uncommitted
+batch of three rules, and Studio's `feature/jmix-lint` at `1988a37939`. Delete an
+item when it is fixed, and move anything decided into DESIGN.md.
 
 Each item says how it was checked:
 
@@ -76,6 +80,23 @@ The Gradle projects are `jmix-flowui` (`modules/jmix-ui/jmix-flowui`), `jmix-uas
 `jmix-intellij`. Gradle keeps the result files of the last test run only, so an earlier run can't be
 checked from `build/test-results` afterwards.
 
+The second review of 2026-11-30 compiled the Vaadin and Jmix UI stubs of `jmix-lint-core/src/test/java`
+(`com/vaadin`, `io/jmix/flowui`) into a jar and used it with the real `jmix-core`, `jmix-security` and
+Spring jars. Kotlin compiler flags (`-Xjvm-default=all`, `-Xjvm-default=all-compatibility`,
+`-Xlambdas=class`) were added to the compiler command line described above.
+
+`FrameAnalyzer` was checked with a small Java program on the classpath of the plugin jar, which contains
+Javassist as `io.jmix.lint.shaded.javassist`, its `bytecode.analysis.Analyzer` included. For every method
+of the given jars the program calls `FrameAnalyzer(classFile, method).analyze()` and counts exceptions and
+null results. At every call it compares each known receiver and argument with the type Javassist's
+`Analyzer` has in that stack slot: the class of a `Construction`, the return type of a `CallResult`, the
+type of a `Field`, and for a `Local` the type of that variable. On about 339,000 methods (`jmix-core`,
+`jmix-data`, `jmix-eclipselink`, `jmix-flowui`, `jmix-security` and `jmix-reports` 3.0.3, three Spring
+7.0.9 jars, `kotlin-stdlib` and `kotlin-compiler-embeddable` 2.0.21, Groovy 3.0.24 and the plugin jar)
+there was no exception, 41 null results, all for methods with `jsr` or `ret`, and no reachable call
+without a frame. Of 1.75 million values 275 had another type than expected; the hundred or so that were
+looked at have a cast between the value and the call.
+
 ## 6. Documentation that no longer matches the code
 
 - **DESIGN.md, "Open questions"**: "runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules" is a data point
@@ -101,7 +122,10 @@ checked from `build/test-results` afterwards.
   `InvalidEventHandlerInspection`, base classes and controllers without a descriptor in
   `UiControllerClassAnnotationsInspection`; 2026-11-30: only `provided="true"`, DTO entities before the
   missing fetch plan in `FlowViewDescriptorInspection`, the Jmix versions of `DATE_EQUALS` and of the
-  `FileRef` operations in `PropertyFilterWizardSupport` with `PlatformVersion.jmix_2_7_5_plus`).
+  `FileRef` operations in `PropertyFilterWizardSupport` with `PlatformVersion.jmix_2_7_5_plus`), and on the
+  rules about method bodies and lambdas (2026-11-30, uncommitted: grids by variable and getters by property
+  in `TooManyColumnComponentRenderersInspection`, `addComponentColumn` in
+  `DataLoadInGridColumnRendererInspection`, `create()` and `getDataManager()` in `DataLoadCallInspection`).
 
 ## 7. Studio: `JmixUnusedSaveResult` on Jmix 2.0 to 2.5
 
@@ -230,3 +254,22 @@ For the Flow UI view rules (review of 2026-11-30):
   that extends java.util.EventObject"); whether Jmix subscribes such a handler wasn't checked.
 - A property filter on a type without a Jmix datatype. Jmix throws for it; the rule gives the default
   operations.
+
+For the rules about method bodies and lambdas (second review of 2026-11-30):
+
+- Studio wasn't run, and its tests weren't run again: it has no changes in this batch.
+  `DataLoadCallInspection`, `DataLoadInRowLevelPredicateInspection`,
+  `DataLoadInGridColumnRendererInspection`, `TooManyColumnComponentRenderersInspection` and the parts of
+  `FlowViewDescriptorInspection` behind the new descriptor checks were compared with the rules by reading;
+  the messages match.
+- Kotlin before 2.0. The lambdas compiled to classes came from the 2.0.21 compiler with
+  `-Xlambdas=class`.
+- The real Vaadin classes beyond the planted files of the `jmix-crm` copy (`PlantedGridSetup.java`,
+  `PlantedPredicateRole.java`, `planted-components-view.xml`), where all planted problems are reported
+  and nothing else is. The throwaway project used the stubs of `src/test/java` for Vaadin and the Jmix
+  UI.
+- What `FrameAnalyzer` says beyond types. The comparison with Javassist's `Analyzer` (see "How to
+  reproduce") shows that a value is in the stack slot the analysis puts it in, by its type; it can't tell
+  two fields or variables of one type apart. Methods with `jsr` or `ret` aren't analysed, by design.
+- `this.addComponentColumn(...)` in a class that extends `DataGrid`. jmix-lint doesn't count it
+  (**Run**); what Studio's `gridKeyOf` (`gridIdOf` at the time of the review) gives for `this` wasn't checked.

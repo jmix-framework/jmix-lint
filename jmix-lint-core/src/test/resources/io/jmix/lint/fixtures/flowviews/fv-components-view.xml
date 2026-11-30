@@ -1,0 +1,139 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Checks of component content that need no component metadata. The view has no controller. -->
+<view xmlns="http://jmix.io/schema/flowui/view"
+      xmlns:maps="http://jmix.io/schema/maps/ui"
+      xmlns:board="http://jmix.io/schema/vaadin-board/ui"
+      title="Components">
+    <data>
+        <collection id="ordersDc" class="io.jmix.lint.fixtures.flowviews.FvOrder">
+            <fetchPlan extends="_base">
+                <property name="customer" fetchPlan="_base"/>
+                <property name="customer"/> <!-- expect: JmixFlowViewDescriptor -->
+                <property name="lines">
+                    <property name="product"/>
+                    <property name="order"/>
+                    <property name="product"/> <!-- expect: JmixFlowViewDescriptor -->
+                </property>
+            </fetchPlan>
+            <loader id="ordersDl" readOnly="true">
+                <query><![CDATA[select e from fv_Order e]]></query>
+            </loader>
+        </collection>
+        <collection id="customersDc" class="io.jmix.lint.fixtures.flowviews.FvCustomer">
+            <fetchPlan extends="_base"/>
+            <loader id="customersDl">
+                <query><![CDATA[select e from fv_Customer e]]></query>
+            </loader>
+        </collection>
+    </data>
+    <facets>
+        <urlQueryParameters>
+            <dataGridFilter component="ordersGrid"/>
+            <propertyFilter component="nameFilter"/>
+            <pagination component="ordersGrid"/> <!-- expect: JmixFlowViewDescriptor -->
+            <genericFilter component="missingFilter"/> <!-- expect: JmixFlowViewDescriptor -->
+        </urlQueryParameters>
+    </facets>
+    <layout>
+        <propertyFilter id="nameFilter" dataLoader="customersDl" property="name" operation="CONTAINS"/>
+        <dataGrid id="ordersGrid" dataContainer="ordersDc">
+            <columns>
+                <column property="number"/>
+                <column property="number"/> <!-- expect: JmixFlowViewDescriptor -->
+                <column key="total" property="number"/>
+                <column key="total"/> <!-- expect: JmixFlowViewDescriptor -->
+                <column property="customer" editable="true"/> <!-- expect: JmixFlowViewDescriptor -->
+            </columns>
+        </dataGrid>
+        <dataGrid id="customersGrid" dataContainer="customersDc">
+            <columns>
+                <column property="name" editable="true"/>
+                <column property="age"/>
+            </columns>
+            <emptyStateComponent> <!-- expect: JmixFlowViewDescriptor -->
+                <span id="noCustomers" text="No customers"/>
+                <button id="createCustomerBtn"/>
+            </emptyStateComponent>
+        </dataGrid>
+        <card id="levelCard"
+              titleHeadingLevel="7"/> <!-- expect: JmixFlowViewDescriptor -->
+        <card id="titledCard"
+              title="Orders"> <!-- expect: JmixFlowViewDescriptor -->
+            <title>
+                <span text="Orders"/>
+            </title>
+        </card>
+        <card id="headerCard"
+              subtitle="All orders"> <!-- expect: JmixFlowViewDescriptor -->
+            <header>
+                <span text="Header"/>
+            </header>
+            <title> <!-- expect: JmixFlowViewDescriptor -->
+                <span text="Title"/>
+            </title>
+        </card>
+        <card id="plainCard" title="Orders" subtitle="All orders" titleHeadingLevel="3"/>
+        <tabSheet id="detailsTabSheet">
+            <tab id="tooltipTab">
+                <button id="tooltipTabBtn"/>
+                <tooltip text="Details"/>
+            </tab>
+            <tab id="crowdedTab"> <!-- expect: JmixFlowViewDescriptor -->
+                <button id="firstCrowdedBtn"/>
+                <button id="secondCrowdedBtn"/>
+            </tab>
+        </tabSheet>
+        <formLayout id="asideForm" labelsPosition="ASIDE">
+            <textField id="nameField"/> <!-- expect: JmixFlowViewDescriptor -->
+            <formItem>
+                <textField id="ageField"/>
+            </formItem>
+            <responsiveSteps>
+                <responsiveStep minWidth="0" columns="1"/>
+            </responsiveSteps>
+        </formLayout>
+        <formLayout id="stepsForm">
+            <responsiveSteps>
+                <responsiveStep minWidth="40em" columns="2" labelsPosition="ASIDE"/>
+            </responsiveSteps>
+            <textField id="numberField"/> <!-- expect: JmixFlowViewDescriptor -->
+        </formLayout>
+        <formLayout id="fixedForm" maxColumns="3"/> <!-- expect: JmixFlowViewDescriptor -->
+        <formLayout id="autoForm" autoResponsive="true" maxColumns="3"/>
+        <board:board id="board">
+            <board:boardRow> <!-- expect: JmixFlowViewDescriptor -->
+                <span id="boardSpan1"/>
+                <span id="boardSpan2"/>
+                <span id="boardSpan3"/>
+                <span id="boardSpan4"/>
+                <span id="boardSpan5"/>
+            </board:boardRow>
+            <board:boardRow>
+                <span id="boardSpan6"/>
+            </board:boardRow>
+        </board:board>
+        <dropdownButton id="actionsBtn">
+            <items>
+                <textItem id="first" text="First"/>
+                <textItem id="first" text="Again"/> <!-- expect: JmixFlowViewDescriptor -->
+            </items>
+        </dropdownButton>
+        <dropdownButton id="moreActionsBtn">
+            <items>
+                <textItem id="first" text="First"/>
+            </items>
+        </dropdownButton>
+        <genericFilter id="ordersFilter" dataLoader="ordersDl">
+            <configurations>
+                <configuration id="byNumber" name="By number"/>
+                <configuration id="byNumber" name="Again"/> <!-- expect: JmixFlowViewDescriptor -->
+            </configurations>
+        </genericFilter>
+        <maps:geoMap id="map">
+            <maps:layers>
+                <maps:tileLayer id="tiles"/>
+                <maps:vectorLayer id="tiles"/> <!-- expect: JmixFlowViewDescriptor -->
+            </maps:layers>
+        </maps:geoMap>
+    </layout>
+</view>
