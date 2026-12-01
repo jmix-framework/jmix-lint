@@ -169,7 +169,8 @@ also means that:
 
 - a run that fails on findings doesn't repeat the analysis next time (a failed task is never up to date);
 - `failOnSeverity` and `ignoreFailures` aren't inputs of the analysis, so changing them doesn't rerun it;
-- the planned root report (see "Multi-module builds") can consume the modules' analysis output.
+- a combined report at the root, if it comes (see "Multi-module builds"), can consume the modules' analysis
+  output.
 
 `jmixLint` reads the report with Groovy's `JsonSlurper`, which comes with Gradle, so the plugin still
 bundles no JSON library. Checked on Gradle 8.14.3 (Groovy 3) and 9.8.2 (Groovy 4).
@@ -228,18 +229,28 @@ Decided (2026-11-11): **one task and one report per module**, with paths that ma
 - Agents run `./gradlew jmixLint --continue` (without `--continue`, the first failing module hides
   the others) and read `**/build/reports/jmix-lint/jmix-lint.json`.
 
-Planned, before the first project-wide rule:
+Decided (2026-12-01): **project-wide rules compare the module with its compile classpath**, as Studio
+compares a file with its module's resolve scope: the module, the modules it depends on and the libraries.
 
-- **Combined report.** A root task merges the module reports into `build/reports/jmix-lint/` at the
-  root (one SARIF run with root-relative paths). Modules publish their reports as outgoing variants and
-  the root resolves them, like Gradle's `test-report-aggregation` and `jacoco-report-aggregation`
-  plugins. Reaching into other modules' source sets from the root would break the configuration cache
-  and isolated projects.
-- **Project-wide rules in two phases.** Some Studio checks span the whole project: unique entity and
-  table names, role codes, menu items pointing to views in other modules. Checked per module, a
-  duplicate is reported twice, once or not at all depending on which module depends on which. Instead,
-  each module task also writes a small summary (entity and table names, view ids, role codes, menu
-  items), and the root task runs the project-wide rules on the merged summaries.
+- `jmixLintAnalyze` scans the compile classpath for the classes the rules need (`ClasspathIndex`, see
+  "Rules"). The plugin also passes the entries of the compile classpath that are other modules of the
+  build (its project dependencies), so that a rule can tell them from libraries, as Studio's
+  `JmixReplaceEntityInSameProject` does with its modules' `isApplication`. Each comes with the module it
+  belongs to, so a module's Java and Kotlin (or Groovy) class directories count as one module. Their
+  resources directories are passed too: Gradle puts a module of the build on the compile classpath as its
+  class directories only, and the rules that read add-ons' resources (`module.properties`, menus) read
+  those modules' resources the same way.
+- A duplicate between two modules is reported in the module that depends on the other, which is what
+  Studio does: the other module's resolve scope doesn't include the first. Modules that don't depend on
+  each other aren't compared, in either tool. Studio's releases compare the table names of all modules of
+  the project, and look for the entity that `@ReplaceEntity` names among them; this dates from Studio's
+  single-module projects, and its `feature/jmix-lint` branch searches the module's scope there too
+  (2026-12-01).
+- The combined report at the root and the project-wide rules on merged module summaries, planned on
+  2026-11-11, aren't built. They would find more than Studio (modules that don't depend on each other).
+  A combined report for its own sake (one SARIF file for the build) can still come later: modules would
+  publish their reports as outgoing variants and the root would resolve them, like Gradle's
+  `test-report-aggregation` plugin.
 - Composite projects (several builds joined with `includeBuild`) are out of scope for now: each
   included build runs its own `jmixLint`.
 
@@ -321,6 +332,16 @@ How a rule is built:
   lambda to a class, and one that captures nothing to a singleton). Method references aren't followed: the
   method they name has a body of its own. `EnclosingMethods` goes the other way: the method a lambda body
   or a method of an anonymous class is written in.
+- Rules that compare the module with other modules and libraries read `context.classpathIndex`
+  (`ClasspathIndex`), usually through `scopeClasses(annotation)`, `scopeSubclasses(className)` and
+  `scopeEntities()` (`jmix/ScopeClasses.kt`): the module's classes first, then those of the compile
+  classpath in its order, each class name once, and for each whether it is in another module of the build.
+  The index reads every class file of the classpath once, jars and class directories, in parallel: its
+  constant pool, which tells the class's name, its superclass and whether it names one of the indexed
+  annotations (`CLASSPATH_INDEX_ANNOTATIONS`), and the class's annotations only when it does. It is built
+  on first use. On the planted `jmix-crm` copy (387 entries, 112,000 classes) it takes about a second.
+  A class file that can't be read, such as one cut short, is skipped; the rest of its jar or directory is
+  indexed.
 - Generic supertypes are resolved with `ProjectClasses.typeArguments`, through intermediate generic
   interfaces such as `UuidEntityRepository<T> extends JmixDataRepository<T, UUID>`.
 - Resources are read through `context.resources` (`ProjectResources`): XML with the line and column of
@@ -451,6 +472,42 @@ constructors and, for Lombok, the source:
   the limit from the database in the datasource URL. A project that changed the limit in Studio sets the
   same values in `dbNameLengths`.
 
+Entities compared with those of the module's compile classpath (see "How a rule is built" and
+"Multi-module builds"):
+
+| Rule | Checks |
+|---|---|
+| `JmixUniqueEntityName` | `@JmixEntity` or `@Entity` name that another entity of the module, the modules it depends on or the libraries declares |
+| `JmixUniqueTableName` | `@Table` name that another entity of the same data store, in the module, the modules it depends on or the libraries, has as its table |
+| `JmixReplaceEntityInSameProject` | `@ReplaceEntity` naming an entity of an application module of the build (one with a `@SpringBootApplication` class): the module itself, or a module it depends on |
+| `JmixUnknownPropertyDatatype` | `@PropertyDatatype` id that no `@DatatypeDef` class of the module, the modules it depends on or the libraries has |
+
+- An entity that declares the same name in `@JmixEntity` and `@Entity` names one entity. Studio's
+  releases count both annotations and report such an entity alone as a duplicate; its `feature/jmix-lint`
+  branch counts the name once (2026-12-01).
+- The table of an entity without `@Table` follows JPA inheritance: its entity name, for a JPA entity whose
+  nearest parent entity is stored with `JOINED` or `TABLE_PER_CLASS`, or that has none; none for a
+  `SINGLE_TABLE` child, which is stored in its root's table. Only entities with `@Table` are reported, at
+  its `name`, as in Studio.
+- Table names that aren't quoted are compared ignoring case, as databases fold them to one case; a quoted
+  name (with `"`, `'` or `` ` ``) is the same only with the same spelling. Studio's releases compare the
+  names with their case; its `feature/jmix-lint` branch ignores it the same way (2026-12-01).
+- An entity isn't compared with its own parents and children: an entity that replaces another
+  (`@ReplaceEntity`) is stored in its table by design. Studio's releases report the replaced entity then,
+  as `EntityUtil.getTable` gives the replacing one the replaced one's `@Table`; its `feature/jmix-lint`
+  branch skips the entity's hierarchy too (2026-12-01). Neither tool reports a `JOINED` child that names
+  its parent's table in `@Table`, which is rare.
+- Table names are compared with the entities of the module, the modules it depends on and the libraries,
+  as Studio's `feature/jmix-lint` branch does (2026-12-01); its releases compare the entities of all
+  modules of the project, not libraries. Data stores are compared by name: `@Store`, else `main` for a JPA
+  entity, as Jmix assigns them. Studio compares its data store objects.
+- The entity that `@ReplaceEntity` names is looked up in the module and the modules it depends on, not in
+  libraries: replacing an add-on's entity is what the annotation is for. Studio's `feature/jmix-lint`
+  branch does the same (2026-12-01): there a library class belongs to the module that uses it, so with the
+  libraries in scope an add-on entity would count as one of the application's. Its releases search all
+  modules of the project.
+- An empty `@PropertyDatatype` id means no datatype, as in Jmix, and isn't reported.
+
 Application code, from signatures and method bodies:
 
 | Rule | Checks |
@@ -512,6 +569,9 @@ Design-time security roles (resource role interfaces and their policy annotation
 | `JmixDesignTimeRoleExcessPermission` | `"*"` listed with other values in `@MenuPolicy`, `@ViewPolicy` (`@ScreenPolicy`), `@SpecificPolicy` or `@EntityAttributePolicy` |
 | `JmixDesignTimeRoleScreenPolicy` | View menu item granted by `@MenuPolicy` whose view the role's `@ViewPolicy` annotations, its own or inherited, don't grant |
 | `JmixDataLoadInRowLevelPredicate` | Data load in a `@PredicateRowLevelPolicy` method of a `@RowLevelRole` interface, the lambdas and anonymous classes written in it included |
+| `JmixDesignTimeRoleDuplicatedCode` | Resource role whose `code` another resource role of the module, the modules it depends on or the libraries has |
+| `JmixDesignTimeRoleDuplicatedName` | The same for the role's `name` |
+| `JmixDesignTimeRoleAbsentScreenInspection` | The role's own `@MenuPolicy` naming a menu item that doesn't exist, or a view item whose view doesn't exist; its own `@ViewPolicy` naming a view that doesn't exist |
 
 - A data load is a call, as Studio's `DataLoadCallInspection.isDataLoadCall` recognizes it, of a
   `load...` method of `DataManager` or `UnconstrainedDataManager`, or of a method of a
@@ -520,13 +580,23 @@ Design-time security roles (resource role interfaces and their policy annotation
   of those (`jmix/DataLoads.kt`). The predicate is usually a lambda
   returned by the method, so its body is read with `bodyInstructions`. A Kotlin interface compiles the
   body of a method with a default to its `$DefaultImpls` class, which is read instead.
+- The duplicated code and name compare resource roles only, as Studio does in effect (it reads the
+  attribute of `@ResourceRole`, which a row-level role doesn't have). The finding names the first other
+  role: the module's own, then the classpath's.
+- `JmixDesignTimeRoleAbsentScreenInspection` follows Studio's aggregated menu model: the menu files of
+  the module and of the add-ons, and the items Jmix generates for the views of entity templates
+  (`@ListViewTemplate`, `@DetailViewTemplate` with `parentMenu`, Jmix 3.0 and later). A menu id that names
+  a view item (`id` or `view`) needs its view; otherwise any item or submenu with that `id` or `view`, or
+  without either a bean item `bean#beanMethod`, will do. Views are the `@ViewController` classes of the
+  module and its classpath, the fragments there by their simple class name, as Studio's view loader lists
+  them, and the template views (`viewId`, else the entity name with `.list` or `.detail`). `*` is skipped.
 - Policy annotations are read from the role's own methods: written once, or repeated, which the
   compiler puts in the `...Container` annotation. Only Flow UI's (`io.jmix.securityflowui`) are read:
   Classic UI's `@ScreenPolicy` and `io.jmix.securityui.role.annotation.MenuPolicy` are out of scope.
 - `JmixDesignTimeRoleScreenPolicy` looks the menu items up in the menu configuration files of the
   module, and in those of the Jmix modules on the compile classpath (add-ons such as
-  `jmix-security-flowui` or `jmix-reports-flowui`), which their `module.properties` name in
-  `jmix.ui.menu-config`. Studio reads the same files through `CommonMenuLoader`. A menu id that isn't
+  `jmix-security-flowui` or `jmix-reports-flowui`, and the modules of the build it depends on), which
+  their `module.properties` name in `jmix.ui.menu-config`. Studio reads the same files through `CommonMenuLoader`. A menu id that isn't
   found is skipped, as in Studio. A view granted by class (`@ViewPolicy(viewClasses)`) counts by the
   id Jmix infers for it (`ViewDescriptorUtils.getInferredViewId`): the `value` of its `@ViewController`,
   else its `id`, else the class name after the last dot (`Outer$Inner` for a nested class).
@@ -544,14 +614,14 @@ Reports:
 
 | Rule | Checks |
 |---|---|
-| `JmixDesignTimeReports` | `@ReportDef` classes: report code; one root `@BandDef`, declared first; band names and parents; streaming bands (one, first level, horizontal, no children, one SQL or JPQL data set); at least one `@TemplateDef`, unique codes, one default; unique input parameter aliases; delegate methods public, non-abstract, without parameters |
+| `JmixDesignTimeReports` | `@ReportDef` classes: report code, unique among the reports of the module, the modules it depends on and the libraries; one root `@BandDef`, declared first; band names and parents; streaming bands (one, first level, horizontal, no children, one SQL or JPQL data set); at least one `@TemplateDef`, unique codes, one default; unique input parameter aliases; delegate methods public, non-abstract, without parameters |
 
 - Findings point where Studio's do: at the attribute that is wrong (`parent`, `streaming`, `orientation`,
   `dataSets`, `code`, `isDefault`, `alias`), else at the annotation or the class. Repeated annotations
   are told apart by their position in the source (`LintContext.locateAnnotation` with an index), and
   attributes by `SourceAnnotation.namedArguments`.
-- Studio's check that a report code is unique compares the report classes of the whole project and
-  isn't ported.
+- A duplicated report code is reported at the class, with the first other report class that has it: the
+  module's own, then the classpath's.
 
 Flow UI views:
 
@@ -560,7 +630,7 @@ Flow UI views:
 | `TransactionalAnnotationUsageInspection` | `@Transactional` on a view or fragment controller or its methods |
 | `JmixIncorrectCreateGuiComponent` | `new` of an `io.jmix.*` class that extends Vaadin's `Component` |
 | `JmixFlowThemeUtilityClasses` | String field of a `@ThemeUtilityClasses` class that isn't `public static final` |
-| `JmixFlowViewController` | Only the duplicated `@Route` value check, within the module |
+| `JmixFlowViewController` | Only the duplicated `@Route` value check: a view or fragment controller of the module whose route another one of the module, the modules it depends on or the libraries has |
 | `JmixUiControllerClassAnnotations` | `@EditedEntityContainer` or `@LookupComponent` naming an id the descriptor doesn't have, or on a class that isn't a view or fragment |
 | `JmixInvalidEventHandler` | `@Subscribe` method outside a view or fragment, with a return value, without a single event parameter, or whose target id the descriptor doesn't have or puts in a lazy tab; not the event type the component expects |
 | `JmixTooManyComponentRenderersInGrid` | More than three `ComponentRenderer`s for one grid in one source file |
@@ -702,8 +772,16 @@ Known differences from Studio:
 - `JmixUnusedSaveResult` also reports a dropped result in a lambda whose interface returns nothing, such
   as `forEach(e -> dataManager.save(e))` or Kotlin's `forEach { dataManager.save(it) }`. Studio treats
   the last expression of a lambda as used, but the reload is wasted just the same.
-- `JmixFlowViewController` compares routes within the module only, and ignores `@Route` without a value.
-  Studio also compares with views of dependencies; the fragment type check isn't implemented.
+- `JmixFlowViewController` ignores `@Route` without a value; the fragment type check isn't implemented.
+- A view's id is the one Jmix infers (`@ViewController` `value`, else `id`, else the class name). Studio's
+  `FlowViewControllerService.getId` has no class name fallback, so for a view without an explicit id
+  Studio's `JmixDesignTimeRoleAbsentScreenInspection` reports a role that names it.
+- The classpath rules check every class of the module; Studio's entity name check looks at the top-level
+  classes of a file.
+- Studio's `EntityUtil.getTable` gives an entity without `@Table` that replaces its parent the parent's
+  `@Table`, whatever the inheritance strategy. With `JOINED` or `TABLE_PER_CLASS` JPA stores it in a table
+  named after the entity, as jmix-lint has it, so jmix-lint reports a `@Table` with that entity name and
+  Studio doesn't. Studio's method is shared with its database tools and isn't changed.
 - `JmixDuplicatedMenuItem` checks each menu file on its own. Studio merges the files listed in
   `jmix.ui.menu-config`. Items without an id, view or bean (for example `class` items) aren't
   compared; Studio groups them all under an empty identifier.
@@ -769,13 +847,6 @@ Known differences from Studio:
   top-level classes of a file only.
 - `JmixInvalidEventHandler` skips a parameter type whose class hierarchy isn't on the classpath; Studio
   reports an unresolved type.
-
-### Remaining data model inspections
-
-These need the entities of the whole project and its libraries. They wait for a plan:
-`JmixUniqueEntityName`, `JmixUniqueTableName` (grouped by data store), `JmixUnknownPropertyDatatype`
-(`@DatatypeDef` ids in jars), `JmixReplaceEntityInSameProject` (which classpath entries are modules of
-the project).
 
 All Studio inspections that are candidates, with effort and migration notes, are listed in
 [INSPECTIONS.md](INSPECTIONS.md).

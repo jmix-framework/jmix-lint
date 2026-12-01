@@ -26,6 +26,7 @@ object Jmix {
     const val DELETED_DATE = "io.jmix.core.annotation.DeletedDate"
     const val JMIX_EMBEDDED = "io.jmix.core.entity.annotation.JmixEmbedded"
     const val DATATYPE_DEF = "io.jmix.core.metamodel.annotation.DatatypeDef"
+    const val PROPERTY_DATATYPE = "io.jmix.core.metamodel.annotation.PropertyDatatype"
     const val FILE_REF = "io.jmix.core.FileRef"
 
     /** Lazy-loading collections for to-many attributes: since Jmix 2.5, and before. */
@@ -100,6 +101,8 @@ object FlowUi {
     const val EDITED_ENTITY_CONTAINER = "io.jmix.flowui.view.EditedEntityContainer"
     const val LOOKUP_COMPONENT = "io.jmix.flowui.view.LookupComponent"
     const val SUPPLY = "io.jmix.flowui.view.Supply"
+    const val LIST_VIEW_TEMPLATE = "io.jmix.flowui.view.template.ListViewTemplate"
+    const val DETAIL_VIEW_TEMPLATE = "io.jmix.flowui.view.template.DetailViewTemplate"
 
     /** `io.jmix.flowui.themes` up to Jmix 2.x, `io.jmix.flowui.theme` since 3.0. */
     val THEME_UTILITY_CLASSES = arrayOf("io.jmix.flowui.theme.ThemeUtilityClasses", "io.jmix.flowui.themes.ThemeUtilityClasses")
@@ -140,6 +143,16 @@ object Security {
     const val ROW_LEVEL_ROLE = "io.jmix.security.role.annotation.RowLevelRole"
     const val PREDICATE_ROW_LEVEL_POLICY = "io.jmix.security.role.annotation.PredicateRowLevelPolicy"
 }
+
+/**
+ * The annotations of the classes on the compile classpath that rules compare the module's classes with
+ * ([io.jmix.lint.core.LintContext.classpathIndex]).
+ */
+val CLASSPATH_INDEX_ANNOTATIONS: Set<String> = setOf(
+    Jmix.JMIX_ENTITY, *Jpa.ENTITY, Jmix.DATATYPE_DEF, Security.RESOURCE_ROLE, Security.ROW_LEVEL_ROLE,
+    Reports.REPORT_DEF, FlowUi.VIEW_CONTROLLER, FlowUi.LIST_VIEW_TEMPLATE, FlowUi.DETAIL_VIEW_TEMPLATE,
+    Vaadin.ROUTE, Spring.SPRING_BOOT_APPLICATION,
+)
 
 /** Report definitions in code: annotations of `jmix-reports`. */
 object Reports {

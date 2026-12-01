@@ -150,6 +150,227 @@ class JmixLintPluginFunctionalTest {
     }
 
     @Test
+    fun `compares the module with the modules of the build it depends on`() {
+        val jakartaPersistence = System.getProperty("jmixLint.jakartaPersistenceVersion")
+        projectDir.resolve("settings.gradle").writeText("rootProject.name = 'sample'\ninclude 'core', 'app'\n")
+        projectDir.resolve("build.gradle").writeText("")
+        fun module(name: String, plugin: String, dependencies: String) =
+            projectDir.resolve("$name/build.gradle").apply {
+                parentFile.mkdirs()
+                writeText(
+                    """
+                    plugins {
+                        id '$plugin'
+                        id 'io.jmix.lint'
+                    }
+
+                    repositories { mavenCentral() }
+                    dependencies {
+                        $dependencies
+                    }
+                    """.trimIndent()
+                )
+            }
+        module("core", "java-library", "api 'jakarta.persistence:jakarta.persistence-api:$jakartaPersistence'")
+        module("app", "java", "implementation project(':core')")
+        projectDir.resolve("core/src/main/java/io/jmix/core/metamodel/annotation/JmixEntity.java").apply {
+            parentFile.mkdirs()
+            writeText(
+                "package io.jmix.core.metamodel.annotation;\n\n" +
+                    "@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)\n" +
+                    "public @interface JmixEntity {\n}\n"
+            )
+        }
+        fun entity(module: String, name: String) =
+            projectDir.resolve("$module/src/main/java/com/company/$module/$name.java").apply {
+                parentFile.mkdirs()
+                writeText(
+                    """
+                    package com.company.$module;
+
+                    import io.jmix.core.metamodel.annotation.JmixEntity;
+                    import jakarta.persistence.Entity;
+                    import jakarta.persistence.Id;
+                    import jakarta.persistence.Table;
+
+                    @JmixEntity
+                    @Entity
+                    @Table(name = "ORDERS")
+                    public class $name {
+                        @Id
+                        private Long id;
+                    }
+                    """.trimIndent()
+                )
+            }
+        entity("core", "Order")
+        entity("app", "Purchase")
+
+        val result = runner("jmixLint", "--configuration-cache").build()
+
+        // The table of the core module's entity, a project dependency of app; core doesn't see app's
+        assertTrue(
+            result.output.contains(
+                "app/src/main/java/com/company/app/Purchase.java:10:15: WARNING [JmixUniqueTableName] Entity with the " +
+                    "same table name already exists"
+            )
+        ) { result.output }
+        assertFalse(result.output.contains("core/src/main/java/com/company/core/Order.java:10:15")) { result.output }
+    }
+
+    @Test
+    fun `reads the menus and application classes of the modules of the build it depends on`() {
+        val jakartaPersistence = System.getProperty("jmixLint.jakartaPersistenceVersion")
+        projectDir.resolve("settings.gradle").writeText("rootProject.name = 'sample'\ninclude 'web', 'app'\n")
+        projectDir.resolve("build.gradle").writeText("")
+        // Groovy stands in for Kotlin: a module with two class directories, without a plugin to download
+        projectDir.resolve("web/build.gradle").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                plugins {
+                    id 'groovy'
+                    id 'java-library'
+                    id 'io.jmix.lint'
+                }
+
+                repositories { mavenCentral() }
+                dependencies {
+                    implementation localGroovy()
+                    api 'jakarta.persistence:jakarta.persistence-api:$jakartaPersistence'
+                }
+                """.trimIndent()
+            )
+        }
+        projectDir.resolve("app/build.gradle").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                plugins {
+                    id 'java'
+                    id 'io.jmix.lint'
+                }
+
+                repositories { mavenCentral() }
+                dependencies { implementation project(':web') }
+                """.trimIndent()
+            )
+        }
+        fun source(path: String, text: String) = projectDir.resolve(path).apply {
+            parentFile.mkdirs()
+            writeText(text.trimIndent() + "\n")
+        }
+        fun stub(name: String, target: String, members: String = "") {
+            val packageName = name.substringBeforeLast('.')
+            source(
+                "web/src/main/java/${name.replace('.', '/')}.java",
+                """
+                package $packageName;
+
+                @java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)
+                @java.lang.annotation.Target(java.lang.annotation.ElementType.$target)
+                public @interface ${name.substringAfterLast('.')} {
+                    $members
+                }
+                """,
+            )
+        }
+        stub("io.jmix.core.metamodel.annotation.JmixEntity", "TYPE")
+        stub("io.jmix.core.entity.annotation.ReplaceEntity", "TYPE", "Class<?> value();")
+        stub("io.jmix.security.role.annotation.ResourceRole", "TYPE", "String name(); String code();")
+        stub("io.jmix.securityflowui.role.annotation.MenuPolicy", "METHOD", "String[] menuIds();")
+        stub("org.springframework.boot.autoconfigure.SpringBootApplication", "TYPE")
+        source(
+            "web/src/main/groovy/com/company/web/WebApplication.groovy",
+            """
+            package com.company.web
+
+            import org.springframework.boot.autoconfigure.SpringBootApplication
+
+            @SpringBootApplication
+            class WebApplication {
+            }
+            """,
+        )
+        source(
+            "web/src/main/java/com/company/web/WebCustomer.java",
+            """
+            package com.company.web;
+
+            import io.jmix.core.metamodel.annotation.JmixEntity;
+            import jakarta.persistence.Entity;
+            import jakarta.persistence.Id;
+
+            @JmixEntity
+            @Entity
+            public class WebCustomer {
+                @Id
+                private Long id;
+            }
+            """,
+        )
+        source("web/src/main/resources/com/company/web/module.properties", "jmix.ui.menu-config = com/company/web/menu.xml")
+        source(
+            "web/src/main/resources/com/company/web/menu.xml",
+            """
+            <menu-config xmlns="http://jmix.io/schema/flowui/menu">
+                <menu id="webMenu" title="Web">
+                    <item id="webItem" bean="webBean" beanMethod="run" title="Run"/>
+                </menu>
+            </menu-config>
+            """,
+        )
+        source(
+            "app/src/main/java/com/company/app/AppRole.java",
+            """
+            package com.company.app;
+
+            import io.jmix.security.role.annotation.ResourceRole;
+            import io.jmix.securityflowui.role.annotation.MenuPolicy;
+
+            @ResourceRole(name = "App", code = "app")
+            public interface AppRole {
+                @MenuPolicy(menuIds = {"webMenu", "webItem", "missingItem"})
+                void menus();
+            }
+            """,
+        )
+        source(
+            "app/src/main/java/com/company/app/AppCustomer.java",
+            """
+            package com.company.app;
+
+            import com.company.web.WebCustomer;
+            import io.jmix.core.entity.annotation.ReplaceEntity;
+            import io.jmix.core.metamodel.annotation.JmixEntity;
+            import jakarta.persistence.Entity;
+
+            @JmixEntity
+            @Entity
+            @ReplaceEntity(WebCustomer.class)
+            public class AppCustomer extends WebCustomer {
+            }
+            """,
+        )
+
+        val result = runner(":app:jmixLint", "--configuration-cache").build()
+
+        // The menu of web is in its resources, not on app's compile classpath
+        assertTrue(
+            result.output.contains("[JmixDesignTimeRoleAbsentScreenInspection] Menu item missingItem does not exist.")
+        ) { result.output }
+        assertFalse(result.output.contains("Menu item webMenu does not exist.")) { result.output }
+        assertFalse(result.output.contains("Menu item webItem does not exist.")) { result.output }
+        // web's application class is in its Groovy class directory, the entity in its Java one
+        assertTrue(
+            result.output.contains(
+                "app/src/main/java/com/company/app/AppCustomer.java:10:1: WARNING [JmixReplaceEntityInSameProject] " +
+                    "Entity should not replace an entity from the same project"
+            )
+        ) { result.output }
+    }
+
+    @Test
     fun `subprojects take the name length limits of the root project`() {
         val jakartaPersistence = System.getProperty("jmixLint.jakartaPersistenceVersion")
         projectDir.resolve("settings.gradle").writeText("rootProject.name = 'sample'\ninclude 'core'\n")

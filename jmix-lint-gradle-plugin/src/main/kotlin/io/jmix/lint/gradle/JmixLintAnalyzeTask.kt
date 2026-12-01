@@ -55,6 +55,23 @@ abstract class JmixLintAnalyzeTask : DefaultTask() {
     @get:Classpath
     abstract val compileClasspath: ConfigurableFileCollection
 
+    /** The entries of [compileClasspath] that are other modules of the build. */
+    @get:Classpath
+    abstract val projectClasspath: ConfigurableFileCollection
+
+    /**
+     * The module each entry of [projectClasspath] belongs to, by absolute path: a module with Java and Kotlin has
+     * a class directory for each. Derived from the entries, so not part of the cache key.
+     */
+    @get:Internal
+    abstract val projectClasspathModules: MapProperty<String, String>
+
+    /** The resource directories of the modules in [projectClasspath], which the compile classpath doesn't have. */
+    @get:InputFiles
+    @get:IgnoreEmptyDirectories
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val projectResources: ConfigurableFileCollection
+
     @get:Input
     abstract val disabledRules: SetProperty<String>
 
@@ -85,6 +102,9 @@ abstract class JmixLintAnalyzeTask : DefaultTask() {
             sourceDirs = sourceDirs.existingPaths(),
             resourceDirs = resourceDirs.existingPaths(),
             classpath = compileClasspath.existingPaths(),
+            projectClasspath = projectClasspath.existingPaths(),
+            projectClasspathModules = projectClasspathModules.get().mapKeys { Path.of(it.key) },
+            projectResources = projectResources.existingPaths(),
             module = modulePath.get(),
             moduleDir = moduleDirectory.get(),
             dbNameLengths = dbNameLengths.get(),
@@ -92,7 +112,10 @@ abstract class JmixLintAnalyzeTask : DefaultTask() {
         logger.info(
             "Jmix Lint: ${context.classes.names.size} project classes, using Javassist ${ProjectClasses.libraryVersion}"
         )
+        val start = System.nanoTime()
         val result = LintEngine(BuiltInRules.all).run(context, disabledRules.get())
+        logger.info("Jmix Lint: rules ran in ${(System.nanoTime() - start) / 1_000_000} ms")
+        context.classpathIndex.summary?.let { logger.info("Jmix Lint: classpath index of $it") }
 
         val reportsPath = reportsDir.get().asFile.toPath()
         Files.createDirectories(reportsPath)

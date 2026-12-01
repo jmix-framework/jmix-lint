@@ -1,6 +1,7 @@
 package io.jmix.lint.core
 
 import io.jmix.lint.core.bytecode.ClassInfo
+import io.jmix.lint.core.bytecode.ClasspathIndex
 import io.jmix.lint.core.bytecode.FieldStore
 import io.jmix.lint.core.bytecode.Instruction
 import io.jmix.lint.core.bytecode.LambdaCreation
@@ -11,6 +12,7 @@ import io.jmix.lint.core.bytecode.ObjectCreation
 import io.jmix.lint.core.bytecode.ProjectClasses
 import io.jmix.lint.core.bytecode.StaticFieldRead
 import io.jmix.lint.core.bytecode.ValueSource
+import io.jmix.lint.core.jmix.CLASSPATH_INDEX_ANNOTATIONS
 import io.jmix.lint.core.resource.ProjectResources
 import io.jmix.lint.core.resource.ResourceFile
 import io.jmix.lint.core.resource.XmlElement
@@ -25,6 +27,9 @@ import java.nio.file.Path
  *
  * [classesDirs] hold the module's own classes as compiled, before entity enhancement.
  * [classpath] holds dependencies, including other modules; entity classes there are already enhanced.
+ * [projectClasspath] are the entries of [classpath] that are other modules of the same Gradle build, and
+ * [projectClasspathModules] tells which module each belongs to. [projectResources] are the resource directories
+ * of those modules, which the compile classpath doesn't have.
  *
  * @property module Gradle path of the module, e.g. `:core`; `:` for the root project
  * @property moduleDir the module's directory relative to the root project, with `/` separators;
@@ -36,6 +41,9 @@ class LintContext(
     val sourceDirs: List<Path> = emptyList(),
     val resourceDirs: List<Path> = emptyList(),
     val classpath: List<Path> = emptyList(),
+    val projectClasspath: List<Path> = emptyList(),
+    val projectClasspathModules: Map<Path, String> = emptyMap(),
+    val projectResources: List<Path> = emptyList(),
     val module: String = ":",
     val moduleDir: String = "",
     /** The longest table, index and column names per data store; see [dbNameLengthLimit]. */
@@ -50,6 +58,11 @@ class LintContext(
 
     /** Created on first use; one per run. */
     val classes: ProjectClasses by lazy { ProjectClasses(classesDirs, classpath) }
+
+    /** The annotated classes of [classpath] that rules compare the module's classes with; created on first use. */
+    val classpathIndex: ClasspathIndex by lazy {
+        ClasspathIndex(classpath, projectClasspath, CLASSPATH_INDEX_ANNOTATIONS, projectClasspathModules)
+    }
 
     val sources: SourceLocator by lazy { SourceLocator(sourceDirs) }
 

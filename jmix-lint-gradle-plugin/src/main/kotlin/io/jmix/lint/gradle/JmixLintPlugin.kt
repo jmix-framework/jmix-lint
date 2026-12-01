@@ -4,6 +4,9 @@ import io.jmix.lint.core.Severity
 import io.jmix.lint.core.report.JsonReporter
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.attributes.LibraryElements
+import org.gradle.api.attributes.Usage
 import org.gradle.api.plugins.JavaPlugin
 import org.gradle.api.plugins.JavaPluginExtension
 import org.gradle.api.tasks.SourceSet
@@ -63,6 +66,38 @@ class JmixLintPlugin : Plugin<Project> {
                 main.resources.srcDirs.filterNot { it.toPath().startsWith(generated) }
             })
             compileClasspath.from(main.compileClasspath)
+            // The entries of the compile classpath that are other modules of this build: some rules compare
+            // the module with the project's own modules only, as Studio does.
+            val compileClasspathConfiguration = project.configurations.named(main.compileClasspathConfigurationName)
+            projectClasspath.from(
+                compileClasspathConfiguration.map { configuration ->
+                    configuration.incoming.artifactView { componentFilter { it is ProjectComponentIdentifier } }.files
+                }
+            )
+            projectClasspathModules.set(
+                compileClasspathConfiguration.flatMap { configuration ->
+                    configuration.incoming.artifactView { componentFilter { it is ProjectComponentIdentifier } }
+                        .artifacts.resolvedArtifacts.map { artifacts ->
+                            artifacts.associate { it.file.absolutePath to it.id.componentIdentifier.displayName }
+                        }
+                }
+            )
+            // The resources of those modules, which the compile classpath doesn't have: their menus, for example.
+            // Gradle selects their runtime resources variant for the same components.
+            val objects = project.objects
+            projectResources.from(
+                compileClasspathConfiguration.map { configuration ->
+                    configuration.incoming.artifactView {
+                        withVariantReselection()
+                        lenient(true)
+                        componentFilter { it is ProjectComponentIdentifier }
+                        attributes {
+                            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, Usage.JAVA_RUNTIME))
+                            attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements::class.java, LibraryElements.RESOURCES))
+                        }
+                    }.files
+                }
+            )
             disabledRules.set(extension.disabledRules)
             dbNameLengths.set(extension.dbNameLengths)
             projectDirectory.set(project.layout.projectDirectory)

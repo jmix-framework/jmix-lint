@@ -4,7 +4,7 @@ Checks Jmix projects for common mistakes from the command line, using a subset o
 Jmix Studio inspections. Built for AI agents and CI; the same rule IDs
 as in Studio.
 
-> Status: early development. 57 rules so far, all reported as warnings; see
+> Status: early development. 64 rules so far, all reported as warnings; see
 > [docs/DESIGN.md](docs/DESIGN.md#rules) for the list.
 
 ## Usage

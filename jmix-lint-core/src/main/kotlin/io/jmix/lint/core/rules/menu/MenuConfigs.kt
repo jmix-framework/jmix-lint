@@ -26,13 +26,18 @@ internal object MenuConfigs {
 
     fun of(context: LintContext): List<XmlDocument> = context.resources.xmlDocuments(ROOT)
 
+    /** Root elements of the module's menu configuration files and of those of the add-ons ([ofLibraries]). */
+    fun withLibraries(context: LintContext): List<XmlElement> = of(context).map { it.root } + ofLibraries(context)
+
     /**
-     * Root elements of the menu configuration files of the Jmix modules on the classpath (add-ons), which
-     * name them in `jmix.ui.menu-config` of their `module.properties`, as Studio's `CommonMenuLoader` finds
-     * them. Not files of the project, so nothing is reported in them.
+     * Root elements of the menu configuration files of the Jmix modules on the classpath (add-ons) and of the
+     * modules of the build that the module depends on, which name them in `jmix.ui.menu-config` of their
+     * `module.properties`, as Studio's `CommonMenuLoader` finds them. Not files of this module, so nothing is
+     * reported in them. A module of the build is on the classpath as its class directories; its menu is in its
+     * resources ([LintContext.projectResources]).
      */
     fun ofLibraries(context: LintContext): List<XmlElement> =
-        context.classpath.flatMap { entry ->
+        (context.classpath + context.projectResources).flatMap { entry ->
             try {
                 when {
                     entry.isDirectory() -> directoryMenus(entry)

@@ -28,7 +28,9 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   like Javassist (see "Packaging" in the design doc).
 - Rules read bytecode only through `ProjectClasses` (`io.jmix.lint.core.bytecode`), method bodies
   through `ClassInfo.instructions` (with the receiver and arguments of each call, and the lambdas
-  created) or `ProjectClasses.bodyInstructions` (a method with its lambdas and anonymous classes), resources through `context.resources` (XML and `.properties` with
+  created) or `ProjectClasses.bodyInstructions` (a method with its lambdas and anonymous classes), the
+  classes of the compile classpath through `context.classpathIndex` (`scopeClasses`, `scopeSubclasses`,
+  `scopeEntities`: the module and its classpath, as Studio's resolve scope), resources through `context.resources` (XML and `.properties` with
   positions and comments), and Java/Kotlin sources through `context.sources` (`SourceLocator`, backed by
   the tokenizer and declaration outline in `io.jmix.lint.core.source`). Never use `javassist.*` or parse
   files in rules; extend those classes instead.

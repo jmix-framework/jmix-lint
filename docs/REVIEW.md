@@ -6,28 +6,33 @@ of 2026-11-25; the notes marked 2026-11-27 from the review of that day (seven co
 rules, and three Studio fixes); the notes on the fetch plan and localization rules under "Not checked by
 the review" from a second review on 2026-11-27 (three rules, and Studio's check of Flow UI descriptors);
 the notes on the Flow UI view rules from the review of 2026-11-30 (five rules, and four Studio
-inspections); the notes on the rules about method bodies and lambdas under "Not checked by the review" from
-a second review on 2026-11-30 (three rules, the analysis of the operand stack behind them, and the new checks
-of `JmixFlowViewDescriptor`). The items that were fixed (class lookup, task wiring, malformed XML, duplicate
-findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and columns,
-Kotlin data-class entities, `transient` fields, listeners in final classes; from the second review, items
-9 to 14 on the data model rules; from the third, items 15 to 21 and its smaller observations on the code
-and role rules and on Studio; from the fourth, item 22 and its smaller observations on the fetch plan
-rules; from the fifth, items 23 and 24 and two of its smaller observations on the Flow UI view rules; and
-from the sixth, items 25 to 28 and its smaller observations on the rules about method bodies and lambdas)
-are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when others are
-deleted.
+inspections); the notes on the rules about method bodies and lambdas under "Not checked by the review"
+from a second review on 2026-11-30 (three rules, the analysis of the operand stack behind them, and the
+new checks of `JmixFlowViewDescriptor`); the notes on the rules that compare the module with its compile
+classpath from the review of 2026-12-01 (seven rules, two extended ones, the classpath index behind them,
+and one Studio fix). The items that were fixed (class lookup, task wiring,
+malformed XML, duplicate findings, `saveWithoutReload()`, silent up-to-date runs, suppressions,
+declaration positions and columns, Kotlin data-class entities, `transient` fields, listeners in final
+classes; from the second review, items 9 to 14 on the data model rules; from the third, items 15 to 21
+and its smaller observations on the code and role rules and on Studio; from the fourth, item 22 and its
+smaller observations on the fetch plan rules; from the fifth, items 23 and 24 and two of its smaller
+observations on the Flow UI view rules; from the sixth, items 25 to 28 and its smaller observations
+on the rules about method bodies and lambdas; and from the seventh, items 29 and 30 and three of its
+smaller observations on the classpath rules) are described in [DESIGN.md](DESIGN.md) and not repeated
+here. Items keep their numbers when others are deleted.
 
 State of the code these notes describe: for items 6 to 8, commit `cf8b4ab` plus the split into
-`jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch of
-twelve data model rules; for the notes of 2026-11-27, commit `e80cd78` plus the uncommitted batch of seven
-rules, and Studio's `feature/jmix-lint` at `51ae128329` plus its uncommitted changes; for the fetch plan
-and localization notes, commit `1c22e2a` plus the uncommitted batch of three rules, and Studio's
+`jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch
+of twelve data model rules; for the notes of 2026-11-27, commit `e80cd78` plus the uncommitted batch of
+seven rules, and Studio's `feature/jmix-lint` at `51ae128329` plus its uncommitted changes; for the fetch
+plan and localization notes, commit `1c22e2a` plus the uncommitted batch of three rules, and Studio's
 `feature/jmix-lint` at `a9b31a265c` plus its uncommitted change; for the Flow UI view notes, commit
 `cc79717` plus the uncommitted batch of five rules, and Studio's `feature/jmix-lint` at `edcfd41dcc` plus
-its uncommitted changes; for the notes on method bodies and lambdas, commit `7cad514` plus the uncommitted
-batch of three rules, and Studio's `feature/jmix-lint` at `1988a37939`. Delete an
-item when it is fixed, and move anything decided into DESIGN.md.
+its uncommitted changes; for the notes on method bodies and lambdas, commit `7cad514` plus the
+uncommitted batch of three rules, and Studio's `feature/jmix-lint` at `1988a37939`; for the notes on the
+classpath rules, commit `455100e` plus the uncommitted batch of seven rules, and Studio's
+`feature/jmix-lint` at `b7c89359d9` plus its uncommitted change. Delete an item when it is
+fixed, and move anything decided into DESIGN.md.
 
 Each item says how it was checked:
 
@@ -97,6 +102,16 @@ there was no exception, 41 null results, all for methods with `jsr` or `ret`, an
 without a frame. Of 1.75 million values 275 had another type than expected; the hundred or so that were
 looked at have a cast between the value and the call.
 
+The review of 2026-12-01 used a build of two modules, `addon` and `app`, where `app` has
+`implementation project(':addon')`. Both had the plugin applied from the root's `buildscript` classpath
+and the real `jmix-core`, `jmix-data`, `jmix-security`, `jmix-security-flowui` and `jmix-reports` 3.0.3
+jars as `api fileTree(...)`; `@SpringBootApplication` was a stub with the real name. `--info` prints what
+the classpath index found and how long it took. The constant pool scanner was compared with Javassist's
+`ClassFile` by a small Java program on the classpath of the plugin jar: on 36,650 class files of Jmix,
+Spring, Kotlin and Groovy jars the class and superclass names were equal and no class with one of the
+indexed annotations was missed. The same program cut class files short at about 300 lengths each for
+item 30.
+
 ## 6. Documentation that no longer matches the code
 
 - **DESIGN.md, "Open questions"**: "runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules" is a data point
@@ -125,7 +140,11 @@ looked at have a cast between the value and the call.
   `FileRef` operations in `PropertyFilterWizardSupport` with `PlatformVersion.jmix_2_7_5_plus`), and on the
   rules about method bodies and lambdas (2026-11-30, uncommitted: grids by variable and getters by property
   in `TooManyColumnComponentRenderersInspection`, `addComponentColumn` in
-  `DataLoadInGridColumnRendererInspection`, `create()` and `getDataManager()` in `DataLoadCallInspection`).
+  `DataLoadInGridColumnRendererInspection`, `create()` and `getDataManager()` in `DataLoadCallInspection`), and
+  on the classpath rules (2026-12-01, uncommitted: an entity name declared in both annotations counted once
+  in `UniqueEntityNameInspection`; the module's scope, table names compared ignoring case unless quoted,
+  and the entity's own superclasses and subclasses skipped in `UniqueTableNameInspection`; the module's
+  scope in `ReplaceEntityInSameProjectInspection`).
 
 ## 7. Studio: `JmixUnusedSaveResult` on Jmix 2.0 to 2.5
 
@@ -181,6 +200,15 @@ On the Flow UI view rules and the Studio inspections they follow (review of 2026
   `invoice-list-view.xml`, `order-list-view.xml` and `payment-list-view.xml`, which have
   `<loader readOnly="true"/>` and no query, delegate or pagination. Studio's check gives the same by
   reading. Worth a look by whoever owns the project; nothing to change in the rule.
+
+On the rules that compare the module with its compile classpath (review of 2026-12-01). All **Read**
+unless marked:
+
+- **The classpath is scanned for every module, entities or not.** `UniqueEntityNameRule` and
+  `UniqueTableNameRule` ask for `scopeEntities()` before they look at the module's own entities, so the
+  index is built even for a module without any. It isn't shared between the modules of a build: each one
+  reads the same jars again. On the planted `jmix-crm` copy the scan took about 2 seconds of the 3.4 the
+  rules ran (**Run**: 112,570 classes in 387 entries); DESIGN.md says about a second.
 
 ## Not checked by the review
 
@@ -273,3 +301,23 @@ For the rules about method bodies and lambdas (second review of 2026-11-30):
   two fields or variables of one type apart. Methods with `jsr` or `ret` aren't analysed, by design.
 - `this.addComponentColumn(...)` in a class that extends `DataGrid`. jmix-lint doesn't count it
   (**Run**); what Studio's `gridKeyOf` (`gridIdOf` at the time of the review) gives for `this` wasn't checked.
+
+For the rules that compare the module with its compile classpath (review of 2026-12-01):
+
+- Studio wasn't run on a project. `UniqueEntityNameInspection`, `UniqueTableNameInspection`,
+  `ReplaceEntityInSameProjectInspection`, `UnknownPropertyDatatypeInspection`,
+  `DesignTimeRoleDuplicatedCodeInspection`, `DesignTimeRoleDuplicatedNameInspection`,
+  `DesignTimeRoleAbsentScreenInspection` with `BaseDesignTimeRoleInspection`, `EntityUtil.getTable` and
+  `DatatypeClassSearch` were compared with the rules by reading; the messages match.
+  `UniqueEntityNameInspectionTest` passed with the uncommitted fix (**Run**, JDK 25).
+- A composite build. The plugin takes the artifacts with a `ProjectComponentIdentifier`, which the
+  projects of an included build have too (**Reasoned**).
+- A Kotlin module as the project dependency, and a dependency consumed as a jar. A module with two class
+  directories is covered since by a functional test with a Groovy and Java module (2026-12-01).
+- That the tests of both repositories fail when each fix is undone, as the author of the batch reports.
+- What Studio's `FlowViewControllerService.getId` gives a view without an id, and `isApplication` of a
+  module: DESIGN.md's account of both was taken as it is.
+- The unique report code beyond the fixture and the planted `jmix-crm` copy; the throwaway project had no
+  reports.
+- Menus with `jmix.ui.composite-menu` switched off, where Jmix doesn't merge the menus of add-ons. The
+  rule always reads them.

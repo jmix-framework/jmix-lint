@@ -6,9 +6,9 @@ import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
 import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
-import io.jmix.lint.core.jmix.FlowUi
 import io.jmix.lint.core.jmix.Security
 import io.jmix.lint.core.jmix.allPolicyAnnotations
+import io.jmix.lint.core.jmix.inferredViewId
 import io.jmix.lint.core.jmix.isResourceRole
 import io.jmix.lint.core.jmix.policyAnnotations
 import io.jmix.lint.core.resource.XmlElement
@@ -38,7 +38,7 @@ class DesignTimeRoleScreenPolicyRule : Rule {
             if (menuAnnotations.isEmpty()) return@flatMap emptyList()
             val viewAnnotations = context.classes.allPolicyAnnotations(role, Security.VIEW_POLICY)
             val viewIds = viewAnnotations.flatMap { it.values("viewIds") } +
-                viewAnnotations.flatMap { it.annotation.classNames("viewClasses") }.mapNotNull { viewId(context, it) }
+                viewAnnotations.flatMap { it.annotation.classNames("viewClasses") }.mapNotNull { context.classes.find(it)?.inferredViewId }
             if ("*" in viewIds) return@flatMap emptyList()
             menuAnnotations.flatMap { it.values("menuIds") }.mapNotNull { menuId ->
                 val item = menuItems.firstOrNull { it.id == menuId || it.viewId == menuId } ?: return@mapNotNull null
@@ -55,21 +55,11 @@ class DesignTimeRoleScreenPolicyRule : Rule {
     }
 
     /**
-     * The id of a view class, as Jmix infers it (`ViewDescriptorUtils.getInferredViewId`): `value`, else `id`
-     * of its `@ViewController`, else the class name after the last dot (`Outer$Inner` for a nested class).
-     */
-    private fun viewId(context: LintContext, className: String): String? {
-        val annotation = context.classes.find(className)?.annotation(FlowUi.VIEW_CONTROLLER) ?: return null
-        return sequenceOf("value", "id").mapNotNull(annotation::string).firstOrNull { it.isNotEmpty() }
-            ?: className.substringAfterLast('.')
-    }
-
-    /**
      * View items of the module's menu configurations and of the add-ons' (Studio's `isScreen`): neither
      * submenus nor bean items.
      */
     private fun viewMenuItems(context: LintContext): List<MenuItem> =
-        (MenuConfigs.of(context).map { it.root } + MenuConfigs.ofLibraries(context)).flatMap { root ->
+        MenuConfigs.withLibraries(context).flatMap { root ->
             root.descendants()
                 .filter { it.name == "item" && isViewItem(it) }
                 .map { MenuItem(it.attribute("id")?.takeIf(String::isNotBlank), it.attribute("view")?.takeIf(String::isNotBlank)) }

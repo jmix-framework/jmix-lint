@@ -26,7 +26,11 @@ import io.jmix.lint.core.rules.entity.MandatoryAttributeUnlinkPolicyRule
 import io.jmix.lint.core.rules.entity.ManualEqualsHashCodeRule
 import io.jmix.lint.core.rules.entity.MappedSuperclassWithoutInheritorsRule
 import io.jmix.lint.core.rules.entity.RedundantAnnotationRule
+import io.jmix.lint.core.rules.entity.ReplaceEntityInSameProjectRule
 import io.jmix.lint.core.rules.entity.ReservedEntityAnnotationNameRule
+import io.jmix.lint.core.rules.entity.UniqueEntityNameRule
+import io.jmix.lint.core.rules.entity.UniqueTableNameRule
+import io.jmix.lint.core.rules.entity.UnknownPropertyDatatypeRule
 import io.jmix.lint.core.rules.entity.TableNameLengthRule
 import io.jmix.lint.core.rules.entity.ToManyCollectionInitializationRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanNameRule
@@ -42,6 +46,9 @@ import io.jmix.lint.core.rules.messages.DuplicateMessageKeyRule
 import io.jmix.lint.core.rules.messages.MissingMessagePropertyFileRule
 import io.jmix.lint.core.rules.reports.DesignTimeReportsRule
 import io.jmix.lint.core.rules.security.DataLoadInRowLevelPredicateRule
+import io.jmix.lint.core.rules.security.DesignTimeRoleAbsentScreenRule
+import io.jmix.lint.core.rules.security.DesignTimeRoleDuplicatedCodeRule
+import io.jmix.lint.core.rules.security.DesignTimeRoleDuplicatedNameRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleEntityAttributePolicyRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleExcessPermissionRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleScreenPolicyRule
@@ -80,9 +87,13 @@ object BuiltInRules {
         LombokDataRule(),
         LombokEqualsAndHashCodeRule(),
         RedundantAnnotationRule(),
+        ReplaceEntityInSameProjectRule(),
         ReservedEntityAnnotationNameRule(),
         TableNameLengthRule(),
         ToManyCollectionInitializationRule(),
+        UniqueEntityNameRule(),
+        UniqueTableNameRule(),
+        UnknownPropertyDatatypeRule(),
         // Application code
         ExperimentalElementUsageRule(),
         IncorrectCreateEntityRule(),
@@ -94,6 +105,9 @@ object BuiltInRules {
         UnusedSaveResultRule(),
         // Security roles
         DataLoadInRowLevelPredicateRule(),
+        DesignTimeRoleAbsentScreenRule(),
+        DesignTimeRoleDuplicatedCodeRule(),
+        DesignTimeRoleDuplicatedNameRule(),
         DesignTimeRoleEntityAttributePolicyRule(),
         DesignTimeRoleExcessPermissionRule(),
         DesignTimeRoleScreenPolicyRule(),

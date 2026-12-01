@@ -12,7 +12,10 @@ import org.junit.jupiter.api.Assertions.assertTrue
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.StandardCopyOption
 import java.util.stream.Collectors
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 /**
  * Runs rules against the fixtures in `io.jmix.lint.fixtures.<package>`: classes (test sources, Java and
@@ -53,8 +56,10 @@ object RuleFixtures {
         classesDirs: List<Path>,
         dbNameLengths: Map<String, Int>,
         libraries: List<Path>,
-    ): Pair<List<Finding>, List<Finding>> {
-        val context = LintContext(projectDir, classesDirs, sourceDirs, resourceDirs, classpath + libraries, dbNameLengths = dbNameLengths)
+    ): Pair<List<Finding>, List<Finding>> =
+        runWithSuppressed(rule, fixturePackage, LintContext(projectDir, classesDirs, sourceDirs, resourceDirs, classpath + libraries, dbNameLengths = dbNameLengths))
+
+    private fun runWithSuppressed(rule: Rule, fixturePackage: String, context: LintContext): Pair<List<Finding>, List<Finding>> {
         val result = LintEngine(listOf(rule)).run(context)
         assertTrue(result.ruleFailures.isEmpty()) { "Rule failed: ${result.ruleFailures}" }
         val prefix = "io.jmix.lint.fixtures.$fixturePackage."
@@ -81,12 +86,71 @@ object RuleFixtures {
         assertTrue(expected.isNotEmpty() || expectedSuppressed.isNotEmpty()) {
             "No '// expect: ${rule.info.id}' markers in fixture package $fixturePackage"
         }
-        val (findings, suppressed) = runWithSuppressed(rule, fixturePackage, classesDirs, dbNameLengths, libraries)
+        return assertMatches(expected, expectedSuppressed, runWithSuppressed(rule, fixturePackage, classesDirs, dbNameLengths, libraries))
+    }
+
+    /**
+     * Like [assertMatchesExpectations], with the classes of [fixturePackage] alone as the module. Its compile
+     * classpath holds the classes of each of [projectPackages] in a class directory, as other modules of the build,
+     * the classes of [libraryPackages] in one jar, as an add-on, and the test stubs of the Jmix, Vaadin and Spring
+     * types, outside the fixture packages, in a directory of their own. The files are written to [tempDir].
+     */
+    fun assertMatchesExpectationsOnClasspath(
+        rule: Rule,
+        fixturePackage: String,
+        projectPackages: List<String>,
+        libraryPackages: List<String>,
+        tempDir: Path,
+    ): List<Finding> {
+        val stubs = tempDir.resolve("stubs")
+        for (dir in classesDirs) {
+            Files.walk(dir).use { paths -> paths.filter { Files.isRegularFile(it) }.collect(Collectors.toList()) }
+                .filter { !dir.relativize(it).toString().replace(File.separatorChar, '/').startsWith(FIXTURES_DIR) }
+                .forEach { copy(it, stubs.resolve(dir.relativize(it).toString())) }
+        }
+        val module = tempDir.resolve("module").also { copyPackage(fixturePackage, it) }
+        val projectDirs = projectPackages.map { name -> tempDir.resolve("project-$name").also { copyPackage(name, it) } }
+        val library = tempDir.resolve("library.jar")
+        val libraryDir = tempDir.resolve("library").also { dir -> libraryPackages.forEach { copyPackage(it, dir) } }
+        ZipOutputStream(Files.newOutputStream(library)).use { zip ->
+            Files.walk(libraryDir).use { paths -> paths.filter { Files.isRegularFile(it) }.sorted().collect(Collectors.toList()) }.forEach { file ->
+                zip.putNextEntry(ZipEntry(libraryDir.relativize(file).toString().replace(File.separatorChar, '/')))
+                Files.copy(file, zip)
+                zip.closeEntry()
+            }
+        }
+        val context = LintContext(
+            // listOf: a Path is an Iterable of its name elements
+            projectDir, listOf(module), sourceDirs, resourceDirs, classpath + listOf(stubs) + projectDirs + listOf(library),
+            projectClasspath = projectDirs,
+        )
+        val expected = expected(marker, rule.info.id, fixturePackage)
+        assertTrue(expected.isNotEmpty()) { "No '// expect: ${rule.info.id}' markers in fixture package $fixturePackage" }
+        return assertMatches(expected, emptyList(), runWithSuppressed(rule, fixturePackage, context))
+    }
+
+    private fun assertMatches(expected: List<String>, expectedSuppressed: List<String>, result: Pair<List<Finding>, List<Finding>>): List<Finding> {
+        val (findings, suppressed) = result
         assertEquals(expected, findings.map { "${it.location?.file}:${it.location?.line}" }.sorted()) { findings.joinToString("\n") }
         assertEquals(expectedSuppressed, suppressed.map { "${it.location?.file}:${it.location?.line}" }.sorted()) {
             "Suppressed:\n" + suppressed.joinToString("\n")
         }
         return findings
+    }
+
+    /** Copies the compiled classes of the fixture package [name], not of its subpackages, to [targetDir]. */
+    private fun copyPackage(name: String, targetDir: Path) {
+        val packagePath = packageDir(name)
+        for (dir in classesDirs) {
+            val source = dir.resolve(packagePath).takeIf { Files.isDirectory(it) } ?: continue
+            Files.list(source).use { files -> files.filter { Files.isRegularFile(it) }.collect(Collectors.toList()) }
+                .forEach { copy(it, targetDir.resolve(packagePath).resolve(it.fileName.toString())) }
+        }
+    }
+
+    private fun copy(source: Path, target: Path) {
+        Files.createDirectories(target.parent)
+        Files.copy(source, target, StandardCopyOption.REPLACE_EXISTING)
     }
 
     /**
@@ -156,7 +220,9 @@ object RuleFixtures {
             }
             .sorted()
 
-    private fun packageDir(fixturePackage: String): String = "io/jmix/lint/fixtures/" + fixturePackage.replace('.', '/')
+    private fun packageDir(fixturePackage: String): String = FIXTURES_DIR + fixturePackage.replace('.', '/')
+
+    private const val FIXTURES_DIR = "io/jmix/lint/fixtures/"
 
     private fun relative(file: Path): String = projectDir.relativize(file).toString().replace(File.separatorChar, '/')
 

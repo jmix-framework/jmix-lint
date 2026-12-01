@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<menu-config xmlns="http://jmix.io/schema/flowui/menu">
+    <menu id="ca_main" title="Main">
+        <item id="ca_orders" view="ca_Order.list" title="Orders"/>
+        <item view="ca_Ghost.list" title="Ghost"/>
+        <item bean="caBean" beanMethod="run" title="Run"/>
+    </menu>
+</menu-config>

@@ -10,29 +10,38 @@ import io.jmix.lint.core.bytecode.AnnotationInfo
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.Reports
+import io.jmix.lint.core.jmix.scopeClasses
 
 /**
  * Port of Studio's `DesignTimeReportsInspection`, which follows Jmix's `AnnotatedReportBuilderImpl` and
- * `StreamingReportValidator`. Studio's check that the report code is unique compares every report class
- * of the project and isn't ported.
+ * `StreamingReportValidator`. A report code must also be unique among the `@ReportDef` classes of the module and
+ * of its compile classpath (the modules it depends on, add-ons), as Studio searches the module's resolve scope;
+ * the finding names the first other class with the code, the module's own first.
  */
 class DesignTimeReportsRule : Rule {
 
     override val info = RuleInfo(
         id = "JmixDesignTimeReports",
         name = "Invalid report definition",
-        description = "Checks @ReportDef classes: a report code, one root @BandDef declared first, band names " +
+        description = "Checks @ReportDef classes: a report code that no other report of the module, the modules it " +
+            "depends on or its add-ons has, one root @BandDef declared first, band names " +
             "and parents, streaming bands, at least one @TemplateDef with unique codes and one default, unique " +
             "input parameter aliases, and public, non-abstract delegate methods without parameters.",
         defaultSeverity = Severity.WARNING,
     )
 
-    override fun check(context: LintContext): List<Finding> =
-        context.classes.projectClasses
-            .filter { it.hasAnnotation(Reports.REPORT_DEF) }
-            .flatMap { ReportChecks(context, it).findings() }
+    override fun check(context: LintContext): List<Finding> {
+        val reports = context.classes.projectClasses.filter { it.hasAnnotation(Reports.REPORT_DEF) }
+        if (reports.isEmpty()) return emptyList()
+        val scopeReports by lazy { context.scopeClasses(Reports.REPORT_DEF).map { it.info } }
+        return reports.flatMap { ReportChecks(context, it) { scopeReports }.findings() }
+    }
 
-    private inner class ReportChecks(private val context: LintContext, private val report: ClassInfo) {
+    private inner class ReportChecks(
+        private val context: LintContext,
+        private val report: ClassInfo,
+        private val scopeReports: () -> List<ClassInfo>,
+    ) {
         private val findings = mutableListOf<Finding>()
         private val bands = repeated(Reports.BAND_DEF, Reports.BAND_DEFS).mapIndexed { index, annotation -> Band(index, annotation) }
         private val templates = repeated(Reports.TEMPLATE_DEF, Reports.TEMPLATE_DEFS)
@@ -50,9 +59,15 @@ class DesignTimeReportsRule : Rule {
 
         private fun checkReportDef() {
             val annotation = report.annotation(Reports.REPORT_DEF) ?: return
-            if (!annotation.string(CODE).isNullOrEmpty()) return
-            val location = if (annotation.isDeclared(CODE)) context.locateAnnotation(report, Reports.REPORT_DEF, 0, CODE) else context.locate(report)
-            report("Report code is mandatory; specify a non-empty code attribute on @ReportDef", location, "code")
+            val code = annotation.string(CODE)
+            if (code.isNullOrEmpty()) {
+                val location = if (annotation.isDeclared(CODE)) context.locateAnnotation(report, Reports.REPORT_DEF, 0, CODE) else context.locate(report)
+                report("Report code is mandatory; specify a non-empty code attribute on @ReportDef", location, "code")
+                return
+            }
+            val duplicate = scopeReports().firstOrNull { it.name != report.name && it.annotation(Reports.REPORT_DEF)?.string(CODE) == code }
+                ?: return
+            report("Code $code is already used by ${duplicate.displayName}", context.locate(report), "code:duplicate")
         }
 
         private fun checkBands() {
