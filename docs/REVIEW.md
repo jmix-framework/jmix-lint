@@ -15,19 +15,21 @@ and one Studio fix); the notes on `JmixScreenControllerInjects`, `JmixInvalidIns
 (those three rules, the classes that may hold handlers, the fixes of items 29 and 30, and Studio's
 changes to five inspections); the notes on the fixes of item 31 from a third review on 2026-12-01
 (descriptors that extend another, in both tools, and the changes to `JmixAttributeNotExistsInFetchPlan`);
-the notes on the fix of item 32 from the review of 2026-12-02 (the merge of a descriptor into
-those it extends, in both tools). The items that were fixed (class lookup, task wiring, malformed XML,
-duplicate findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions
-and columns, Kotlin data-class entities, `transient` fields, listeners in final classes; from the second
-review, items 9 to 14 on the data model rules; from the third, items 15 to 21 and its smaller
+the notes on the fix of item 32 from the review of 2026-12-02 (the merge of a descriptor into those it
+extends, in both tools). The items that were fixed (class lookup, task wiring, malformed
+XML, duplicate findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration
+positions and columns, Kotlin data-class entities, `transient` fields, listeners in final classes; from
+the second review, items 9 to 14 on the data model rules; from the third, items 15 to 21 and its smaller
 observations on the code and role rules and on Studio; from the fourth, item 22 and its smaller
 observations on the fetch plan rules; from the fifth, items 23 and 24 and two of its smaller observations
 on the Flow UI view rules; from the sixth, items 25 to 28 and its smaller observations on the rules about
 method bodies and lambdas; from the seventh, items 29 and 30 and three of its smaller observations on the
 classpath rules; from the eighth, item 31 and its smaller observations on the three rules; from the
-ninth, item 32 on the elements of a descriptor that extends another; and from the tenth, item 33 on a
-descriptor whose parent isn't found) are described in
-[DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when others are deleted.
+ninth, item 32 on the elements of a descriptor that extends another; from the tenth, item 33 on a
+descriptor whose parent isn't found; from the eleventh, item 34 and its smaller observations on the
+component library; and from the twelfth, items 35 and 36 on actions that replace standard ones and tabs
+found by their own id) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their
+numbers when others are deleted.
 
 State of the code these notes describe: for items 6 to 8, commit `cf8b4ab` plus the split into
 `jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch
@@ -43,8 +45,8 @@ classpath rules, commit `455100e` plus the uncommitted batch of seven rules, and
 review of 2026-12-01, commit `25b991c` plus the uncommitted batch of three rules, and Studio's
 `feature/jmix-lint` at `4e1afeb7e6` plus its uncommitted changes; for the notes of the third review of
 2026-12-01, the same commits plus the uncommitted fixes of item 31 in both; for the notes of 2026-12-02,
-the same commits plus the uncommitted fixes of items 31 and 32 in both. Delete an item when
-it is fixed, and move anything decided into DESIGN.md.
+the same commits plus the uncommitted fixes of items 31 and 32 in both. Delete an item when it is fixed,
+and move anything decided into DESIGN.md.
 
 Each item says how it was checked:
 
@@ -95,7 +97,10 @@ JAVA_HOME=<jdk 25> ./gradlew :jmix-flowui:test --tests "*FlowInvalidEventHandler
 
 The Gradle projects are `jmix-flowui` (`modules/jmix-ui/jmix-flowui`), `jmix-uast-tests` and
 `jmix-intellij`. Gradle keeps the result files of the last test run only, so an earlier run can't be
-checked from `build/test-results` afterwards.
+checked from `build/test-results` afterwards. The build succeeds when a test of `jmix-uast-tests` fails
+(seen on 2026-12-02), so read the `failures` of the result files rather than the exit code. The test
+data isn't an input of the test task: after a change to it alone, Gradle skips the run as up to date
+unless it is given `--rerun`.
 
 The second review of 2026-11-30 compiled the Vaadin and Jmix UI stubs of `jmix-lint-core/src/test/java`
 (`com/vaadin`, `io/jmix/flowui`) into a jar and used it with the real `jmix-core`, `jmix-security` and
@@ -177,11 +182,17 @@ more fetch plan property and a loader without a query, a column, a button in a l
   `FlowViewDescriptorService`, `FlowViewDescriptorElementSearch`, `FlowInstallPointScanner` and the
   inspections that look ids up; paths that end at a property that isn't persistent, `@DependsOnProperties`
   from the declaring entity and fields with a container of their own in
-  `AttributeNotExistsInFetchPlanInspection`; 2026-12-02, uncommitted: Flow UI descriptors merged as Jmix
+  `AttributeNotExistsInFetchPlanInspection`; 2026-12-02, committed as `209eee440f`: Flow UI descriptors merged as Jmix
   merges them in `XmlInheritanceProcessor`, and the merged copy read by `FlowViewDescriptorElementSearch`,
   `FlowViewDescriptorService`, `FlowInstallPointScanner`, `FlowViewDescriptorInspection`,
   `AttributeNotExistsInFetchPlanInspection`, `PropertyFilterOperationInspection` and the lazy tab of
-  `InvalidEventHandlerInspection` and `ScreenControllerInjectsInspection`).
+  `InvalidEventHandlerInspection` and `ScreenControllerInjectsInspection`; uncommitted: the lazy tab of an element whose
+  class the component library doesn't know in `FlowViewInspectionsService`, with new tests of the injected
+  type and of the fragment content type; `@Autowired` fields of other types than components, actions, data
+  containers and loaders not compared in `ScreenControllerInjectsInspection`; a type variable not compared in
+  `FlowViewControllerInspection`; a tab of a tab sheet or of tabs found by its own id, in a tab sheet
+  without an id too, in `FlowViewDescriptorService.findReferencedElement`; an action of the application
+  that replaces a standard one in `FlowComponentTypeResolver`, with `FlowActionUtils.findReplacingActionsClasses`).
 
 ## 7. Studio: `JmixUnusedSaveResult` on Jmix 2.0 to 2.5
 

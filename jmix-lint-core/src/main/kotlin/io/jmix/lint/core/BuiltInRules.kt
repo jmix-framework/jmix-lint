@@ -64,7 +64,7 @@ import io.jmix.lint.core.rules.view.ThemeUtilityClassesRule
 import io.jmix.lint.core.rules.view.TooManyComponentRenderersRule
 import io.jmix.lint.core.rules.view.TransactionalAnnotationUsageRule
 import io.jmix.lint.core.rules.view.UiControllerClassAnnotationsRule
-import io.jmix.lint.core.rules.view.ViewControllerRouteRule
+import io.jmix.lint.core.rules.view.ViewControllerRule
 import io.jmix.lint.core.rules.view.ViewDescriptorRule
 import io.jmix.lint.core.rules.xml.MalformedXmlRule
 
@@ -128,7 +128,7 @@ object BuiltInRules {
         TooManyComponentRenderersRule(),
         TransactionalAnnotationUsageRule(),
         UiControllerClassAnnotationsRule(),
-        ViewControllerRouteRule(),
+        ViewControllerRule(),
         ViewDescriptorRule(),
         // Resources
         MalformedXmlRule(),

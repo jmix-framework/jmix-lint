@@ -25,7 +25,15 @@
             <tab id="lazyTab" lazy="true">
                 <vbox id="lazyBox">
                     <button id="lazyBtn"/>
+                    <button id="lazyAutowiredBtn"/>
+                    <vbox id="notifications"/>
                 </vbox>
+            </tab>
+        </tabSheet>
+        <tabSheet>
+            <tab id="plainFirstTab"/>
+            <tab id="plainLazyTab" lazy="true">
+                <button id="plainLazyBtn"/>
             </tab>
         </tabSheet>
     </layout>

@@ -9,7 +9,7 @@ import io.jmix.lint.core.rules.reports.DesignTimeReportsRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleAbsentScreenRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleDuplicatedCodeRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleDuplicatedNameRule
-import io.jmix.lint.core.rules.view.ViewControllerRouteRule
+import io.jmix.lint.core.rules.view.ViewControllerRule
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -88,7 +88,7 @@ class ClasspathRulesTest {
                 "Duplicated @Route value \"cp-orders\". See io.jmix.lint.fixtures.cpapp.CaKtOrderListView",
                 "Duplicated @Route value \"cp-orders\". See io.jmix.lint.fixtures.cpapp.CaOrderListView",
             ),
-            check(ViewControllerRouteRule()),
+            check(ViewControllerRule()),
         )
     }
 }

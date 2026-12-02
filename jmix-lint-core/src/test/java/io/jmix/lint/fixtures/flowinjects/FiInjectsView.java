@@ -66,11 +66,22 @@ public class FiInjectsView extends StandardView {
     @ViewComponent
     private JmixButton lazyBtn; // expect: JmixScreenControllerInjects
 
+    // In a tab sheet without an id
+    @ViewComponent
+    private JmixButton plainLazyBtn; // expect: JmixScreenControllerInjects
+
     @Autowired
     private JmixButton autowiredBtn; // expect: JmixScreenControllerInjects
 
     @Autowired(required = false)
     private JmixButton optionalBtn;
+
+    @Autowired
+    private JmixButton lazyAutowiredBtn; // expect: JmixScreenControllerInjects
+
+    // A Spring bean, which Jmix doesn't put the element with its name into
+    @Autowired
+    private FiNotifications notifications;
 
     private JmixButton plainBtn;
 

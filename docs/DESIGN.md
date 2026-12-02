@@ -630,10 +630,10 @@ Flow UI views:
 | `TransactionalAnnotationUsageInspection` | `@Transactional` on a view or fragment controller or its methods |
 | `JmixIncorrectCreateGuiComponent` | `new` of an `io.jmix.*` class that extends Vaadin's `Component` |
 | `JmixFlowThemeUtilityClasses` | String field of a `@ThemeUtilityClasses` class that isn't `public static final` |
-| `JmixFlowViewController` | Only the duplicated `@Route` value check: a view or fragment controller of the module whose route another one of the module, the modules it depends on or the libraries has |
+| `JmixFlowViewController` | A view or fragment controller of the module whose `@Route` value another one of the module, the modules it depends on or the libraries has, and a fragment controller whose content type, the type argument of `Fragment`, isn't a superclass of the class of its descriptor's content element |
 | `JmixUiControllerClassAnnotations` | `@EditedEntityContainer` or `@LookupComponent` naming an id the descriptor doesn't have, or on a class that isn't a view or fragment |
 | `JmixInvalidEventHandler` | `@Subscribe` method outside a view or fragment, with a return value, without a single event parameter, or whose target id the descriptor doesn't have or puts in a lazy tab; not the event type the component expects |
-| `JmixScreenControllerInjects` | Component, action, data container or data loader injected into a view or fragment (`@ViewComponent`, or a required `@Autowired`) whose id the descriptor doesn't have or puts in a lazy tab, and a `MessageBundle` injected with `@Autowired` since Jmix 2.3 or with `@ViewComponent` before; not the injected type |
+| `JmixScreenControllerInjects` | Component, action, data container or data loader injected into a view or fragment (`@ViewComponent`, or a required `@Autowired`) whose id the descriptor doesn't have or puts in a lazy tab, or whose field the object Jmix creates for the element isn't an instance of, and a `MessageBundle` injected with `@Autowired` since Jmix 2.3 or with `@ViewComponent` before |
 | `JmixInvalidInstalledDelegate` | `@Install` method outside a view or fragment, or whose required target id the descriptor doesn't have; not the installation point or the parameter types |
 | `JmixTooManyComponentRenderersInGrid` | More than three `ComponentRenderer`s for one grid in one source file |
 | `JmixDataLoadInGridColumnRenderer` | Data load in a lambda that renders grid cells |
@@ -736,7 +736,9 @@ Flow UI descriptors (and, for some checks, their controllers):
 - Only a lazy tab of a `tabSheet` other than its first is lazy, as Jmix's `TabSheetLoader` loads it;
   Studio's releases also take the first tab and tabs of `tabs`. Its `feature/jmix-lint` branch leaves the
   first tab out (2026-11-27); for injected components it still counts a tab of `tabs` with `lazy="true"`,
-  which `tabs` doesn't load lazily, having no content.
+  which `tabs` doesn't load lazily, having no content. `JmixScreenControllerInjects` names the tab
+  `tabSheet.tab`, as Studio names it in this message (the id it injects a tab with); when the tab sheet has
+  no id, by the tab's id, where Studio's name is empty.
 - `JmixScreenControllerInjects` checks the fields of a view or fragment controller whose descriptor is
   found, as Studio does. The id of a `@ViewComponent` is its `value`, else the field name; of an
   `@Autowired` field the field name. The field's class decides whether it is looked up, in Studio's
@@ -746,6 +748,48 @@ Flow UI descriptors (and, for some checks, their controllers):
   Jmix version: since 2.3 Jmix injects it into a `@ViewComponent` field. The rule tells that version from
   the project's `jmix-flowui`, by whether `ViewElementsDependencyInjector` refers to `MessageBundle` (as
   in 2.5.0 to 3.1.1); without `jmix-flowui` it assumes the latest version.
+- The class an element of a descriptor stands for comes from the UI kits on the compile classpath, as
+  Studio's `FlowComponentLibrary` reads them (`ComponentLibrary`, 2026-12-02): the methods of the
+  interfaces annotated `@StudioUiKit` (in `jmix-flowui-kit`, the add-ons and the module), annotated
+  `@StudioComponent`, `@StudioElement`, `@StudioAction`, `@StudioDataComponent` or `@StudioFacet` with the
+  element's name, namespace and class. The annotations are kept in the class files (`CLASS` retention);
+  Jmix 2.5 writes the properties of an element inline, 3.0 in property groups, interfaces annotated
+  `@StudioPropertyGroup` that extend others. An action of an `actions` element is looked up by its `type`,
+  the base action without one; a component, facet or data component by its name in its namespace (a kit
+  without one stands for Jmix's own view, fragment and main view namespaces), except the names that
+  elements share with components (`collection`, `instance`, `component`, `icon` and others); an element by
+  its name among those whose `target` the class of the element around it is or extends and isn't in their
+  `unsupportedTarget`, the element around looked up the same way, up to three levels. A name that stands
+  for more than one class there isn't resolved. The class Jmix creates is the one the attribute marked
+  `useAsInjectionType` names (the `class` of a `fragment` or of a generic `component`) when it is on the
+  classpath, else the kit's class; nested classes, which the kits name with a dot, are found too. The kit
+  of an add-on that isn't on the classpath names classes that aren't found, so its elements aren't
+  compared; without `jmix-flowui-kit` nothing is. Measured on jmix-crm (Jmix 3.0.3): 501 elements from 33
+  kits. The actions of the module and its classpath outside `io.jmix` are added as Studio adds them
+  (`FlowActionUtils.findCustomActions`): classes annotated `@ActionType` that extend `BaseAction`. One with
+  the type of an action a kit describes replaces it, as in Jmix: `ActionsImpl` sorts the action
+  configurations in the order of the modules, so that the application's actions override the standard ones.
+  With two classes of one type, the one of the last module wins in Jmix; which that is isn't known here, so
+  the action isn't compared (2026-12-02). Studio's releases keep the kit's class for a type a kit describes;
+  its `feature/jmix-lint` branch takes the application's class in `FlowComponentTypeResolver`, which Studio
+  also uses for the type of the fields it generates.
+- `JmixScreenControllerInjects` compares a field with the class of the object Jmix creates for its element
+  (for an id such as `dataGrid.create`, the action `create` of the component), raw, as Studio's
+  `FlowComponentTypeResolver` does: the field's class must be that class or a superclass or interface of it,
+  and its type arguments aren't compared. An action without a `type` is a custom one, which a field of
+  any subclass of `BaseAction` can hold. The message is Studio's: "Injected type is incorrect (should be
+  `<simple name>`)". A wrong type is reported instead of a lazy tab. Jmix puts elements into `@ViewComponent`
+  fields only (`ReflectionCacheManager.getAutowireElements`), so an `@Autowired` field is compared, and
+  checked for a lazy tab, only when its class is one the missing element is reported for: a Spring bean such
+  as `Notifications` in a field named like an element isn't. Studio's `feature/jmix-lint` branch does the
+  same for Flow UI (2026-12-02); its releases compare any field.
+- `JmixFlowViewController` compares the type argument of `Fragment` that a fragment controller extends
+  with the class of the first element of its descriptor's `content`, as Studio's
+  `FlowViewControllerInspection` does, and reports at the controller when that class isn't the type
+  argument or a subclass of it: "Fragment content type (`T`) and XML content type (`element` : `Class`)
+  don't match". A type argument that is a type variable, or a class that isn't on the classpath, isn't
+  compared: a generic base class of fragments with a descriptor leaves the type to its subclasses. Studio's
+  releases report a type variable; its `feature/jmix-lint` branch doesn't (2026-12-02).
 - Only the fields a controller declares are checked, in both tools. Jmix also injects the fields of its
   superclasses (`ReflectionCacheManager` reads them all), so a `@ViewComponent` field of a base class
   without a descriptor of its own is never compared with the descriptors of its subclasses. Studio inspects
@@ -872,7 +916,9 @@ Known differences from Studio:
 - `JmixUnusedSaveResult` also reports a dropped result in a lambda whose interface returns nothing, such
   as `forEach(e -> dataManager.save(e))` or Kotlin's `forEach { dataManager.save(it) }`. Studio treats
   the last expression of a lambda as used, but the reload is wasted just the same.
-- `JmixFlowViewController` ignores `@Route` without a value; the fragment type check isn't implemented.
+- `JmixFlowViewController` ignores `@Route` without a value. It compares the content type of a fragment
+  controller that extends `Fragment` itself, as Studio does; a subclass of another fragment controller isn't
+  checked.
 - A view's id is the one Jmix infers (`@ViewController` `value`, else `id`, else the class name). Studio's
   `FlowViewControllerService.getId` has no class name fallback, so for a view without an explicit id
   Studio's `JmixDesignTimeRoleAbsentScreenInspection` reports a role that names it.
@@ -950,10 +996,16 @@ Known differences from Studio:
 - `JmixScreenControllerInjects` and `JmixInvalidInstalledDelegate` look a target up as
   `JmixInvalidEventHandler` does: any element of the descriptor with the id, and for an id such as
   `dataGrid.create` the component only. Studio looks the whole id up among the elements its component
-  library says can be injected, so jmix-lint can report fewer missing targets, never more. Studio reports
-  a component in a lazy tab only when its component library knows the element's class and the field's
-  type fits it (otherwise the type is reported); jmix-lint reports it for any element, until the
-  component library is ported.
+  library says can be injected, of the kind the field's class names, so jmix-lint can report fewer missing
+  targets, never more. An action of a list type such as `list_create` in the view's own `actions`, which
+  Jmix creates but its component library doesn't offer there, is a missing component in Studio and an
+  injected type in jmix-lint. A tab of a tab sheet or of `tabs` is found by its own id, as Jmix finds it
+  (`UiComponentUtils.findComponent`: `JmixTabSheet` gives its tabs as sub-parts, `JmixTabs` is a component
+  container); Studio's releases know it only by `tabSheet.tab`, so `@ViewComponent private Tab mainTab` is a
+  missing component there, as is a tab of a tab sheet without an id by any id. Its `feature/jmix-lint` branch
+  finds it by either id, in a tab sheet without an id too (2026-12-02). Both report the injected type first and the lazy tab when the type fits or
+  isn't known; Studio's releases don't report the lazy tab of an element whose class their component
+  library doesn't know, its `feature/jmix-lint` branch does (2026-12-02).
 
 All Studio inspections that are candidates, with effort and migration notes, are listed in
 [INSPECTIONS.md](INSPECTIONS.md).

@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" xmlns:c="http://jmix.io/schema/charts/ui" title="Types">
+    <data>
+        <collection id="ordersDc" class="io.jmix.lint.fixtures.flowtypes.TtOrder">
+            <loader id="ordersDl"/>
+        </collection>
+        <instance id="orderDc" class="io.jmix.lint.fixtures.flowtypes.TtOrder">
+            <loader id="orderDl"/>
+        </instance>
+    </data>
+    <facets>
+        <urlQueryParameters id="queryParameters"/>
+    </facets>
+    <actions>
+        <action id="customAction"/>
+        <action id="closeAction" type="view_close"/>
+        <action id="bulkAction" type="bulked_edit"/>
+        <action id="exportAction" type="app_export"/>
+        <action id="helpAction" type="app_help"/>
+    </actions>
+    <layout>
+        <button id="saveBtn"/>
+        <textField id="nameField"/>
+        <c:chartButton id="chartBtn"/>
+        <dataGrid id="ordersGrid" dataContainer="ordersDc">
+            <actions>
+                <action id="create" type="list_create"/>
+            </actions>
+        </dataGrid>
+        <tabSheet id="tabSheet">
+            <tab id="mainTab">
+                <button id="tabBtn"/>
+            </tab>
+            <tab id="lazyTab" lazy="true">
+                <textField id="lazyField"/>
+            </tab>
+        </tabSheet>
+        <formLayout id="form">
+            <formItem id="nameItem">
+                <textField id="itemField"/>
+            </formItem>
+        </formLayout>
+        <fragment id="addressFragment" class="io.jmix.lint.fixtures.flowtypes.TtAddressFragment"/>
+        <component id="genericSpan" class="com.vaadin.flow.component.html.Span"/>
+        <item id="ambiguousItem"/>
+        <unknownComponent id="unknown"/>
+    </layout>
+</view>

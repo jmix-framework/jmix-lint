@@ -103,9 +103,27 @@ object FlowUi {
     const val SUPPLY = "io.jmix.flowui.view.Supply"
     const val LIST_VIEW_TEMPLATE = "io.jmix.flowui.view.template.ListViewTemplate"
     const val DETAIL_VIEW_TEMPLATE = "io.jmix.flowui.view.template.DetailViewTemplate"
+    const val ACTION_TYPE = "io.jmix.flowui.action.ActionType"
 
     /** `io.jmix.flowui.themes` up to Jmix 2.x, `io.jmix.flowui.theme` since 3.0. */
     val THEME_UTILITY_CLASSES = arrayOf("io.jmix.flowui.theme.ThemeUtilityClasses", "io.jmix.flowui.themes.ThemeUtilityClasses")
+}
+
+/**
+ * The metadata Jmix ships with its UI kits for Studio (`io.jmix.flowui.kit.meta` of `jmix-flowui-kit`): interfaces
+ * annotated `@StudioUiKit` whose methods describe the components, elements, actions, data components and facets of
+ * Flow UI descriptors. The annotations have CLASS retention.
+ */
+object StudioMeta {
+    private const val PACKAGE = "io.jmix.flowui.kit.meta."
+    const val UI_KIT = PACKAGE + "StudioUiKit"
+    const val COMPONENT = PACKAGE + "StudioComponent"
+    const val ELEMENT = PACKAGE + "StudioElement"
+    const val ACTION = PACKAGE + "StudioAction"
+    const val DATA_COMPONENT = PACKAGE + "StudioDataComponent"
+    const val FACET = PACKAGE + "StudioFacet"
+    const val PROPERTY_GROUP = PACKAGE + "StudioPropertyGroup"
+    const val BASE_ACTION = "io.jmix.flowui.kit.action.BaseAction"
 }
 
 object Vaadin {
@@ -151,7 +169,7 @@ object Security {
 val CLASSPATH_INDEX_ANNOTATIONS: Set<String> = setOf(
     Jmix.JMIX_ENTITY, *Jpa.ENTITY, Jmix.DATATYPE_DEF, Security.RESOURCE_ROLE, Security.ROW_LEVEL_ROLE,
     Reports.REPORT_DEF, FlowUi.VIEW_CONTROLLER, FlowUi.LIST_VIEW_TEMPLATE, FlowUi.DETAIL_VIEW_TEMPLATE,
-    Vaadin.ROUTE, Spring.SPRING_BOOT_APPLICATION,
+    Vaadin.ROUTE, Spring.SPRING_BOOT_APPLICATION, StudioMeta.UI_KIT, FlowUi.ACTION_TYPE,
 )
 
 /** Report definitions in code: annotations of `jmix-reports`. */

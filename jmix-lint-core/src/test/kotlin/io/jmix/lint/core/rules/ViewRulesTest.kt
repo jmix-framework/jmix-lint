@@ -13,7 +13,7 @@ import io.jmix.lint.core.rules.view.ThemeUtilityClassesRule
 import io.jmix.lint.core.rules.view.TooManyComponentRenderersRule
 import io.jmix.lint.core.rules.view.TransactionalAnnotationUsageRule
 import io.jmix.lint.core.rules.view.UiControllerClassAnnotationsRule
-import io.jmix.lint.core.rules.view.ViewControllerRouteRule
+import io.jmix.lint.core.rules.view.ViewControllerRule
 import io.jmix.lint.core.rules.view.ViewDescriptorRule
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -33,7 +33,7 @@ class ViewRulesTest {
 
     @Test
     fun `duplicated route`() {
-        val messages = assertMatchesExpectations(ViewControllerRouteRule(), "views")
+        val messages = assertMatchesExpectations(ViewControllerRule(), "views")
             .associate { it.target to it.message }
 
         assertEquals(
@@ -189,12 +189,47 @@ class ViewRulesTest {
 
         assertEquals("Component cannot be found in view descriptor", messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#missingBtn"])
         assertEquals(
-            "Component cannot be injected because it is located inside of lazy tab \"lazyTab\"",
+            "Component cannot be injected because it is located inside of lazy tab \"tabSheet.lazyTab\"",
             messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#lazyBtn"],
+        )
+        assertEquals(
+            "Component cannot be injected because it is located inside of lazy tab \"plainLazyTab\"",
+            messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#plainLazyBtn"],
         )
         assertEquals(
             "MessageBundle should be injected with @io.jmix.flowui.view.ViewComponent",
             messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#autowiredMessages"],
+        )
+    }
+
+    @Test
+    fun `injected types and fragment content types by the UI kits`() {
+        val messages = assertMatchesExpectations(ScreenControllerInjectsRule(), "flowtypes").associate { it.target to it.message }
+        val view = "io.jmix.lint.fixtures.flowtypes.TtTypesView#"
+
+        assertEquals(
+            mapOf(
+                "saveBtn" to "JmixButton",
+                "chartBtn" to "JmixButton",
+                "orderDl" to "InstanceLoader",
+                "ordersInstanceLoader" to "CollectionLoader",
+                "orderDc" to "InstanceContainer",
+                "closeAction" to "AppCloseAction",
+                "standardCloseAction" to "AppCloseAction",
+                "exportAction" to "ExportAction",
+                "gridCreate" to "AppCreateAction",
+                "lazyField" to "TypedTextField",
+                "itemField" to "TypedTextField",
+                "nameItemButton" to "FormItem",
+                "otherFragment" to "TtAddressFragment",
+            ).map { (field, type) -> view + field to "Injected type is incorrect (should be $type)" }.toMap(),
+            messages,
+        )
+
+        val fragments = assertMatchesExpectations(ViewControllerRule(), "flowtypes")
+        assertEquals(
+            listOf("Fragment content type (HorizontalLayout) and XML content type (vbox : VerticalLayout) don't match"),
+            fragments.map { it.message },
         )
     }
 
