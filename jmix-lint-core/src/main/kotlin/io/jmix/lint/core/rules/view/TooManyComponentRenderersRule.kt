@@ -83,12 +83,12 @@ class TooManyComponentRenderersRule : Rule {
 
     /** `ComponentRenderer`s created in `@Supply(subject = "renderer")` methods for columns of a grid of the descriptor. */
     private fun supplied(context: LintContext, controllers: ViewControllers, controller: ClassInfo, file: String): List<Occurrence> {
-        val descriptor by lazy { controllers.descriptor(controller) }
+        val scope by lazy { controllers.scope(controller) }
         return controller.methods.mapNotNull { method ->
             val supply = method.annotation(FlowUi.SUPPLY) ?: return@mapNotNull null
             if (supply.string("subject") != RENDERER_SUBJECT) return@mapNotNull null
             val grid = supply.string("to")?.substringBefore('.')?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            val element = descriptor?.let { DescriptorElements.byId(it, grid) } ?: return@mapNotNull null
+            val element = scope?.byId(grid) ?: return@mapNotNull null
             if (element.name !in GRID_ELEMENTS) return@mapNotNull null
             val creation = context.classes.bodyInstructions(controller, method.name, method.descriptor)
                 .filterIsInstance<ObjectCreation>()

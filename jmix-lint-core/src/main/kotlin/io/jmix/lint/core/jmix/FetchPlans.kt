@@ -93,7 +93,7 @@ private fun ProjectClasses.localProperties(entity: ClassInfo): Set<String> {
 }
 
 /** A field without JPA's @Transient in a class that JPA maps (Studio's `AttributeUtil.isPersistent`). */
-private val EntityAttribute.isPersistent: Boolean
+internal val EntityAttribute.isPersistent: Boolean
     get() = member is FieldInfo && !member.hasAnnotation(*Jpa.TRANSIENT) && !member.declaringClass.isDtoEntity
 
 /**

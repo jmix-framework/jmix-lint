@@ -33,6 +33,7 @@ import io.jmix.lint.core.rules.entity.UniqueTableNameRule
 import io.jmix.lint.core.rules.entity.UnknownPropertyDatatypeRule
 import io.jmix.lint.core.rules.entity.TableNameLengthRule
 import io.jmix.lint.core.rules.entity.ToManyCollectionInitializationRule
+import io.jmix.lint.core.rules.fetchplan.AttributeNotExistsInFetchPlanRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanNameRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanPropertyRule
 import io.jmix.lint.core.rules.fetchplan.FetchPlanClassAttributeRule
@@ -55,8 +56,10 @@ import io.jmix.lint.core.rules.security.DesignTimeRoleScreenPolicyRule
 import io.jmix.lint.core.rules.view.DataLoadInGridColumnRendererRule
 import io.jmix.lint.core.rules.view.IncorrectCreateUiComponentRule
 import io.jmix.lint.core.rules.view.InvalidEventHandlerRule
+import io.jmix.lint.core.rules.view.InvalidInstalledDelegateRule
 import io.jmix.lint.core.rules.view.PropertyFilterOperationRule
 import io.jmix.lint.core.rules.view.ProvidedAttributeRule
+import io.jmix.lint.core.rules.view.ScreenControllerInjectsRule
 import io.jmix.lint.core.rules.view.ThemeUtilityClassesRule
 import io.jmix.lint.core.rules.view.TooManyComponentRenderersRule
 import io.jmix.lint.core.rules.view.TransactionalAnnotationUsageRule
@@ -117,8 +120,10 @@ object BuiltInRules {
         DataLoadInGridColumnRendererRule(),
         IncorrectCreateUiComponentRule(),
         InvalidEventHandlerRule(),
+        InvalidInstalledDelegateRule(),
         PropertyFilterOperationRule(),
         ProvidedAttributeRule(),
+        ScreenControllerInjectsRule(),
         ThemeUtilityClassesRule(),
         TooManyComponentRenderersRule(),
         TransactionalAnnotationUsageRule(),
@@ -131,6 +136,7 @@ object BuiltInRules {
         DuplicatedMenuItemRule(),
         MenuItemIconRule(),
         // Fetch plans
+        AttributeNotExistsInFetchPlanRule(),
         DuplicateFetchPlanNameRule(),
         DuplicateFetchPlanPropertyRule(),
         FetchPlanClassAttributeRule(),

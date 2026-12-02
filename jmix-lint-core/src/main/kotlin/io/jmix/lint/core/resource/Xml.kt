@@ -91,6 +91,10 @@ class XmlElement internal constructor(
 
     fun hasAttribute(name: String): Boolean = name in attributes
 
+    /** Qualified names of the element's attributes, in document order. */
+    internal val attributeNames: Set<String>
+        get() = attributes.keys
+
     /** Line of the attribute; the element's line if the attribute isn't there. */
     fun attributeLine(name: String): Int = attributePositions[name]?.first ?: line
 

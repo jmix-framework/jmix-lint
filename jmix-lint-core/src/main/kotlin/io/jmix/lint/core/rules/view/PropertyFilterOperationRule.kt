@@ -37,10 +37,12 @@ class PropertyFilterOperationRule : Rule {
 
     override fun check(context: LintContext): List<Finding> {
         val version = JmixVersion.of(context)
+        val inheritance = DescriptorInheritance(context)
         return ViewDescriptors.of(context).flatMap { document ->
-            DescriptorElements.all(document)
+            val scope = inheritance.scope(document)
+            scope.all()
                 .filter { it.name == PROPERTY_FILTER && DescriptorElements.isFlowElement(it) }
-                .mapNotNull { check(context, version, document, it) }
+                .mapNotNull { check(context, version, document, scope, it) }
                 .toList()
         }
     }
@@ -59,24 +61,34 @@ class PropertyFilterOperationRule : Rule {
         }
     }
 
-    private fun check(context: LintContext, version: JmixVersion, document: XmlDocument, filter: XmlElement): Finding? {
+    private fun check(
+        context: LintContext,
+        version: JmixVersion,
+        document: XmlDocument,
+        scope: DescriptorScope,
+        filter: XmlElement,
+    ): Finding? {
         val operation = filter.attribute(OPERATION)?.takeIf { it.isNotBlank() } ?: return null
         val property = filter.attribute(PROPERTY)?.takeIf { it.isNotBlank() } ?: return null
-        val entity = entity(context, document, filter) ?: return null
+        val own = scope.own(filter, OPERATION) ?: return null
+        val entity = entity(context, scope, filter) ?: return null
         val operations = operations(context, version, entity, property) ?: return null
         if (operation in operations) return null
         return finding(
             "Non-appropriate operation type \"$operation\" for the property \"$property\"",
-            context.locate(document.file, filter, OPERATION),
-            "${document.file.resourcePath}#$property@${filter.line}",
+            context.locate(document.file, own, OPERATION),
+            "${document.file.resourcePath}#$property@${own.line}",
         )
     }
 
-    /** The entity of the container whose loader the filter, or the generic filter around it, names. */
-    private fun entity(context: LintContext, document: XmlDocument, filter: XmlElement): ClassInfo? {
+    /**
+     * The entity of the container whose loader the filter, or the generic filter around it, names, in the descriptor
+     * merged into those it extends.
+     */
+    private fun entity(context: LintContext, scope: DescriptorScope, filter: XmlElement): ClassInfo? {
         val owner = DescriptorElements.ancestors(filter).firstOrNull { it.name == GENERIC_FILTER } ?: filter
         val loaderId = owner.attribute(DATA_LOADER) ?: return null
-        val loader = DescriptorElements.all(document).firstOrNull { it.name == LOADER && it.attribute(DescriptorElements.ID) == loaderId }
+        val loader = scope.all().firstOrNull { it.name == LOADER && it.attribute(DescriptorElements.ID) == loaderId }
         val className = loader?.parent?.attribute(CLASS) ?: return null
         return context.classes.find(className)?.takeIf { it.isJmixEntity }
     }

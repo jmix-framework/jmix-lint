@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<fetchPlans xmlns="http://jmix.io/schema/core/fetch-plans">
+    <fetchPlan class="io.jmix.lint.fixtures.planattrs.PaCustomer" name="customer-with-group" extends="_instance_name">
+        <property name="group" fetchPlan="_instance_name"/>
+    </fetchPlan>
+</fetchPlans>

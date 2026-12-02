@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Customers">
+    <data>
+        <collection id="customersDc" class="io.jmix.lint.fixtures.planattrs.PaCustomer">
+            <fetchPlan extends="_instance_name">
+                <property name="email"/>
+                <property name="group" fetchPlan="_instance_name"/>
+                <property name="orders">
+                    <property name="number"/>
+                </property>
+            </fetchPlan>
+        </collection>
+        <instance id="customerDc" class="io.jmix.lint.fixtures.planattrs.PaCustomer" fetchPlan="customer-with-group">
+            <collection id="ordersDc" property="orders"/>
+        </instance>
+        <collection id="noPlanDc" class="io.jmix.lint.fixtures.planattrs.PaCustomer"/>
+        <collection id="otherCustomersDc" class="io.jmix.lint.fixtures.planattrs.PaCustomer">
+            <fetchPlan extends="_instance_name">
+                <property name="email"/>
+            </fetchPlan>
+        </collection>
+        <collection id="keyedDc" class="io.jmix.lint.fixtures.planattrs.PaKeyed">
+            <fetchPlan/>
+        </collection>
+    </data>
+    <layout>
+        <dataGrid id="customersDataGrid" dataContainer="customersDc">
+            <actions>
+                <action id="version" type="list_edit"/>
+            </actions>
+            <columns>
+                <column property="id"/>
+                <column property="name"/>
+                <column property="email"/>
+                <column property="version"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+                <column id="createdBy"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+                <column property="group.title"/>
+                <column property="group.code"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+                <column property="orders.number"/>
+                <column property="orders.total"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+                <column property="note"/>
+                <column property="fullName"/>
+                <column property="location"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+                <column property="address.city"/>
+                <column property="unknown"/>
+                <column property="group.unknown"/>
+                <column property="group.displayName"/>
+                <column property="mainGroup.code"/>
+            </columns>
+        </dataGrid>
+        <formLayout id="form" dataContainer="customerDc">
+            <textField id="nameField" property="name"/>
+            <textField id="emailField" property="email"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+            <entityPicker id="groupField" property="group"/>
+            <textField id="groupCodeField" property="group.code"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+            <textField id="lastOrderField" property="lastOrder.number"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+            <!-- Bound to a container of its own, whose fetch plan loads the email -->
+            <textField id="otherEmailField" dataContainer="otherCustomersDc" property="email"/>
+        </formLayout>
+        <textField id="noPlanField" dataContainer="noPlanDc" property="email"/>
+        <textField id="ordersField" dataContainer="ordersDc" property="total"/>
+        <textField id="missingField" dataContainer="missingDc" property="email"/>
+        <textField id="keyField" dataContainer="keyedDc" property="id.region"/>
+        <textField id="keyNameField" dataContainer="keyedDc" property="name"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+    </layout>
+</view>

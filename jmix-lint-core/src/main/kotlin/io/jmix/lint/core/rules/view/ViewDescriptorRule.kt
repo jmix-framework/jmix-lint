@@ -49,6 +49,16 @@ import io.jmix.lint.core.rules.view.DescriptorElements.isFlowElement
  *
  * Checks that need the descriptor's controller (load delegates, detail views) skip a descriptor whose
  * controller isn't found in the module.
+ *
+ * A descriptor that extends another is first merged into it, as Jmix merges them ([DescriptorScope]), and the
+ * checks read the merged descriptor; a finding is reported only where the descriptor itself gives the attribute,
+ * or the element, it is about. So a loader that the descriptor repeats only to change an attribute has the query
+ * of the parent's, and an element of the parent that the descriptor repeats is reported in both. When one of
+ * the descriptors it extends isn't found, an element may be one the descriptor repeats only in part, and the
+ * checks that find something absent from it aren't made: a loader without a query, a nested container without
+ * a fetch plan or whose path the fetch plan doesn't load, auto-responsive attributes without
+ * `autoResponsive="true"`, and an `itemsQuery` whose query has no text. What the descriptors found have is
+ * still checked.
  */
 class ViewDescriptorRule : Rule {
 
@@ -68,7 +78,7 @@ class ViewDescriptorRule : Rule {
         val lookup = EntityLookup(context.classes)
         val fetchPlans = EntityFetchPlans(context, lookup)
         return ViewDescriptors.of(context).flatMap { document ->
-            Check(context, document, controllers.controllers(document), fetchPlans).run()
+            Check(context, document, controllers.controllers(document), fetchPlans, controllers.scope(document)).run()
         }
     }
 
@@ -77,20 +87,22 @@ class ViewDescriptorRule : Rule {
         val document: XmlDocument,
         val controllers: List<ClassInfo>,
         val fetchPlans: EntityFetchPlans,
+        /** The descriptor merged into those it extends, which the checks read. */
+        val scope: DescriptorScope,
     ) {
         private val findings = mutableListOf<Finding>()
 
         fun run(): List<Finding> {
-            for (element in DescriptorElements.all(document)) {
+            for (element in scope.all()) {
                 checkId(element)
-                checkNestedContainer(element)
+                if (scope.complete) checkNestedContainer(element)
                 checkDetailAction(element)
                 if (element.namespace !in ViewDescriptors.ELEMENT_NAMESPACES) continue
                 when (element.name) {
                     LAYOUT, APP_LAYOUT -> checkDuplicates(layoutComponents(element))
                     DATA, FACETS, ACTIONS -> checkDuplicates(element.descendants())
                     TAB_SHEET -> checkDuplicates(element.children.asSequence().filter { it.name == TAB })
-                    LOADER -> checkEmptyCollectionLoader(element)
+                    LOADER -> if (scope.complete) checkEmptyCollectionLoader(element)
                     ITEMS_QUERY -> checkItemsQuery(element)
                     FETCH_PLAN, PROPERTIES, PROPERTY -> checkDuplicatedPropertyNames(element)
                     COLUMNS -> checkDuplicatedColumns(element)
@@ -98,7 +110,7 @@ class ViewDescriptorRule : Rule {
                     CARD -> checkCard(element)
                     EMPTY_STATE_COMPONENT -> checkSingleChild(element, tooltipAllowed = false)
                     TAB -> if (element.parent?.name == TAB_SHEET) checkSingleChild(element, tooltipAllowed = true)
-                    CONTENT -> if (document.root.name == FRAGMENT) checkFragmentContent(element)
+                    CONTENT -> if (scope.root.name == FRAGMENT) checkFragmentContent(element)
                     URL_QUERY_PARAMETERS -> checkQueryParameters(element)
                     BOARD_ROW -> checkBoardRow(element)
                     DROPDOWN_BUTTON, USER_MENU, GEO_MAP -> element.descendants().forEach { checkDuplicates(it.children.asSequence()) }
@@ -132,7 +144,7 @@ class ViewDescriptorRule : Rule {
         private fun checkEditableColumn(column: XmlElement) {
             if (column.attribute(EDITABLE) != TRUE) return
             val containerId = column.parent?.parent?.attribute(DATA_CONTAINER) ?: return
-            val container = DescriptorElements.all(document).firstOrNull { element ->
+            val container = scope.all().firstOrNull { element ->
                 element.attribute(ID) == containerId && element.name in DATA_CONTAINERS && ancestors(element).any { it.name == DATA }
             } ?: return
             val loader = container.children.firstOrNull { it.name == LOADER } ?: return
@@ -187,10 +199,10 @@ class ViewDescriptorRule : Rule {
         private fun checkQueryParameters(parameters: XmlElement) {
             for (parameter in parameters.children) {
                 val componentId = parameter.attribute(COMPONENT) ?: continue
-                val component = DescriptorElements.byId(document, componentId)
+                val component = scope.byId(componentId)
                 val valid = QUERY_PARAMETER_COMPONENTS[parameter.name]
                 when {
-                    component == null -> report("Component with id \"$componentId\" not found", parameter, COMPONENT)
+                    component == null -> if (scope.complete) report("Component with id \"$componentId\" not found", parameter, COMPONENT)
                     valid != null && component.name !in valid ->
                         report("Referenced component should be ${valid.joinToString(" or ") { "<$it>" }}", parameter, COMPONENT)
                 }
@@ -210,17 +222,20 @@ class ViewDescriptorRule : Rule {
                     report("labelsPosition=\"ASIDE\" property has effect only for <formItem> child", it, null)
                 }
             }
-            if (formLayout.attribute(AUTO_RESPONSIVE).toBoolean()) return
+            // The parent's form layout, which may not be found, may have autoResponsive="true"
+            if (formLayout.attribute(AUTO_RESPONSIVE).toBoolean() || !scope.complete) return
             AUTO_RESPONSIVE_ATTRIBUTES.filter { !formLayout.attribute(it).isNullOrBlank() }.forEach {
                 report("$it only works when the $AUTO_RESPONSIVE attribute is true", formLayout, null)
             }
         }
 
+        /** Reports the element, or its attribute, where the descriptor itself gives it; not if only a parent does. */
         private fun report(message: String, element: XmlElement, attribute: String?) {
+            val own = scope.own(element, attribute) ?: return
             findings += finding(
                 message,
-                context.locate(document.file, element, attribute),
-                "${document.file.resourcePath}#${element.attribute(ID) ?: element.name}@${element.line}",
+                context.locate(document.file, own, attribute),
+                "${document.file.resourcePath}#${own.attribute(ID) ?: own.name}@${own.line}",
             )
         }
 
@@ -255,7 +270,7 @@ class ViewDescriptorRule : Rule {
             val loaderId = loader.attribute(ID)
             if (loaderId != null) {
                 if (controllers.isEmpty() || controllers.any { hasLoadDelegate(it, loaderId) }) return
-                val paginated = DescriptorElements.all(document)
+                val paginated = scope.all()
                     .any { it.name in PAGINATIONS && it.attribute(DATA_LOADER) == loaderId }
                 if (paginated) return
             }
@@ -274,6 +289,8 @@ class ViewDescriptorRule : Rule {
 
         private fun checkItemsQuery(itemsQuery: XmlElement) {
             val query = itemsQuery.children.firstOrNull { it.name == QUERY } ?: return
+            // A query without text has the text of the parent's, which may not be found
+            if (query.text.isBlank() && !scope.complete) return
             val text = JPQL_STRING_LITERAL.replace(query.text.trim(), "")
             if (!SEARCH_STRING_PARAMETER.containsMatchIn(text)) {
                 report("Query in itemsQuery must contain the :searchString parameter", query, null)

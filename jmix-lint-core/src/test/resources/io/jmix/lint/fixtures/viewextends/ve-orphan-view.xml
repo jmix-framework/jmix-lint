@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Extends a descriptor that isn't found: an element may be one of the parent's that it repeats in part -->
+<view xmlns="http://jmix.io/schema/flowui/view" title="Orphan" extends="io/jmix/lint/fixtures/viewextends/no-such-view.xml">
+    <data>
+        <!-- The parent may have the query, and a fetch plan that loads the note -->
+        <collection id="ordersDc" class="io.jmix.lint.fixtures.viewextends.VeOrder">
+            <fetchPlan>
+                <property name="total"/>
+            </fetchPlan>
+            <loader id="ordersDl"/>
+        </collection>
+    </data>
+    <layout>
+        <textField id="noteField" dataContainer="ordersDc" property="note"/>
+        <!-- The parent may have autoResponsive="true" -->
+        <formLayout id="form" columnWidth="10em"/>
+        <entityComboBox id="orderField">
+            <itemsQuery>
+                <query/>
+            </itemsQuery>
+        </entityComboBox>
+        <!-- What the descriptor itself writes is still checked -->
+        <button id="orphan-button"/> <!-- expect: JmixFlowViewDescriptor -->
+    </layout>
+</view>

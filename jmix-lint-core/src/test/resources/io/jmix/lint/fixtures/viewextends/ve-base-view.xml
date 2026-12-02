@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Base">
+    <data>
+        <collection id="ordersDc" class="io.jmix.lint.fixtures.viewextends.VeOrder">
+            <fetchPlan extends="_instance_name"/>
+            <loader id="ordersDl">
+                <query>
+                    <![CDATA[select e from ve_Order e]]>
+                </query>
+            </loader>
+        </collection>
+    </data>
+    <layout>
+        <button id="baseBtn"/>
+        <textField id="noteField" dataContainer="ordersDc" property="note"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+        <propertyFilter id="numberFilter" dataLoader="ordersDl" property="number" operation="CONTAINS"/>
+        <dataGrid id="baseGrid" dataContainer="ordersDc">
+            <columns>
+                <column property="number"/>
+            </columns>
+        </dataGrid>
+        <tabSheet id="tabSheet">
+            <tab id="firstTab">
+                <button id="firstBtn"/>
+            </tab>
+            <tab id="lazyTab" lazy="true">
+                <button id="lazyBaseBtn"/>
+            </tab>
+        </tabSheet>
+    </layout>
+</view>

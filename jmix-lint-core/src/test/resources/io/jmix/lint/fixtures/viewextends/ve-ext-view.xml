@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Ext" extends="/io/jmix/lint/fixtures/viewextends/ve-mid-view.xml">
+    <facets>
+        <urlQueryParameters>
+            <propertyFilter component="numberFilter" param="number"/>
+            <propertyFilter component="missingFilter" param="missing"/> <!-- expect: JmixFlowViewDescriptor -->
+        </urlQueryParameters>
+    </facets>
+    <layout>
+        <button id="extBtn"/>
+        <textField id="totalField" dataContainer="ordersDc" property="total"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+        <propertyFilter id="totalFilter" dataLoader="ordersDl" property="number" operation="GREATER"/> <!-- expect: JmixPropertyFilterOperation -->
+    </layout>
+</view>

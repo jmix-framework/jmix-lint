@@ -633,6 +633,8 @@ Flow UI views:
 | `JmixFlowViewController` | Only the duplicated `@Route` value check: a view or fragment controller of the module whose route another one of the module, the modules it depends on or the libraries has |
 | `JmixUiControllerClassAnnotations` | `@EditedEntityContainer` or `@LookupComponent` naming an id the descriptor doesn't have, or on a class that isn't a view or fragment |
 | `JmixInvalidEventHandler` | `@Subscribe` method outside a view or fragment, with a return value, without a single event parameter, or whose target id the descriptor doesn't have or puts in a lazy tab; not the event type the component expects |
+| `JmixScreenControllerInjects` | Component, action, data container or data loader injected into a view or fragment (`@ViewComponent`, or a required `@Autowired`) whose id the descriptor doesn't have or puts in a lazy tab, and a `MessageBundle` injected with `@Autowired` since Jmix 2.3 or with `@ViewComponent` before; not the injected type |
+| `JmixInvalidInstalledDelegate` | `@Install` method outside a view or fragment, or whose required target id the descriptor doesn't have; not the installation point or the parameter types |
 | `JmixTooManyComponentRenderersInGrid` | More than three `ComponentRenderer`s for one grid in one source file |
 | `JmixDataLoadInGridColumnRenderer` | Data load in a lambda that renders grid cells |
 
@@ -677,12 +679,109 @@ Flow UI descriptors (and, for some checks, their controllers):
   descriptor, are the module's view and fragment classes whose descriptor it is. An id is found if any
   element of the descriptor has it; for a `@Subscribe` path such as `dataGrid.create`, the first part.
   Studio looks ids up in its component library, which knows which elements can be injected.
+- A view descriptor that extends another is merged into it as Jmix merges them, and the rules read the
+  merged descriptor (`DescriptorScope`). Jmix merges a descriptor into the one the `extends` attribute of its
+  root names, a resource path, and so on up (`XmlInheritanceProcessor`; fragment descriptors don't have it).
+  `DescriptorInheritance` looks a parent up among the module's resources, those of the modules of the build
+  it depends on and the class directories and jars of the compile classpath, by its path without a leading
+  `/` or `classpath:`. `DescriptorMerge` merges as `jmix-flowui` 3.0.3 does: an element of the extending
+  descriptor is merged into a child of the element its parent was merged into, the roots first; a fetch plan
+  property into the one with the same `name`, a fetch plan into the one with the same `name` and `entity` or
+  `class`, else into the first fetch plan of a container with the same id, a button without an id by its
+  `action`, a column without an id by its `property`, else `key`, an element with an id by its id, and any
+  other element into the single child with its name. Merging adds the extending element's attributes and
+  replaces the text if the extending element has any; an element that isn't matched is added, at its
+  `ext:index` if it has one. So an element with a parent's id written under another parent is a second
+  element with that id. Jmix throws for an `ext:index` out of range; the element then stays where it is.
+  When a parent isn't found, or the chain loops, the descriptors found are merged and an id that isn't found
+  isn't reported missing. An element may then be one of the missing parent's that the descriptor repeats in
+  part, so the checks that find something absent from an element aren't made (2026-12-02): a loader without
+  a query, a nested container without a fetch plan or whose path the fetch plan doesn't load, auto-responsive
+  attributes without `autoResponsive="true"` and an `itemsQuery` query without text (`JmixFlowViewDescriptor`),
+  and every path of `JmixAttributeNotExistsInFetchPlan`. What the descriptors found have is still checked:
+  ids, duplicates, children, attributes they give. A parent isn't found when its path is wrong, which Jmix
+  fails on too, or when it is in a library that isn't on the compile classpath. Studio's `feature/jmix-lint`
+  branch leaves out the same checks; it reads the descriptor alone then, without the parents it finds, so it
+  sees fewer ids and duplicates than jmix-lint in that case.
+- A finding about the merged descriptor is reported where the descriptor itself has what it is about: the
+  attribute it gives (the last one merged), or for an element, the element it repeats; not where only a
+  parent has it, which is the parent's own check's to report, or nobody's for a parent in a jar. So a column
+  added to a grid of the parent is checked against the parent's data container with the fetch plan the
+  descriptor adds to, a loader repeated to change an attribute has the parent's query, and a component
+  repeated inside a tab that the parent makes lazy is in a lazy tab. An element of the parent that the
+  descriptor repeats is reported in both when the merged element has the problem, such as an empty loader;
+  a problem the descriptor makes for an element only the parent has, such as a fetch plan it changes for the
+  parent's columns, isn't reported. This applies to the targets of `JmixInvalidEventHandler`,
+  `JmixInvalidInstalledDelegate` and `JmixScreenControllerInjects`, the ids of
+  `JmixUiControllerClassAnnotations`, the grids of `@Supply` renderers in
+  `JmixTooManyComponentRenderersInGrid`, and every check of `JmixFlowViewDescriptor`,
+  `JmixAttributeNotExistsInFetchPlan` and `JmixPropertyFilterOperation` (2026-12-02).
+- Studio's releases look in the descriptor itself, except for the data containers of
+  `AttributeNotExistsInFetchPlanInspection`. Its `feature/jmix-lint` branch merges the same way, with the
+  `XmlInheritanceProcessor` it had for Classic UI screens and the view designer (2026-12-02): for Flow UI
+  descriptors it matches as Jmix's Flow UI does (fetch plans and their properties, columns), it no longer
+  copies the root's `extends`, it keeps for each merged tag the tag of the file it comes from
+  (`ORIGINAL_ITEM`, which a child added to a tag no longer overwrites on it, and `COPY_ORIGINAL` for what is
+  only copied), it stops at a loop, and the merged copy takes the descriptor's file for its module. Ids are
+  looked up in the merged copy and return the tag of the file it comes from; the lazy tab of
+  `InvalidEventHandlerInspection` and `ScreenControllerInjectsInspection`, `AttributeNotExistsInFetchPlanInspection`,
+  `PropertyFilterOperationInspection` and the checks of `FlowViewDescriptorInspection` that jmix-lint has
+  read the merged copy and report on the descriptor's own tag or attribute. The checks of
+  `FlowViewDescriptorInspection` by the component library (the children a tag may have) stay on the
+  descriptor's own tags.
 - A class whose descriptor isn't found, such as a base class of views, isn't checked for missing ids.
   Studio reports every id of such a class as missing; it doesn't since its `feature/jmix-lint` branch
   (2026-11-27). `@EditedEntityContainer` and `@LookupComponent` are inherited, so a base class of views
   or fragments counts as a UI controller there too.
 - Only a lazy tab of a `tabSheet` other than its first is lazy, as Jmix's `TabSheetLoader` loads it;
-  Studio's releases also take the first tab and tabs of `tabs`.
+  Studio's releases also take the first tab and tabs of `tabs`. Its `feature/jmix-lint` branch leaves the
+  first tab out (2026-11-27); for injected components it still counts a tab of `tabs` with `lazy="true"`,
+  which `tabs` doesn't load lazily, having no content.
+- `JmixScreenControllerInjects` checks the fields of a view or fragment controller whose descriptor is
+  found, as Studio does. The id of a `@ViewComponent` is its `value`, else the field name; of an
+  `@Autowired` field the field name. The field's class decides whether it is looked up, in Studio's
+  order: a facet, a data container (`InstanceContainer`), a data loader, a data context, an action, a
+  Vaadin component (or a class of the maps add-on); only containers, loaders, actions and components are,
+  and a field whose class isn't on the classpath isn't. The annotation of a `MessageBundle` depends on the
+  Jmix version: since 2.3 Jmix injects it into a `@ViewComponent` field. The rule tells that version from
+  the project's `jmix-flowui`, by whether `ViewElementsDependencyInjector` refers to `MessageBundle` (as
+  in 2.5.0 to 3.1.1); without `jmix-flowui` it assumes the latest version.
+- Only the fields a controller declares are checked, in both tools. Jmix also injects the fields of its
+  superclasses (`ReflectionCacheManager` reads them all), so a `@ViewComponent` field of a base class
+  without a descriptor of its own is never compared with the descriptors of its subclasses. Studio inspects
+  one file at a time and would have to search the subclasses from the base class's file; jmix-lint doesn't
+  report what Studio can't (decided 2026-12-01).
+- `JmixInvalidEventHandler` and `JmixInvalidInstalledDelegate` accept a `@Subscribe` or `@Install` method in
+  any subclass of `View` or `Fragment`, abstract or not, with `@ViewController` or without: a base class of
+  views passes it on to its subclasses. And in an interface: Jmix reads the methods of a view with Spring's
+  `ReflectionUtils.getUniqueDeclaredMethods`, which includes the default methods of the interfaces it
+  implements. Any other class, abstract or not, is reported. Studio's releases accept, for event handlers
+  only, any interface and any abstract class of a Flow UI module, and report a base class of views that
+  isn't abstract; its `feature/jmix-lint` branch checks both as jmix-lint does (2026-12-01).
+- In `JmixInvalidInstalledDelegate` a blank `to` targets the controller itself, as Jmix's
+  `AutowireUtils.getViewTargetInstance` installs it, and a target isn't looked up when the class's
+  descriptor isn't found. Studio's releases report both as a missing component; its `feature/jmix-lint`
+  branch doesn't (2026-12-01), and doesn't report an unknown installation point for a target it can't look
+  up either.
+- `JmixAttributeNotExistsInFetchPlan` follows Studio: an element with `dataContainer` names a container
+  of the `data` element of the merged descriptor (nested ones included) that has a `class` and a fetch
+  plan, inline or by its `fetchPlan` attribute; other containers aren't checked. With `columns`, the
+  `property` and `id` attributes of everything in them are checked, else the `property` attributes of the
+  element and of everything inside it. An element inside that names a data container of its own is
+  left out, with everything inside it: it is checked against its own container. A path is checked if each
+  property is an attribute of the entity, or of the entity the property before refers to; an attribute
+  declared in an embeddable isn't reported. Flow UI has no `optionsContainer` and `captionProperty`, which
+  Studio checks for Classic UI.
+- A property that isn't persistent, such as a getter annotated `@JmixProperty`, ends the path that is
+  checked: for a property of a fetch plan Jmix adds a field, and goes into its nested properties, only for
+  a JPA property (`FetchGroupManager.processFetchPlan`), so what the getter reads under it can't be told
+  from the fetch plan. The path, up to that property, is reported if the fetch plan doesn't load it
+  (`includesPath`, as for nested containers) and its last attribute is persistent, or isn't and loads none
+  of the paths its `@DependsOnProperties` names, which start at the entity that declares the attribute (Jmix
+  adds them to the fetch plan when it has the property). Studio's releases check the whole path by the fetch
+  plan written on such a property, leave in a field with a container of its own, and read the paths of
+  `@DependsOnProperties` from the container's entity; its `feature/jmix-lint` branch checks as jmix-lint
+  does (2026-12-01).
 - `JmixPropertyFilterOperation` resolves the property through the `class` of the data container whose
   loader the filter, or the `genericFilter` around it, names, and offers the operations of Jmix's
   `PropertyFilterSupport.getAvailableOperations`: a primitive counts as its wrapper; date types add
@@ -722,6 +821,7 @@ Resources and classes:
 |---|---|
 | `JmixFetchPlanEntityReference` | Property with a `fetchPlan` attribute or nested properties whose attribute isn't a reference to an entity, in fetch plan configuration files and Flow UI view and fragment descriptors |
 | `JmixUnnecessaryFetchPlanProperty` | Property that the extended fetch plan already includes, in fetch plan configuration files and Flow UI view and fragment descriptors |
+| `JmixAttributeNotExistsInFetchPlan` | `property` of a component bound to a data container (`dataContainer`), or `property` and `id` of the columns of one, that the container's fetch plan doesn't load |
 | `JmixDataModelLocalizedMessageMissing` | Entity or enum class, entity attribute or enum constant without a localized message in the module's message bundles |
 
 - The entity of a fetch plan is its `class`, else its `entity` name among the module's entities; an
@@ -847,6 +947,13 @@ Known differences from Studio:
   top-level classes of a file only.
 - `JmixInvalidEventHandler` skips a parameter type whose class hierarchy isn't on the classpath; Studio
   reports an unresolved type.
+- `JmixScreenControllerInjects` and `JmixInvalidInstalledDelegate` look a target up as
+  `JmixInvalidEventHandler` does: any element of the descriptor with the id, and for an id such as
+  `dataGrid.create` the component only. Studio looks the whole id up among the elements its component
+  library says can be injected, so jmix-lint can report fewer missing targets, never more. Studio reports
+  a component in a lazy tab only when its component library knows the element's class and the field's
+  type fits it (otherwise the type is reported); jmix-lint reports it for any element, until the
+  component library is ported.
 
 All Studio inspections that are candidates, with effort and migration notes, are listed in
 [INSPECTIONS.md](INSPECTIONS.md).

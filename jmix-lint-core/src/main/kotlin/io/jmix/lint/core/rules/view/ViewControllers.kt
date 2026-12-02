@@ -28,8 +28,16 @@ internal class ViewControllers(private val context: LintContext) {
             .groupBy({ it.first }, { it.second })
     }
 
+    private val inheritance by lazy { DescriptorInheritance(context) }
+
     /** The descriptor of the controller; null if it names none, or the descriptor isn't a resource of the module. */
     fun descriptor(controller: ClassInfo): XmlDocument? = descriptorPath(controller)?.let(documents::get)
+
+    /** The descriptor of the controller with those it extends; null if the controller's descriptor isn't found. */
+    fun scope(controller: ClassInfo): DescriptorScope? = descriptor(controller)?.let(inheritance::scope)
+
+    /** The descriptor with those it extends. */
+    fun scope(document: XmlDocument): DescriptorScope = inheritance.scope(document)
 
     /** The module's view and fragment classes, abstract ones included, whose descriptor is [document]. */
     fun controllers(document: XmlDocument): List<ClassInfo> = controllersByDescriptor[document.file.resourcePath].orEmpty()
@@ -73,6 +81,21 @@ internal object DescriptorElements {
 
     /** An element of Jmix's own view, fragment or main view schema, not of an add-on's. */
     fun isFlowElement(element: XmlElement): Boolean = element.namespace in ViewDescriptors.NAMESPACES
+
+    /**
+     * The lazy tab the element is inside, if any: a tab of a tab sheet with `lazy="true"`, other than its first,
+     * which Jmix loads eagerly whatever its `lazy` says (`TabSheetLoader`). The tabs of `tabs` aren't lazy.
+     */
+    fun enclosingLazyTab(element: XmlElement): XmlElement? =
+        ancestors(element).firstOrNull { tab ->
+            val tabSheet = tab.parent
+            tab.name == TAB && tabSheet?.name == TAB_SHEET && tab.attribute(LAZY).toBoolean() &&
+                tabSheet.children.firstOrNull { it.name == TAB } !== tab
+        }
+
+    private const val TAB = "tab"
+    private const val TAB_SHEET = "tabSheet"
+    private const val LAZY = "lazy"
 }
 
 /**
@@ -94,6 +117,22 @@ internal class Subscription(annotation: AnnotationInfo) {
 
     companion object {
         const val COMPONENT = "COMPONENT"
-        private val DESCRIPTOR_TARGETS = setOf(COMPONENT, "DATA_CONTAINER", "DATA_LOADER")
+        internal val DESCRIPTOR_TARGETS = setOf(COMPONENT, "DATA_CONTAINER", "DATA_LOADER")
     }
+}
+
+/**
+ * An `@Install` annotation: the id of its target, `to` without a `.@` part as Studio reads it (blank means the
+ * controller, whose own delegates are installed then), its target type and whether the target is required.
+ */
+internal class Installation(annotation: AnnotationInfo) {
+    val id: String? = annotation.string("to")?.substringBefore(".@")?.takeIf { it.isNotBlank() }
+
+    val target: String = annotation.enumConstant("target") ?: Subscription.COMPONENT
+
+    val required: Boolean = annotation.boolean("required") ?: true
+
+    /** The target is an element of the descriptor: a component, a data container or a data loader. */
+    val isDescriptorBased: Boolean
+        get() = id != null && target in Subscription.DESCRIPTOR_TARGETS
 }

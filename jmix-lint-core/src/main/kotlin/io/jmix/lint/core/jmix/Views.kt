@@ -18,6 +18,13 @@ fun ProjectClasses.isViewOrFragment(classInfo: ClassInfo): Boolean =
     extends(classInfo, FlowUi.VIEW) || extends(classInfo, FlowUi.FRAGMENT)
 
 /**
+ * A class whose `@Subscribe` and `@Install` methods Jmix runs: any `View` or `Fragment` subclass, as a base class
+ * of views passes them on to its subclasses, or an interface, whose default methods the views that implement it
+ * get (Spring's `ReflectionUtils.getUniqueDeclaredMethods`, which Jmix's `ReflectionCacheManager` reads them with).
+ */
+fun ProjectClasses.isHandlerHolder(classInfo: ClassInfo): Boolean = classInfo.isInterface || isViewOrFragment(classInfo)
+
+/**
  * The id of a class annotated with `@ViewController`, as Jmix infers it (`ViewDescriptorUtils.getInferredViewId`):
  * `value`, else `id` of the annotation, else the class name after the last dot (`Outer$Inner` for a nested class).
  * Null for a class without the annotation.

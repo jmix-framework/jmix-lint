@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Library ext" extends="io/jmix/lint/fixtures/viewextends/lib/ve-lib-base-view.xml">
+    <layout>
+        <button id="libExtBtn"/>
+    </layout>
+</view>

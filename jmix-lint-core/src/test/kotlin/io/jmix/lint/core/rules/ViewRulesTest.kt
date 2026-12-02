@@ -1,11 +1,14 @@
 package io.jmix.lint.core.rules
 
 import io.jmix.lint.core.rules.RuleFixtures.assertMatchesExpectations
+import io.jmix.lint.core.rules.fetchplan.AttributeNotExistsInFetchPlanRule
 import io.jmix.lint.core.rules.view.DataLoadInGridColumnRendererRule
 import io.jmix.lint.core.rules.view.IncorrectCreateUiComponentRule
 import io.jmix.lint.core.rules.view.InvalidEventHandlerRule
+import io.jmix.lint.core.rules.view.InvalidInstalledDelegateRule
 import io.jmix.lint.core.rules.view.PropertyFilterOperationRule
 import io.jmix.lint.core.rules.view.ProvidedAttributeRule
+import io.jmix.lint.core.rules.view.ScreenControllerInjectsRule
 import io.jmix.lint.core.rules.view.ThemeUtilityClassesRule
 import io.jmix.lint.core.rules.view.TooManyComponentRenderersRule
 import io.jmix.lint.core.rules.view.TransactionalAnnotationUsageRule
@@ -16,7 +19,10 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Files
 import java.nio.file.Path
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 class ViewRulesTest {
 
@@ -175,5 +181,91 @@ class ViewRulesTest {
     @Test
     fun `data load in a grid column renderer`() {
         assertMatchesExpectations(DataLoadInGridColumnRendererRule(), "grids")
+    }
+
+    @Test
+    fun `injected components missing from the descriptor or in a lazy tab`() {
+        val messages = assertMatchesExpectations(ScreenControllerInjectsRule(), "flowinjects").associate { it.target to it.message }
+
+        assertEquals("Component cannot be found in view descriptor", messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#missingBtn"])
+        assertEquals(
+            "Component cannot be injected because it is located inside of lazy tab \"lazyTab\"",
+            messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#lazyBtn"],
+        )
+        assertEquals(
+            "MessageBundle should be injected with @io.jmix.flowui.view.ViewComponent",
+            messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#autowiredMessages"],
+        )
+    }
+
+    @Test
+    fun `message bundle injected before Jmix 2_3`(@TempDir oldJmixDir: Path) {
+        RuleFixtures.copyClasses(listOf("io.jmix.flowui.view", "io.jmix.lint.fixtures.flowinjects"), oldJmixDir)
+        // Before Jmix 2.3 the injector of view elements doesn't create message bundles
+        RuleFixtures.writeEmptyClass("io.jmix.flowui.sys.autowire.ViewElementsDependencyInjector", oldJmixDir)
+
+        val messages = RuleFixtures.run(ScreenControllerInjectsRule(), "flowinjects", listOf(oldJmixDir))
+            .filter { it.message.startsWith("MessageBundle") }
+            .associate { it.target to it.message }
+
+        assertEquals(
+            mapOf(
+                "io.jmix.lint.fixtures.flowinjects.FiInjectsView#messageBundle" to
+                    "MessageBundle should be injected with @org.springframework.beans.factory.annotation.Autowired",
+            ),
+            messages,
+        )
+    }
+
+    @Test
+    fun `installed delegates outside controllers or with a missing target`() {
+        val messages = assertMatchesExpectations(InvalidInstalledDelegateRule(), "flowinjects").associate { it.target to it.message }
+
+        assertEquals("Delegate can be installed only inside UI controller", messages["io.jmix.lint.fixtures.flowinjects.FiPlainBean#tooltipGenerator"])
+        assertEquals(
+            "Unable to find specified ui component",
+            messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#missingGridTooltipGenerator"],
+        )
+    }
+
+    @Test
+    fun `ids of the descriptors a view descriptor extends`() {
+        val rules = listOf(
+            InvalidEventHandlerRule(),
+            ScreenControllerInjectsRule(),
+            InvalidInstalledDelegateRule(),
+            UiControllerClassAnnotationsRule(),
+            ViewDescriptorRule(),
+            PropertyFilterOperationRule(),
+            TooManyComponentRenderersRule(),
+            AttributeNotExistsInFetchPlanRule(),
+        )
+        rules.forEach { assertMatchesExpectations(it, "viewextends") }
+    }
+
+    @Test
+    fun `descriptor that extends one of a jar`(@TempDir dir: Path) {
+        val library = dir.resolve("library.jar")
+        ZipOutputStream(Files.newOutputStream(library)).use { zip ->
+            zip.putNextEntry(ZipEntry("io/jmix/lint/fixtures/viewextends/lib/ve-lib-base-view.xml"))
+            zip.write(
+                """
+                <view xmlns="http://jmix.io/schema/flowui/view" title="Library base">
+                    <layout>
+                        <button id="libBtn"/>
+                    </layout>
+                </view>
+                """.trimIndent().toByteArray(),
+            )
+            zip.closeEntry()
+        }
+        val missing = "io.jmix.lint.fixtures.viewextends.VeLibExtView#missingLibBtn"
+
+        // Without the jar the descriptor it extends isn't found, and nothing is known to be missing
+        val withoutLibrary = RuleFixtures.run(ScreenControllerInjectsRule(), "viewextends").map { it.target }
+        val withLibrary = RuleFixtures.run(ScreenControllerInjectsRule(), "viewextends", libraries = listOf(library)).map { it.target }
+
+        assertTrue(withoutLibrary.none { it?.contains("VeLibExtView") == true }) { withoutLibrary.toString() }
+        assertEquals((withoutLibrary + missing).sortedBy { it }, withLibrary.sortedBy { it })
     }
 }

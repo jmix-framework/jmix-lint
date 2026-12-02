@@ -1,0 +1,125 @@
+package io.jmix.lint.fixtures.flowinjects;
+
+import io.jmix.flowui.facet.Facet;
+import io.jmix.flowui.kit.action.Action;
+import io.jmix.flowui.kit.component.button.JmixButton;
+import io.jmix.flowui.model.CollectionContainer;
+import io.jmix.flowui.model.CollectionLoader;
+import io.jmix.flowui.model.DataContext;
+import io.jmix.flowui.view.Install;
+import io.jmix.flowui.view.MessageBundle;
+import io.jmix.flowui.view.StandardView;
+import io.jmix.flowui.view.Target;
+import io.jmix.flowui.view.ViewComponent;
+import io.jmix.flowui.view.ViewController;
+import io.jmix.flowui.view.ViewDescriptor;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.function.Function;
+
+@ViewController("fi_InjectsView")
+@ViewDescriptor("fi-injects-view.xml")
+public class FiInjectsView extends StandardView {
+
+    // Components, actions, data containers and loaders by the field name or the annotation's value
+    @ViewComponent
+    private JmixButton saveBtn;
+
+    @ViewComponent
+    private JmixButton missingBtn; // expect: JmixScreenControllerInjects
+
+    @ViewComponent("saveBtn")
+    private JmixButton renamedBtn;
+
+    @ViewComponent("missingBtn")
+    private JmixButton otherBtn; // expect: JmixScreenControllerInjects
+
+    @ViewComponent
+    private CollectionContainer<FiCustomer> customersDc;
+
+    @ViewComponent
+    private CollectionLoader<FiCustomer> missingDl; // expect: JmixScreenControllerInjects
+
+    @ViewComponent
+    private Action refreshAction;
+
+    @ViewComponent("customersDataGrid.create")
+    private Action createAction;
+
+    @ViewComponent
+    private Action missingAction; // expect: JmixScreenControllerInjects
+
+    // Facets, the data context and other types aren't looked up
+    @ViewComponent
+    private Facet missingFacet;
+
+    @ViewComponent
+    private DataContext dataContext;
+
+    @ViewComponent
+    private String missingText;
+
+    // Jmix loads the first tab of a tab sheet whatever its lazy attribute says
+    @ViewComponent
+    private JmixButton firstTabBtn;
+
+    @ViewComponent
+    private JmixButton lazyBtn; // expect: JmixScreenControllerInjects
+
+    @Autowired
+    private JmixButton autowiredBtn; // expect: JmixScreenControllerInjects
+
+    @Autowired(required = false)
+    private JmixButton optionalBtn;
+
+    private JmixButton plainBtn;
+
+    // Jmix 2.3 and later inject a MessageBundle with @ViewComponent
+    @ViewComponent
+    private MessageBundle messageBundle;
+
+    @Autowired
+    private MessageBundle autowiredMessages; // expect: JmixScreenControllerInjects
+
+    @Autowired
+    @ViewComponent
+    private MessageBundle bothMessages;
+
+    // Install targets: components, parts of components, data containers and the controller itself
+    @Install(to = "customersDataGrid", subject = "tooltipGenerator")
+    protected String customersDataGridTooltipGenerator(FiCustomer customer) {
+        return "";
+    }
+
+    @Install(to = "missingGrid", subject = "tooltipGenerator")
+    protected String missingGridTooltipGenerator(FiCustomer customer) { // expect: JmixInvalidInstalledDelegate
+        return "";
+    }
+
+    @Install(to = "missingGrid", subject = "tooltipGenerator", required = false)
+    protected String optionalGridTooltipGenerator(FiCustomer customer) {
+        return "";
+    }
+
+    @Install(to = "customersDataGrid.create", subject = "afterSaveHandler")
+    protected void customersDataGridCreateAfterSaveHandler(FiCustomer customer) {
+    }
+
+    @Install(to = "customersDc", target = Target.DATA_CONTAINER, subject = "itemPropertyChange")
+    protected void customersDcItemPropertyChange(Object event) {
+    }
+
+    @Install(to = "missingDc", target = Target.DATA_CONTAINER, subject = "itemPropertyChange")
+    protected void missingDcItemPropertyChange(Object event) { // expect: JmixInvalidInstalledDelegate
+    }
+
+    @Install(target = Target.DATA_CONTEXT, subject = "saveDelegate")
+    protected Object saveDelegate(Object saveContext) {
+        return null;
+    }
+
+    @Install(subject = "titleGenerator")
+    protected String titleGenerator(Function<String, String> next) {
+        return "";
+    }
+}

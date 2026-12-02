@@ -10,16 +10,24 @@ inspections); the notes on the rules about method bodies and lambdas under "Not 
 from a second review on 2026-11-30 (three rules, the analysis of the operand stack behind them, and the
 new checks of `JmixFlowViewDescriptor`); the notes on the rules that compare the module with its compile
 classpath from the review of 2026-12-01 (seven rules, two extended ones, the classpath index behind them,
-and one Studio fix). The items that were fixed (class lookup, task wiring,
-malformed XML, duplicate findings, `saveWithoutReload()`, silent up-to-date runs, suppressions,
-declaration positions and columns, Kotlin data-class entities, `transient` fields, listeners in final
-classes; from the second review, items 9 to 14 on the data model rules; from the third, items 15 to 21
-and its smaller observations on the code and role rules and on Studio; from the fourth, item 22 and its
-smaller observations on the fetch plan rules; from the fifth, items 23 and 24 and two of its smaller
-observations on the Flow UI view rules; from the sixth, items 25 to 28 and its smaller observations
-on the rules about method bodies and lambdas; and from the seventh, items 29 and 30 and three of its
-smaller observations on the classpath rules) are described in [DESIGN.md](DESIGN.md) and not repeated
-here. Items keep their numbers when others are deleted.
+and one Studio fix); the notes on `JmixScreenControllerInjects`, `JmixInvalidInstalledDelegate` and
+`JmixAttributeNotExistsInFetchPlan` under "Not checked by the review" from a second review on 2026-12-01
+(those three rules, the classes that may hold handlers, the fixes of items 29 and 30, and Studio's
+changes to five inspections); the notes on the fixes of item 31 from a third review on 2026-12-01
+(descriptors that extend another, in both tools, and the changes to `JmixAttributeNotExistsInFetchPlan`);
+the notes on the fix of item 32 from the review of 2026-12-02 (the merge of a descriptor into
+those it extends, in both tools). The items that were fixed (class lookup, task wiring, malformed XML,
+duplicate findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions
+and columns, Kotlin data-class entities, `transient` fields, listeners in final classes; from the second
+review, items 9 to 14 on the data model rules; from the third, items 15 to 21 and its smaller
+observations on the code and role rules and on Studio; from the fourth, item 22 and its smaller
+observations on the fetch plan rules; from the fifth, items 23 and 24 and two of its smaller observations
+on the Flow UI view rules; from the sixth, items 25 to 28 and its smaller observations on the rules about
+method bodies and lambdas; from the seventh, items 29 and 30 and three of its smaller observations on the
+classpath rules; from the eighth, item 31 and its smaller observations on the three rules; from the
+ninth, item 32 on the elements of a descriptor that extends another; and from the tenth, item 33 on a
+descriptor whose parent isn't found) are described in
+[DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when others are deleted.
 
 State of the code these notes describe: for items 6 to 8, commit `cf8b4ab` plus the split into
 `jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch
@@ -31,8 +39,12 @@ plan and localization notes, commit `1c22e2a` plus the uncommitted batch of thre
 its uncommitted changes; for the notes on method bodies and lambdas, commit `7cad514` plus the
 uncommitted batch of three rules, and Studio's `feature/jmix-lint` at `1988a37939`; for the notes on the
 classpath rules, commit `455100e` plus the uncommitted batch of seven rules, and Studio's
-`feature/jmix-lint` at `b7c89359d9` plus its uncommitted change. Delete an item when it is
-fixed, and move anything decided into DESIGN.md.
+`feature/jmix-lint` at `b7c89359d9` plus its uncommitted change; for item 31 and the notes of the second
+review of 2026-12-01, commit `25b991c` plus the uncommitted batch of three rules, and Studio's
+`feature/jmix-lint` at `4e1afeb7e6` plus its uncommitted changes; for the notes of the third review of
+2026-12-01, the same commits plus the uncommitted fixes of item 31 in both; for the notes of 2026-12-02,
+the same commits plus the uncommitted fixes of items 31 and 32 in both. Delete an item when
+it is fixed, and move anything decided into DESIGN.md.
 
 Each item says how it was checked:
 
@@ -112,6 +124,20 @@ Spring, Kotlin and Groovy jars the class and superclass names were equal and no 
 indexed annotations was missed. The same program cut class files short at about 300 lengths each for
 item 30.
 
+The second review of 2026-12-01 compiled the stubs again, with those added for the data components,
+`MessageBundle` and `ViewElementsDependencyInjector`, and ran the two-module build with a jar of
+truncated class files on its classpath (a class file cut at every third length from 11 to 400 bytes) to
+check the fixes of items 29 and 30.
+
+The third review of 2026-12-01 added to the single-module project three descriptors that extend one of
+the module (item 32) and a view of computed attributes, and read how Jmix merges descriptors in the
+sources of `jmix-flowui` 3.0.3 (`io.jmix.flowui.sys.XmlInheritanceProcessor`), from the sources jar in
+the Gradle cache.
+
+The review of 2026-12-02 added a descriptor that repeats elements of its parent (a container with one
+more fetch plan property and a loader without a query, a column, a button in a lazy tab, `ext:index`,
+`extends="classpath:/..."`) and the descriptor of item 33, whose parent doesn't exist.
+
 ## 6. Documentation that no longer matches the code
 
 - **DESIGN.md, "Open questions"**: "runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules" is a data point
@@ -144,7 +170,18 @@ item 30.
   on the classpath rules (2026-12-01, uncommitted: an entity name declared in both annotations counted once
   in `UniqueEntityNameInspection`; the module's scope, table names compared ignoring case unless quoted,
   and the entity's own superclasses and subclasses skipped in `UniqueTableNameInspection`; the module's
-  scope in `ReplaceEntityInSameProjectInspection`).
+  scope in `ReplaceEntityInSameProjectInspection`), and on the rules of the component-library group
+  (2026-12-01, uncommitted: the classes that may hold handlers in `InvalidEventHandlerInspection` and
+  `InvalidInstalledDelegateInspection`; a blank `to` and targets of classes without a descriptor in
+  `InvalidInstalledDelegateInspection`; the descriptors a view descriptor extends in
+  `FlowViewDescriptorService`, `FlowViewDescriptorElementSearch`, `FlowInstallPointScanner` and the
+  inspections that look ids up; paths that end at a property that isn't persistent, `@DependsOnProperties`
+  from the declaring entity and fields with a container of their own in
+  `AttributeNotExistsInFetchPlanInspection`; 2026-12-02, uncommitted: Flow UI descriptors merged as Jmix
+  merges them in `XmlInheritanceProcessor`, and the merged copy read by `FlowViewDescriptorElementSearch`,
+  `FlowViewDescriptorService`, `FlowInstallPointScanner`, `FlowViewDescriptorInspection`,
+  `AttributeNotExistsInFetchPlanInspection`, `PropertyFilterOperationInspection` and the lazy tab of
+  `InvalidEventHandlerInspection` and `ScreenControllerInjectsInspection`).
 
 ## 7. Studio: `JmixUnusedSaveResult` on Jmix 2.0 to 2.5
 
@@ -321,3 +358,64 @@ For the rules that compare the module with its compile classpath (review of 2026
   reports.
 - Menus with `jmix.ui.composite-menu` switched off, where Jmix doesn't merge the menus of add-ons. The
   rule always reads them.
+
+For `JmixScreenControllerInjects`, `JmixInvalidInstalledDelegate` and `JmixAttributeNotExistsInFetchPlan`
+(second review of 2026-12-01):
+
+- Studio wasn't run on a project. A view whose descriptor extends another (item 31, since fixed) is
+  covered by its tests since 2026-12-01, not by a run.
+  `ScreenControllerInjectsInspection` with `InjectedComponentInspectionBase`,
+  `InvalidInstalledDelegateInspection`, `InvalidEventHandlerInspection` and
+  `AttributeNotExistsInFetchPlanInspection` were compared with the rules by reading; the messages match.
+  Their tests passed with the uncommitted changes (**Run**, JDK 25):
+  `AttributeNotExistsInFlowUiFetchPlanInspectionTest`, `InvalidEventHandlerFlowUiInspectionTest`,
+  `InvalidEventHandlerTest`, `InvalidInstalledDelegateFlowUiInspectionTest` and
+  `ScreenControllerInjectsFlowUiInspectionTest`, and for the changes committed in `4e1afeb7e6`,
+  `UniqueTableNameInspectionTest` and `ReplaceEntityInSameProjectInspectionTest`.
+- The `MessageBundle` check on Jmix before 2.3. The rule tells the version by whether
+  `ViewElementsDependencyInjector` refers to `MessageBundle`; that was seen in `jmix-flowui` 3.0.3 and in
+  the stub, and petclinic (Jmix 2.5) reports nothing. No project with an older Jmix was at hand.
+- The real Vaadin and Jmix UI classes beyond the planted `jmix-crm` copy, where the three rules report
+  the planted problems and, in the real code, nothing since a path ends at a property that isn't
+  persistent (2026-12-01; before, the `order.client` column of `payment-list-view.xml`). The throwaway
+  project used the stubs of `src/test/java`.
+
+For the fixes of item 31 and of the notes on `JmixAttributeNotExistsInFetchPlan` (third review of
+2026-12-01):
+
+- Studio wasn't run on a project. Its changes (`FlowViewDescriptorElementSearch.descriptorChain` and
+  `isDescriptorChainComplete`, and their use in `FlowViewDescriptorService`, `FlowInstallPointScanner`,
+  `InvalidEventHandlerInspection`, `InvalidInstalledDelegateInspection`,
+  `ScreenControllerInjectsInspection`, `UiControllerClassAnnotationsInspection`,
+  `AttributeNotExistsInFetchPlanInspection` and `FlowViewDescriptorInspection`) were compared with
+  `DescriptorInheritance` and the rules by reading. Eight test classes of `jmix-uast-tests` passed with
+  them (**Run**, JDK 25, 19 tests): `AttributeNotExistsInFlowUiFetchPlanInspectionTest`,
+  `InvalidEventHandlerFlowUiInspectionTest`, `InvalidEventHandlerTest`,
+  `InvalidInstalledDelegateFlowUiInspectionTest`, `InvalidInstalledDelegateInspectionTest`,
+  `ScreenControllerInjectsFlowUiInspectionTest`, `ScreenControllerInjectsInspectionTest` and
+  `UiControllerClassAnnotationsInspectionTest`. `descriptorChain` has since been replaced by the merge of
+  2026-12-02 (DESIGN.md).
+- The change to `FlowViewDescriptorInspection`, a URL query parameter whose component isn't found when a
+  parent descriptor isn't found either, is from reading only: no test has that case. Its tests are in
+  `jmix-uast-tests` (`EmptyCollectionLoaderInspectionTest` and others), whose full run passed on 2026-12-01
+  (495 tests, by the author's account; the review's later targeted run replaced its result files).
+- A parent descriptor in a module of the build that the module depends on. The lookup reads the resources
+  of those modules (`projectResources`) by reading; the throwaway project had the parent in the module
+  itself, and the planted `jmix-crm` copy in a jar (`jmix-security-flowui`), where it is found (**Run**).
+- The `ext:index` attribute and elements matched without an id (a single element of the same name, a
+  button by its action, a column by its property or key). They change where and into what an element is
+  merged, not whether an id exists.
+
+For the fix of item 32 (review of 2026-12-02):
+
+- Studio wasn't run on a project. `InheritedDescriptor`, the changes to `XmlInheritanceProcessor` (the
+  locators for Flow UI descriptors, `getOriginalTag`) and their use in the inspections were compared with
+  `DescriptorMerge` and `DescriptorScope.own` by reading. Ten test classes of `jmix-uast-tests` passed with
+  them (**Run**, JDK 25, 25 tests): `AttributeNotExistsInFlowUiFetchPlanInspectionTest` with `testMerge`,
+  `EmptyCollectionLoaderInspectionTest` with `testExtends`, `InvalidEventHandlerFlowUiInspectionTest`,
+  `InvalidEventHandlerTest`, `InvalidInstalledDelegateFlowUiInspectionTest`,
+  `InvalidInstalledDelegateInspectionTest`, `ScreenControllerInjectsFlowUiInspectionTest`,
+  `ScreenControllerInjectsInspectionTest`, `UiControllerClassAnnotationsInspectionTest` and
+  `PropertyFilterWizardSupportTest`.
+- `DescriptorMerge` against Jmix by running Jmix. It was compared with the source of
+  `io.jmix.flowui.sys.XmlInheritanceProcessor` 3.0.3 by reading: the same locators, in the same order.

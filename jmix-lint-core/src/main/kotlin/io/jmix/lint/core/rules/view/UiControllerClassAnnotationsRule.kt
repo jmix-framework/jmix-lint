@@ -43,8 +43,8 @@ class UiControllerClassAnnotationsRule : Rule {
         val target = "${classInfo.name}@${annotation.shortName}"
         val findings = mutableListOf<Finding>()
         val id = annotation.string("value")
-        val descriptor = controllers.descriptor(classInfo)
-        if (id != null && descriptor != null && DescriptorElements.byId(descriptor, id) == null) {
+        val scope = controllers.scope(classInfo)
+        if (id != null && scope != null && scope.complete && scope.byId(id) == null) {
             findings += finding(notFound, location, target)
         }
         if (!context.classes.isViewOrFragment(classInfo)) {

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- Repeats elements of the descriptor it extends to change them; Jmix merges them into those -->
+<view xmlns="http://jmix.io/schema/flowui/view" title="Merge" extends="io/jmix/lint/fixtures/viewextends/ve-base-view.xml">
+    <data>
+        <!-- The class and the query are those of the parent, and the fetch plan extends _instance_name -->
+        <collection id="ordersDc">
+            <fetchPlan>
+                <property name="total"/>
+            </fetchPlan>
+            <loader id="ordersDl" readOnly="true"/>
+        </collection>
+    </data>
+    <layout>
+        <textField id="numberField" dataContainer="ordersDc" property="number"/>
+        <textField id="totalField" dataContainer="ordersDc" property="total"/>
+        <textField id="statusField" dataContainer="ordersDc" property="status"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+        <!-- Columns of the parent's grid, which has the data container -->
+        <dataGrid id="baseGrid">
+            <columns>
+                <column property="number" editable="true"/> <!-- expect: JmixFlowViewDescriptor -->
+                <column property="note"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+            </columns>
+        </dataGrid>
+        <!-- The tab is lazy in the parent -->
+        <tabSheet id="tabSheet">
+            <tab id="lazyTab">
+                <button id="lazyBaseBtn" text="Renamed"/>
+            </tab>
+        </tabSheet>
+        <!-- Not where the parent has it, so added as a second element with the id -->
+        <button id="firstBtn"/> <!-- expect: JmixFlowViewDescriptor -->
+    </layout>
+</view>

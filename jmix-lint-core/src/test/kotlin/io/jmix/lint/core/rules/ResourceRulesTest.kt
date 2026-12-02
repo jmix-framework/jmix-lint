@@ -1,6 +1,7 @@
 package io.jmix.lint.core.rules
 
 import io.jmix.lint.core.rules.RuleFixtures.assertMatchesExpectations
+import io.jmix.lint.core.rules.fetchplan.AttributeNotExistsInFetchPlanRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanNameRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanPropertyRule
 import io.jmix.lint.core.rules.fetchplan.FetchPlanClassAttributeRule
@@ -109,6 +110,13 @@ class ResourceRulesTest {
         assertTrue("Property \"email\" is already included into \"customer-shared\" fetch plan" in messages) { messages.toString() }
         assertTrue("Property \"order\" is already included into \"line-full\" fetch plan" in messages) { messages.toString() }
         assertTrue("Property \"product\" is already included into \"_instance_name\" fetch plan" in messages) { messages.toString() }
+    }
+
+    @Test
+    fun `attribute bound to a data container that its fetch plan doesn't load`() {
+        val messages = assertMatchesExpectations(AttributeNotExistsInFetchPlanRule(), "planattrs").map { it.message }.toSet()
+
+        assertEquals(setOf("This attribute is not included into the fetch plan"), messages)
     }
 
     @Test
