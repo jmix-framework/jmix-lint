@@ -18,5 +18,5 @@ class FiKotlinView : StandardView() {
     private lateinit var missingKtBtn: JmixButton // expect: JmixScreenControllerInjects
 
     @Install(to = "missingKtBtn", subject = "tooltipGenerator")
-    private fun missingKtBtnTooltipGenerator(item: Any): String = "" // expect: JmixInvalidInstalledDelegate
+    private fun missingKtBtnTooltipGenerator(item: Any): String = "" // expect: JmixInvalidInstalledDelegate, expect: JmixInvalidInstalledDelegate
 }

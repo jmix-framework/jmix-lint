@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Installs">
+    <data>
+        <collection id="ordersDc" class="io.jmix.lint.fixtures.flowinstalls.FdOrder">
+            <loader id="ordersDl"/>
+        </collection>
+    </data>
+    <layout>
+        <button id="anotherButton"/>
+        <details id="details"/>
+        <dataGrid id="ordersGrid" dataContainer="ordersDc">
+            <actions>
+                <action id="create" type="list_create"/>
+            </actions>
+            <columns>
+                <column property="number"/>
+                <column key="total" property="amount"/>
+                <column property="customer.name"/>
+            </columns>
+            <contextMenu id="ordersMenu">
+                <item id="ordersMenuItem" text="Item"/>
+            </contextMenu>
+            <emptyStateComponent>
+                <span id="emptyLabel"/>
+            </emptyStateComponent>
+        </dataGrid>
+        <dataGrid id="allGrid" dataContainer="ordersDc">
+            <columns includeAll="true"/>
+        </dataGrid>
+        <vbox id="box">
+            <button id="boxButton"/>
+        </vbox>
+        <textField id="nameField"/>
+        <passwordField id="passwordField"/>
+        <tabSheet id="tabSheet">
+            <tab id="firstTab"/>
+        </tabSheet>
+        <fragment id="theFragment" class="io.jmix.lint.fixtures.flowinstalls.FdFragment"/>
+        <fragment id="missingClassFragment" class="io.jmix.lint.fixtures.flowinstalls.Missing"/>
+    </layout>
+</view>

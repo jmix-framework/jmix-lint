@@ -141,6 +141,17 @@ class ClassInfo internal constructor(private val classFile: ClassFile) : Annotat
         classSignature?.parameters.orEmpty().map { it.name }
     }
 
+    /**
+     * The erasure of each type parameter: the raw class of its first bound, `java.lang.Object` without one, e.g.
+     * `{T: com.vaadin.flow.component.ComponentEvent}` for `<T extends ComponentEvent<?>>`.
+     */
+    internal val typeParameterErasures: Map<String, JvmType> by lazy {
+        classSignature?.parameters.orEmpty().associate { parameter ->
+            val bound = parameter.classBound ?: parameter.interfaceBound?.firstOrNull()
+            parameter.name to ((bound as? SignatureAttribute.ClassType)?.let { JvmType.ClassType(JvmType.binaryName(it)) } ?: JvmType.ClassType(OBJECT))
+        }
+    }
+
     /** Superclass and interfaces with their type arguments, as declared. */
     internal val genericSupertypes: List<GenericType> by lazy {
         val classSignature = classSignature
@@ -148,6 +159,21 @@ class ClassInfo internal constructor(private val classFile: ClassFile) : Annotat
             (listOfNotNull(superclassName) + interfaceNames).map { GenericType(it, emptyList()) }
         } else {
             (listOfNotNull(classSignature.superClass) + classSignature.interfaces).map(GenericType::of)
+        }
+    }
+
+    /**
+     * The superclass and the interfaces with their type arguments, as the class signature declares them; without type
+     * arguments if the class has no signature. An interface's superclass, `java.lang.Object`, isn't one.
+     */
+    internal val genericSupertypeTypes: List<JvmType.ClassType> by lazy {
+        val classSignature = classSignature
+        if (classSignature == null) {
+            (listOfNotNull(superclassName) + interfaceNames).map { JvmType.ClassType(it) }
+        } else {
+            (listOfNotNull(classSignature.superClass.takeIf { !isInterface }) + classSignature.interfaces)
+                .map { JvmType.of(it) as JvmType.ClassType }
+                .filter { it.name != name }
         }
     }
 
@@ -252,6 +278,8 @@ class MethodInfo internal constructor(override val declaringClass: ClassInfo, pr
 
     val isAbstract: Boolean = method.accessFlags and AccessFlag.ABSTRACT != 0
 
+    val isPrivate: Boolean = method.accessFlags and AccessFlag.PRIVATE != 0
+
     /** Return type as in source, without generics, e.g. `org.springframework.data.domain.Page` or `void`. */
     val returnTypeName: String = Descriptors.returnTypeName(descriptor)
 
@@ -282,6 +310,30 @@ class MethodInfo internal constructor(override val declaringClass: ClassInfo, pr
         } catch (e: BadBytecode) {
             emptyList()
         }
+    }
+
+    private val genericSignature: SignatureAttribute.MethodSignature? by lazy {
+        (method.getAttribute(SignatureAttribute.tag) as? SignatureAttribute)?.signature?.let { signature ->
+            try {
+                SignatureAttribute.toMethodSignature(signature)
+            } catch (e: BadBytecode) {
+                null
+            }
+        }
+    }
+
+    /**
+     * Parameter types with their type arguments, as the generic signature declares them; the erased types if there is
+     * none, or if it doesn't give one type for each parameter.
+     */
+    internal val genericParameterTypes: List<JvmType> by lazy {
+        genericSignature?.parameterTypes?.takeIf { it.size == parameterTypeNames.size }?.map { JvmType.of(it) }
+            ?: parameterTypeNames.map(JvmType::ofErased)
+    }
+
+    /** The return type with its type arguments, as [genericParameterTypes]. */
+    internal val genericReturnType: JvmType by lazy {
+        genericSignature?.returnType?.let { JvmType.of(it) } ?: JvmType.ofErased(returnTypeName)
     }
 
     override val annotations: List<AnnotationInfo> = Annotations.read(method::getAttribute)
@@ -425,12 +477,12 @@ internal class GenericType(val name: String, val arguments: List<TypeArgument>) 
 
     companion object {
         fun of(type: SignatureAttribute.ClassType): GenericType =
-            GenericType(type.name, type.typeArguments.orEmpty().map { argument ->
+            GenericType(JvmType.binaryName(type), type.typeArguments.orEmpty().map { argument ->
                 val argumentType = argument.type
                 when {
                     argument.kind != ' ' || argumentType == null -> TypeArgument.Unknown
                     argumentType is SignatureAttribute.TypeVariable -> TypeArgument.Variable(argumentType.name)
-                    argumentType is SignatureAttribute.ClassType -> TypeArgument.Named(argumentType.name)
+                    argumentType is SignatureAttribute.ClassType -> TypeArgument.Named(JvmType.binaryName(argumentType))
                     else -> TypeArgument.Named(argumentType.toString())
                 }
             })

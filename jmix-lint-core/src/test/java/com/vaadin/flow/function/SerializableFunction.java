@@ -1,7 +1,9 @@
 package com.vaadin.flow.function;
 
-/** Test stub with the same name as the real type. */
+import java.io.Serializable;
+import java.util.function.Function;
+
+/** Test stub with the same name as the real type: its abstract method is the JDK's `Function.apply`. */
 @FunctionalInterface
-public interface SerializableFunction<T, R> {
-    R apply(T t);
+public interface SerializableFunction<T, R> extends Function<T, R>, Serializable {
 }

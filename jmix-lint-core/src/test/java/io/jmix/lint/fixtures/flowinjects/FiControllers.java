@@ -15,8 +15,8 @@ abstract class FiBaseView extends StandardView {
     @ViewComponent
     private JmixButton subclassBtn;
 
-    @Install(to = "subclassBtn", subject = "tooltipGenerator")
-    protected String subclassBtnTooltipGenerator(Object item) {
+    @Install(to = "subclassBtn", subject = "labelGenerator")
+    protected String subclassBtnLabelGenerator(Object item) {
         return "";
     }
 }
@@ -29,8 +29,8 @@ class FiNoDescriptorView extends StandardView {
     @ViewComponent
     private JmixButton missingBtn;
 
-    @Install(to = "missingBtn", subject = "tooltipGenerator")
-    protected String missingBtnTooltipGenerator(Object item) {
+    @Install(to = "missingBtn", subject = "labelGenerator")
+    protected String missingBtnLabelGenerator(Object item) {
         return "";
     }
 }
@@ -44,8 +44,8 @@ class FiPanelFragment extends Fragment<JmixButton> {
     @ViewComponent
     private JmixButton missingPanelBtn; // expect: JmixScreenControllerInjects
 
-    @Install(to = "missingPanelBtn", subject = "tooltipGenerator")
-    protected String missingPanelBtnTooltipGenerator(Object item) { // expect: JmixInvalidInstalledDelegate
+    @Install(to = "missingPanelBtn", subject = "labelGenerator")
+    protected String missingPanelBtnLabelGenerator(Object item) { // expect: JmixInvalidInstalledDelegate, expect: JmixInvalidInstalledDelegate
         return "";
     }
 }
@@ -53,8 +53,8 @@ class FiPanelFragment extends Fragment<JmixButton> {
 // Abstract, but not a view: Jmix doesn't install its delegates
 abstract class FiAbstractBean {
 
-    @Install(to = "saveBtn", subject = "tooltipGenerator")
-    protected String saveBtnTooltipGenerator(Object item) { // expect: JmixInvalidInstalledDelegate
+    @Install(to = "saveBtn", subject = "labelGenerator")
+    protected String saveBtnLabelGenerator(Object item) { // expect: JmixInvalidInstalledDelegate
         return "";
     }
 }
@@ -62,25 +62,25 @@ abstract class FiAbstractBean {
 // A base class of views that isn't abstract, and an interface whose default methods the views that implement it get
 class FiConcreteBaseView extends StandardView {
 
-    @Install(to = "subclassBtn", subject = "tooltipGenerator")
-    protected String subclassBtnTooltipGenerator(Object item) {
+    @Install(to = "subclassBtn", subject = "labelGenerator")
+    protected String subclassBtnLabelGenerator(Object item) {
         return "";
     }
 }
 
 interface FiHandlers {
 
-    @Install(to = "subclassBtn", subject = "tooltipGenerator")
-    default String subclassBtnTooltipGenerator(Object item) {
+    @Install(to = "subclassBtn", subject = "labelGenerator")
+    default String subclassBtnLabelGenerator(Object item) {
         return "";
     }
 }
 
-// Not a UI controller
+// Not a UI controller, without the installation point its blank target, the class, would have
 class FiPlainBean {
 
-    @Install(subject = "tooltipGenerator")
-    protected String tooltipGenerator(Object item) { // expect: JmixInvalidInstalledDelegate
+    @Install(subject = "labelGenerator")
+    protected String labelGenerator(Object item) { // expect: JmixInvalidInstalledDelegate, expect: JmixInvalidInstalledDelegate
         return "";
     }
 }

@@ -19,6 +19,10 @@ public interface StudioElements {
             target = {"com.vaadin.flow.component.tabs.Tabs", "io.jmix.flowui.component.tabsheet.JmixTabSheet"})
     void tab();
 
+    // A column of a grid, which Jmix 3.0.3's kit gives no target
+    @StudioElement(classFqn = "io.jmix.flowui.component.grid.DataGridColumn", xmlElement = "column")
+    void column();
+
     @StudioElement(classFqn = "com.vaadin.flow.component.formlayout.FormLayout.FormItem", xmlElement = "formItem",
             target = "com.vaadin.flow.component.formlayout.FormLayout")
     void formItem();

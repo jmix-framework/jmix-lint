@@ -5,17 +5,15 @@ Which Jmix Studio inspections can run in jmix-lint, and what it takes to port ea
 Source: the inspection registrations in the Studio repo (`jmix-studio.xml`, `jmix-flowui.xml` and
 `jmix-bpm.xml`, branch `master` at `84702fc4e2`, 2026-11-04). Studio has 93 inspections there:
 
-- 63 are implemented: the 9 entity rules of the first batch, 16 of the second, 12 data model rules
+- 65 are implemented: the 9 entity rules of the first batch, 16 of the second, 12 data model rules
   of the third, 6 application code, role and report rules of the fourth, 3 fetch plan and
   localization rules of the fifth, 3 Flow UI view rules of the sixth, 3 rules about method bodies
   and lambdas of the seventh, 8 of the eighth, which compare the module with its compile
   classpath: 7 new rules and the unique report code, the last part of `JmixDesignTimeReports`,
-  `JmixAttributeNotExistsInFetchPlan` of the ninth, and `JmixFlowViewController` and
-  `JmixScreenControllerInjects`, completed with the component library (see [DESIGN.md](DESIGN.md),
-  "Rules");
-- 3 are candidates, listed below by area, all of them partly implemented: `JmixFlowViewDescriptor`
-  and `JmixInvalidEventHandler`, and from the ninth batch the part of `JmixInvalidInstalledDelegate`
-  that doesn't need Studio's component library;
+  `JmixAttributeNotExistsInFetchPlan` of the ninth, and `JmixFlowViewController`,
+  `JmixScreenControllerInjects`, `JmixInvalidEventHandler` and `JmixInvalidInstalledDelegate`,
+  completed with the component library (see [DESIGN.md](DESIGN.md), "Rules");
+- 1 is a candidate, partly implemented: `JmixFlowViewDescriptor`;
 - 27 are not candidates (see the end of this document).
 
 ## How to read the tables
@@ -80,14 +78,12 @@ it by name.
 
 Implemented: `JmixProvidedAttributeForFragmentInspection`, `JmixPropertyFilterOperation`,
 `JmixUiControllerClassAnnotations`, `JmixFlowViewController`, `JmixScreenControllerInjects`,
-`JmixTooManyComponentRenderersInGrid` and
+`JmixInvalidEventHandler`, `JmixInvalidInstalledDelegate`, `JmixTooManyComponentRenderersInGrid` and
 `JmixDataLoadInGridColumnRenderer`.
 
 | Name | ID | Description | Migration |
 |---|---|---|---|
 | View descriptor semantics | `JmixFlowViewDescriptor` | Semantic errors the XSD can't express: misplaced components, conflicting attributes, broken data references, duplicate ids and property names, component-specific rules. | **Partly implemented**: everything that needs plain XML only (see DESIGN.md, "Rules"). Left: `dataStore` is **Medium** (needs the data stores of the application properties); icons are **Medium** (needs the icon sets of Vaadin and Jmix); number attributes, the data binding of form fields and the structure checks (sub-tags a component allows) are **Hard**: they need Studio's component metadata. |
-| Invalid event handler | `JmixInvalidEventHandler` | `@Subscribe` method with a wrong signature, an unknown target, or a target in a lazy tab. | **Partly implemented**: everything but the event type the target expects, which is **Hard**: it comes from Studio's component library. |
-| Invalid installed delegate | `JmixInvalidInstalledDelegate` | `@Install` method whose signature doesn't match the extension point. | **Partly implemented**: methods outside UI controllers and targets missing from the descriptor. Left: the installation point and the parameter types, which are **Hard**: they need the extension point signatures of each component and subject. |
 
 ## Shared infrastructure
 
@@ -109,12 +105,13 @@ Most candidates need one of these, so each is worth building once:
 5. **Project-wide checks** (done, per module): a rule compares the module with its compile
    classpath, as Studio compares a file with its resolve scope. A combined report at the root
    isn't built (DESIGN.md, "Multi-module builds").
-6. **Component library** (the element to class mapping done, as `ComponentLibrary`): Studio's XML
-   element to class mapping with events and extension points. Only the **Hard** parts of the
-   candidates need it. Built, as Studio's `FlowComponentLibrary` is, from the metadata Jmix ships with
-   its UI kits (`@StudioUiKit` interfaces of `jmix-flowui-kit` and the add-ons' kits, kept in the class
-   files) on the compile classpath (2026-12-02). Left: the events and extension points, and the
-   children a component allows.
+6. **Component library** (done but the children a component allows, as `ComponentLibrary` and
+   `ComponentHandlers`): Studio's XML element to class mapping with events and extension points.
+   Built, as Studio's `FlowComponentLibrary` is, from the metadata Jmix ships with its UI kits
+   (`@StudioUiKit` interfaces of `jmix-flowui-kit` and the add-ons' kits, kept in the class files) on
+   the compile classpath, and the events and installation points from the classes, with their generic
+   types read from the class files (2026-12-02). Left: the children a component allows, which only
+   `JmixFlowViewDescriptor` needs.
 
 ## Not candidates
 

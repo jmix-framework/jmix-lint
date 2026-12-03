@@ -79,6 +79,45 @@ internal object DescriptorElements {
     /** The element's ancestors, the parent first. */
     fun ancestors(element: XmlElement): Sequence<XmlElement> = generateSequence(element.parent) { it.parent }
 
+    /** The action with the id in the `actions` of the component, as an id such as `dataGrid.create` names it. */
+    fun componentAction(component: XmlElement, actionId: String): XmlElement? =
+        component.children.firstOrNull { it.name == ACTIONS }?.children
+            ?.firstOrNull { it.name == ACTION && it.attribute(ID) == actionId }
+
+    /**
+     * The part of the component that the [part] of an id such as `dataGrid.create` or `dataGrid.name` names: an
+     * action of its `actions`, or a column of its `columns` by the key Jmix gives it (`AbstractGridLoader`: its `key`,
+     * else its `property`; an `editorActionsColumn` without a key is `editorActionsColumn`), as the grid's
+     * `getSubPart` finds it. A property path is in brackets, as in `dataGrid.[customer.name]`. Null for another part,
+     * such as a tab, which isn't looked up.
+     */
+    fun componentPart(component: XmlElement, part: String): XmlElement? {
+        val name = part.removeSurrounding("[", "]")
+        componentAction(component, name)?.let { return it }
+        return component.children.firstOrNull { it.name == COLUMNS }?.children?.firstOrNull { columnKey(it) == name }
+    }
+
+    /**
+     * True if the [part] of an id such as `dataGrid.missing` isn't a part that Jmix finds in the grid [component]
+     * (`AutowireUtils.findMethodTarget`): an action of its `actions`, a column by its key, or an element of its
+     * context menu or its empty-state component by its id (`DataGrid.getSubPart`). Only for Jmix's `dataGrid` and
+     * `treeDataGrid`, whose parts are all in the descriptor unless their `columns` have `includeAll`, with which Jmix
+     * adds a column for each property (`AbstractGridLoader`); a part of another component isn't known to be missing,
+     * nor a path of more parts.
+     */
+    fun isMissingGridPart(component: XmlElement, part: String): Boolean {
+        if (!isFlowElement(component) || component.name !in GRIDS) return false
+        if ('.' in part && !(part.startsWith("[") && part.endsWith("]"))) return false
+        if (component.children.any { it.name == COLUMNS && it.attribute(INCLUDE_ALL).toBoolean() }) return false
+        if (componentPart(component, part) != null) return false
+        val name = part.removeSurrounding("[", "]")
+        return component.descendants().none { it.attribute(ID) == name }
+    }
+
+    private fun columnKey(column: XmlElement): String? =
+        column.attribute(KEY)?.takeIf { it.isNotBlank() }
+            ?: if (column.name == EDITOR_ACTIONS_COLUMN) EDITOR_ACTIONS_COLUMN else column.attribute(PROPERTY)
+
     /** An element of Jmix's own view, fragment or main view schema, not of an add-on's. */
     fun isFlowElement(element: XmlElement): Boolean = element.namespace in ViewDescriptors.NAMESPACES
 
@@ -93,6 +132,14 @@ internal object DescriptorElements {
                 tabSheet.children.firstOrNull { it.name == TAB } !== tab
         }
 
+    private const val ACTIONS = "actions"
+    private const val ACTION = "action"
+    private const val COLUMNS = "columns"
+    private const val INCLUDE_ALL = "includeAll"
+    private val GRIDS = setOf("dataGrid", "treeDataGrid")
+    private const val KEY = "key"
+    private const val PROPERTY = "property"
+    private const val EDITOR_ACTIONS_COLUMN = "editorActionsColumn"
     private const val TAB = "tab"
     private const val TAB_SHEET = "tabSheet"
     private const val LAZY = "lazy"
@@ -111,6 +158,9 @@ internal class Subscription(annotation: AnnotationInfo) {
 
     val required: Boolean = annotation.boolean("required") ?: true
 
+    /** The event's subject, which tells apart two events of one type; null if blank. */
+    val subject: String? = annotation.string("subject")?.takeIf { it.isNotBlank() }
+
     /** The target is an element of the descriptor: a component, a data container or a data loader. */
     val isDescriptorBased: Boolean
         get() = id != null && target in DESCRIPTOR_TARGETS
@@ -126,7 +176,16 @@ internal class Subscription(annotation: AnnotationInfo) {
  * controller, whose own delegates are installed then), its target type and whether the target is required.
  */
 internal class Installation(annotation: AnnotationInfo) {
-    val id: String? = annotation.string("to")?.substringBefore(".@")?.takeIf { it.isNotBlank() }
+    /** The `to` path, such as `dataGrid` or `dataGrid.@editor`. */
+    val to: String = annotation.string("to").orEmpty()
+
+    val id: String? = to.substringBefore(".@").takeIf { it.isNotBlank() }
+
+    /** What a path such as `dataGrid.@editor` names after `.@`; null without one. */
+    val pathPart: String? = to.substringAfter(".@", "").takeIf { ".@" in to }
+
+    /** The delegate's subject; null if blank. */
+    val subject: String? = annotation.string("subject")?.takeIf { it.isNotBlank() }
 
     val target: String = annotation.enumConstant("target") ?: Subscription.COMPONENT
 

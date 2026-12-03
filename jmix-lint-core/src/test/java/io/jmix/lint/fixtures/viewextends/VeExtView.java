@@ -52,7 +52,7 @@ public class VeExtView extends StandardView {
     }
 
     @Install(to = "missingGrid", subject = "tooltipGenerator")
-    protected String missingGridTooltipGenerator(VeOrder order) { // expect: JmixInvalidInstalledDelegate
+    protected String missingGridTooltipGenerator(VeOrder order) { // expect: JmixInvalidInstalledDelegate, expect: JmixInvalidInstalledDelegate
         return "";
     }
 

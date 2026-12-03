@@ -7,6 +7,7 @@ import com.vaadin.flow.component.formlayout.FormLayout;
 import com.vaadin.flow.component.html.Span;
 import com.vaadin.flow.component.tabs.Tab;
 import io.jmix.flowui.action.list.CreateAction;
+import io.jmix.flowui.component.grid.DataGridColumn;
 import io.jmix.flowui.action.view.ViewCloseAction;
 import io.jmix.flowui.component.textfield.TypedTextField;
 import io.jmix.flowui.facet.UrlQueryParametersFacet;
@@ -85,6 +86,13 @@ public class TtTypesView extends StandardView {
 
     @ViewComponent("ordersGrid.create")
     private Action gridCreateAction;
+
+    // A column of the grid by its property
+    @ViewComponent("ordersGrid.number")
+    private DataGridColumn<TtOrder> numberColumn;
+
+    @ViewComponent("ordersGrid.number")
+    private JmixButton numberColumnButton; // expect: JmixScreenControllerInjects
 
     // The application's action replaces Jmix's and extends it
     @ViewComponent("ordersGrid.create")

@@ -2,7 +2,9 @@ package io.jmix.lint.fixtures.flowviews;
 
 import com.vaadin.flow.component.ClickEvent;
 import com.vaadin.flow.component.ComponentEvent;
+import io.jmix.flowui.kit.action.ActionPerformedEvent;
 import io.jmix.flowui.kit.component.button.JmixButton;
+import io.jmix.flowui.model.InstanceContainer;
 import io.jmix.flowui.view.Install;
 import io.jmix.flowui.view.LookupComponent;
 import io.jmix.flowui.view.StandardListView;
@@ -40,11 +42,11 @@ public class FvOrderListView extends StandardListView<FvOrder> {
     }
 
     @Subscribe("ordersDataGrid.create")
-    public void onOrdersDataGridCreate(ClickEvent<JmixButton> event) {
+    public void onOrdersDataGridCreate(ActionPerformedEvent event) {
     }
 
     @Subscribe(id = "ordersDc", target = Target.DATA_CONTAINER)
-    public void onOrdersDcItemChange(ItemChangeEvent event) {
+    public void onOrdersDcItemChange(InstanceContainer.ItemChangeEvent<FvOrder> event) {
     }
 
     @Subscribe(id = "missingDl", target = Target.DATA_LOADER)

@@ -632,9 +632,9 @@ Flow UI views:
 | `JmixFlowThemeUtilityClasses` | String field of a `@ThemeUtilityClasses` class that isn't `public static final` |
 | `JmixFlowViewController` | A view or fragment controller of the module whose `@Route` value another one of the module, the modules it depends on or the libraries has, and a fragment controller whose content type, the type argument of `Fragment`, isn't a superclass of the class of its descriptor's content element |
 | `JmixUiControllerClassAnnotations` | `@EditedEntityContainer` or `@LookupComponent` naming an id the descriptor doesn't have, or on a class that isn't a view or fragment |
-| `JmixInvalidEventHandler` | `@Subscribe` method outside a view or fragment, with a return value, without a single event parameter, or whose target id the descriptor doesn't have or puts in a lazy tab; not the event type the component expects |
+| `JmixInvalidEventHandler` | `@Subscribe` method outside a view or fragment, with a return value, without a single event parameter or with one of a type its target doesn't publish, or whose target id the descriptor doesn't have or puts in a lazy tab |
 | `JmixScreenControllerInjects` | Component, action, data container or data loader injected into a view or fragment (`@ViewComponent`, or a required `@Autowired`) whose id the descriptor doesn't have or puts in a lazy tab, or whose field the object Jmix creates for the element isn't an instance of, and a `MessageBundle` injected with `@Autowired` since Jmix 2.3 or with `@ViewComponent` before |
-| `JmixInvalidInstalledDelegate` | `@Install` method outside a view or fragment, or whose required target id the descriptor doesn't have; not the installation point or the parameter types |
+| `JmixInvalidInstalledDelegate` | `@Install` method outside a view or fragment, whose installation point the target's class doesn't have or that can't take a delegate, whose parameters don't fit the delegate, or whose required target id the descriptor doesn't have |
 | `JmixTooManyComponentRenderersInGrid` | More than three `ComponentRenderer`s for one grid in one source file |
 | `JmixDataLoadInGridColumnRenderer` | Data load in a lambda that renders grid cells |
 
@@ -774,7 +774,7 @@ Flow UI descriptors (and, for some checks, their controllers):
   its `feature/jmix-lint` branch takes the application's class in `FlowComponentTypeResolver`, which Studio
   also uses for the type of the fields it generates.
 - `JmixScreenControllerInjects` compares a field with the class of the object Jmix creates for its element
-  (for an id such as `dataGrid.create`, the action `create` of the component), raw, as Studio's
+  (for an id such as `dataGrid.create` or `dataGrid.name`, the action or the column of the component), raw, as Studio's
   `FlowComponentTypeResolver` does: the field's class must be that class or a superclass or interface of it,
   and its type arguments aren't compared. An action without a `type` is a custom one, which a field of
   any subclass of `BaseAction` can hold. The message is Studio's: "Injected type is incorrect (should be
@@ -806,7 +806,83 @@ Flow UI descriptors (and, for some checks, their controllers):
   `AutowireUtils.getViewTargetInstance` installs it, and a target isn't looked up when the class's
   descriptor isn't found. Studio's releases report both as a missing component; its `feature/jmix-lint`
   branch doesn't (2026-12-01), and doesn't report an unknown installation point for a target it can't look
-  up either.
+  up either. The installation point of a blank `to` is a method of the controller's class, as in Jmix;
+  Studio doesn't look there and reports it as unknown, so a view with a setter of its own for the delegate
+  is reported by Studio only.
+- Generic types are read from the signatures of the class files (`JvmType`): `ProjectClasses.hierarchy`
+  gives the supertypes of a class with the values of their type variables, as Studio's
+  `TypeConversionUtil.getSuperClassSubstitutor`, and puts them into the methods the class inherits. A
+  functional interface is one whose abstract methods have one name, as Studio's
+  `InstalledMethodsUtils.isFunctionalInterface` counts them, and its parameter types are those of its first
+  abstract method (2026-12-02).
+- The event type of `JmixInvalidEventHandler` follows Studio's `FlowSubscriptionDescriptionScanner` and
+  `FlowComponentLibrary.findExpectedSubscribeEventTypeFqn` (`ComponentHandlers`). The class of the target
+  is the one a `fragment` or a generic `component` names, else that of its element in the UI kits; for an
+  id such as `dataGrid.create` or `dataGrid.name`, the action or the column. Its events come from the
+  public methods of the class and its supertypes that return a `Registration` or a `Subscription` and take
+  one listener: the listener's type argument, or the bound of a wildcard one, or for a `SelectionListener`
+  the parameter of its method; an event class named `*Event` that extends `EventObject` or
+  `ApplicationEvent`, or a `SelectionEvent`, not marked `@Internal` or `@StudioIgnore`. A method that isn't
+  public counts for a component's event only. An event gets a subject, the method's name without `add`, if
+  another method has its type; a handler with a subject is compared with the events of that subject only,
+  and none with an unknown one. The parameter fits if its raw class is the event's, or one extends the
+  other; a type variable, a wildcard or a class that isn't on the classpath fits anything. The message
+  names the first event, which depends on the order of the supertypes: jmix-lint takes the class, then each
+  supertype before its own supertypes, the superclass before the interfaces; Studio takes PSI's
+  `getAllMethods`, so for a class with several events the two may name a different one. A part of a
+  component other than an action or a column, and an id with `.@`, isn't checked.
+- A part of a component that an id such as `dataGrid.create` or `dataGrid.name` names is found as Jmix's
+  `getSubPart` finds it (`DescriptorElements.componentPart`): an action of the component's `actions`, or a
+  column of its `columns` by its key, which `AbstractGridLoader` gives as its `key`, else its `property`
+  (an `editorActionsColumn` without a key is `editorActionsColumn`); a property path is in brackets, as in
+  `dataGrid.[customer.name]`. Studio finds them by the same ids (`FlowInjectHelper.getColumnLocalIdValue`).
+  A part that a `dataGrid` or a `treeDataGrid` doesn't have is a missing target for
+  `JmixInvalidEventHandler`, `JmixInvalidInstalledDelegate` and `JmixScreenControllerInjects`, as Jmix
+  doesn't find it (`DescriptorElements.isMissingGridPart`): `AutowireUtils.findMethodTarget` gives none,
+  and the injector throws for a required handler or delegate;
+  `AbstractElementsDependencyInjector.doAutowiring` leaves the field null without an error (2026-12-03).
+  Such a part is neither an action nor a column nor the id of an element inside the grid, such as an item
+  of its context menu or a component of its empty-state component, which `DataGrid.getSubPart` finds too;
+  none is missing when the grid's `columns` have `includeAll`, with which Jmix adds a column for each
+  property. Another part, such as a tab or a component of a layout (`vbox.button`, which Jmix finds among
+  the layout's components), and a path of more parts aren't looked up: the component is the target and
+  isn't checked further (2026-12-03). Studio looks the whole id up among those it injects, so it reports a
+  missing component for a part of another component that it doesn't inject, such as `formLayout.missing`,
+  which jmix-lint doesn't check. Its releases report one for a part Jmix finds though Studio doesn't inject
+  it by the path too: a column of `includeAll`, or an element with the id inside the component; its
+  `feature/jmix-lint` branch doesn't, in the three inspections
+  (`FlowViewDescriptorService.isUnresolvedComponentPart`, 2026-12-03).
+- The installation point and the parameter types of `JmixInvalidInstalledDelegate` follow Studio's
+  `FlowHandlerUtils.findInstalledMethodInstallationPoint`, `FlowInstallPointDescriptionScanner`,
+  `findExpectedInstallParameterTypeFqn` and the inspection's `isInvalidInstallationPoint`. The class is the
+  one a `fragment` or a generic `component` names, as Jmix installs to the instance
+  (`AbstractInstallDependencyInjector`), else that of the target's element in the UI kits, a column's
+  included; `DataContext` for the data context, or the controller for a blank `to`. The installation point
+  is `add<Subject>`, or without one `set<Subject>`, taking one functional interface, with the subject the
+  class declares with `@InstallSubject` if the delegate gives none; for a path such as `dataGrid.@editor`,
+  `get<Name>` or `add<Name>`. It must return nothing or a `Registration` (or be a generator of a grid
+  column). The delegates the parameters are compared with are the public `set*` and `add*` methods (not
+  `*Listener`) that take one functional interface; with a subject only that one's. Studio makes a raw type
+  of a generic class, so a delegate that has the class's type variable in a type argument is raw: the
+  `tooltipGenerator` of a `DataGrid` takes an `Object` ("Install handler must accept parameters:
+  (java.lang.Object)"), the `validator` of a text field (`Validator<? super V>`) an `Object` too, the
+  `loadDelegate` of a loader a `LoadContext`. A wildcard type argument of the delegate's functional
+  interface is its bound, as Java parameterizes the type of a lambda (JLS 9.9), and an unbounded one the
+  erasure of the type variable: the `validator` of a password field (`Validator<? super String>`) takes a
+  `String`. Studio's releases keep the wildcard, so that a delegate of any type fits and the message names
+  the wildcard ("(? super java.lang.String)"); its `feature/jmix-lint` branch takes the bound
+  (`FunctionalInterfaceParameterizationUtil.getNonWildcardParameterization`, 2026-12-03). A missing target
+  has no installation point either, which both tools report besides the missing component, as Studio does.
+  An element whose class isn't known (a class a fragment names that isn't on the classpath included), a
+  target of the host controller, a part of a component other than an action or a column, and a data context
+  without a subject or `@InstallSubject` aren't checked for the installation point; Studio reports an
+  unknown one for an element its component library doesn't know. Studio's releases look the installation
+  point of a fragment or a generic component up on the class the metadata describes (`Fragment`,
+  `Component`); its `feature/jmix-lint` branch on the class the element names, and doesn't report it when
+  that class isn't found (2026-12-03). For the data context with a subject it doesn't have, Studio's
+  releases took the save delegate by the `SaveContext` parameter and reported "Installation point must be a
+  method with void return type…"; its `feature/jmix-lint` branch reports an unknown installation point, as
+  jmix-lint does (2026-12-02).
 - `JmixAttributeNotExistsInFetchPlan` follows Studio: an element with `dataContainer` names a container
   of the `data` element of the merged descriptor (nested ones included) that has a `class` and a fetch
   plan, inline or by its `fetchPlan` attribute; other containers aren't checked. With `columns`, the
@@ -995,16 +1071,17 @@ Known differences from Studio:
   reports an unresolved type.
 - `JmixScreenControllerInjects` and `JmixInvalidInstalledDelegate` look a target up as
   `JmixInvalidEventHandler` does: any element of the descriptor with the id, and for an id such as
-  `dataGrid.create` the component only. Studio looks the whole id up among the elements its component
-  library says can be injected, of the kind the field's class names, so jmix-lint can report fewer missing
-  targets, never more. An action of a list type such as `list_create` in the view's own `actions`, which
-  Jmix creates but its component library doesn't offer there, is a missing component in Studio and an
-  injected type in jmix-lint. A tab of a tab sheet or of `tabs` is found by its own id, as Jmix finds it
-  (`UiComponentUtils.findComponent`: `JmixTabSheet` gives its tabs as sub-parts, `JmixTabs` is a component
-  container); Studio's releases know it only by `tabSheet.tab`, so `@ViewComponent private Tab mainTab` is a
-  missing component there, as is a tab of a tab sheet without an id by any id. Its `feature/jmix-lint` branch
-  finds it by either id, in a tab sheet without an id too (2026-12-02). Both report the injected type first and the lazy tab when the type fits or
-  isn't known; Studio's releases don't report the lazy tab of an element whose class their component
+  `dataGrid.create` the component only, or none for a part a grid doesn't have (see "Rules"). Studio looks
+  the whole id up among the elements its component library says can be injected, of the kind the field's
+  class names, so jmix-lint can report fewer missing targets, never more. An action of a list type such as
+  `list_create` in the view's own `actions`, which Jmix creates but its component library doesn't offer
+  there, is a missing component in Studio and an injected type in jmix-lint. A tab of a tab sheet or of
+  `tabs` is found by its own id, as Jmix finds it (`UiComponentUtils.findComponent`: `JmixTabSheet` gives
+  its tabs as sub-parts, `JmixTabs` is a component container); Studio's releases know it only by
+  `tabSheet.tab`, so `@ViewComponent private Tab mainTab` is a missing component there, as is a tab of a
+  tab sheet without an id by any id. Its `feature/jmix-lint` branch finds it by either id, in a tab sheet
+  without an id too (2026-12-02). Both report the injected type first and the lazy tab when the type fits
+  or isn't known; Studio's releases don't report the lazy tab of an element whose class their component
   library doesn't know, its `feature/jmix-lint` branch does (2026-12-02).
 
 All Studio inspections that are candidates, with effort and migration notes, are listed in

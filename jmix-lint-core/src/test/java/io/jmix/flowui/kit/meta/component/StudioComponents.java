@@ -17,6 +17,12 @@ public interface StudioComponents {
     @StudioComponent(classFqn = "io.jmix.flowui.component.textfield.TypedTextField", xmlElement = "textField")
     void textField();
 
+    @StudioComponent(classFqn = "io.jmix.flowui.component.textfield.JmixPasswordField", xmlElement = "passwordField")
+    void passwordField();
+
+    @StudioComponent(classFqn = "com.vaadin.flow.component.details.Details", xmlElement = "details")
+    void details();
+
     @StudioComponent(classFqn = "io.jmix.flowui.component.grid.DataGrid", xmlElement = "dataGrid")
     void dataGrid();
 

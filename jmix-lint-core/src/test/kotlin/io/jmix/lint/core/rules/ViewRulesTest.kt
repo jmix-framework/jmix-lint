@@ -88,6 +88,26 @@ class ViewRulesTest {
     }
 
     @Test
+    fun `event types of the targets`() {
+        val messages = assertMatchesExpectations(InvalidEventHandlerRule(), "flowevents")
+            .associate { it.target!!.substringAfter('#') to it.message.removePrefix("Event Handler must have single argument with type that extends ") }
+
+        assertEquals(
+            mapOf(
+                "onUpdateStockButtonClickWrong" to "com.vaadin.flow.component.ClickEvent",
+                "onFragmentEventWrong" to "io.jmix.lint.fixtures.flowevents.FeFragment.MyEvent",
+                "onNameFieldClick" to "com.vaadin.flow.component.AbstractField.ComponentValueChangeEvent",
+                "onDetailsToggleWrong" to "com.vaadin.flow.component.details.Details.OpenedChangeEvent",
+                "onDetailsAny" to "com.vaadin.flow.component.details.Details.OpenedChangeEvent",
+                "onOrdersDcClick" to "io.jmix.flowui.model.CollectionContainer.CollectionChangeEvent",
+                "onOrdersGridCreateClick" to "io.jmix.flowui.kit.action.ActionPerformedEvent",
+                "onOrdersGridMissingAction" to "Unable to find specified ui component",
+            ),
+            messages,
+        )
+    }
+
+    @Test
     fun `property filter operations`() {
         val messages = assertMatchesExpectations(PropertyFilterOperationRule(), "flowviews").map { it.message }
 
@@ -188,6 +208,8 @@ class ViewRulesTest {
         val messages = assertMatchesExpectations(ScreenControllerInjectsRule(), "flowinjects").associate { it.target to it.message }
 
         assertEquals("Component cannot be found in view descriptor", messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#missingBtn"])
+        assertEquals("Component cannot be found in view descriptor", messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#missingColumn"])
+        assertEquals("Component cannot be found in view descriptor", messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#gridMissingAction"])
         assertEquals(
             "Component cannot be injected because it is located inside of lazy tab \"tabSheet.lazyTab\"",
             messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#lazyBtn"],
@@ -218,6 +240,7 @@ class ViewRulesTest {
                 "standardCloseAction" to "AppCloseAction",
                 "exportAction" to "ExportAction",
                 "gridCreate" to "AppCreateAction",
+                "numberColumnButton" to "DataGridColumn",
                 "lazyField" to "TypedTextField",
                 "itemField" to "TypedTextField",
                 "nameItemButton" to "FormItem",
@@ -254,12 +277,51 @@ class ViewRulesTest {
 
     @Test
     fun `installed delegates outside controllers or with a missing target`() {
-        val messages = assertMatchesExpectations(InvalidInstalledDelegateRule(), "flowinjects").associate { it.target to it.message }
+        val messages = assertMatchesExpectations(InvalidInstalledDelegateRule(), "flowinjects")
+            .groupBy({ it.target }, { it.message })
 
-        assertEquals("Delegate can be installed only inside UI controller", messages["io.jmix.lint.fixtures.flowinjects.FiPlainBean#tooltipGenerator"])
         assertEquals(
-            "Unable to find specified ui component",
+            listOf("Delegate can be installed only inside UI controller", "Unable to find installation point for delegate"),
+            messages["io.jmix.lint.fixtures.flowinjects.FiPlainBean#labelGenerator"],
+        )
+        assertEquals(
+            listOf("Unable to find installation point for delegate", "Unable to find specified ui component"),
             messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#missingGridTooltipGenerator"],
+        )
+        assertEquals(
+            listOf("Unable to find installation point for delegate"),
+            messages["io.jmix.lint.fixtures.flowinjects.FiInjectsView#customersDcItemPropertyChange"],
+        )
+    }
+
+    @Test
+    fun `installation points and parameter types of installed delegates`() {
+        val messages = assertMatchesExpectations(InvalidInstalledDelegateRule(), "flowinstalls")
+            .groupBy({ it.target!!.substringAfter('#') }, { it.message })
+            .mapValues { it.value.joinToString("; ") }
+
+        assertEquals(
+            mapOf(
+                "wrongLabelGenerator" to "Install handler must accept parameters: (com.vaadin.flow.component.button.Button)",
+                "unknownGenerator" to UNKNOWN_INSTALL_POINT,
+                "ordersGridTooltipGeneratorTwice" to "Install handler must accept parameters: (java.lang.Object)",
+                "detailsSummaryGenerator" to "Installation point must be a method with void return type and single, FunctionalInterface type parameter",
+                "ordersDlWrongLoadDelegate" to "Install handler must accept parameters: (io.jmix.core.LoadContext)",
+                "unknownDelegate" to UNKNOWN_INSTALL_POINT,
+                "ordersGridCreateAfterSaveHandlerTwice" to "Install handler must accept parameters: (java.lang.Object)",
+                "ordersGridMissingPartSaveHandler" to UNKNOWN_INSTALL_POINT,
+                "ordersGridNumberTooltipGeneratorTwice" to "Install handler must accept parameters: (java.lang.Object)",
+                "ordersGridNumberUnknownGenerator" to UNKNOWN_INSTALL_POINT,
+                "ordersGridCustomerNameUnknownGenerator" to UNKNOWN_INSTALL_POINT,
+                "ordersGridTotalUnknownGenerator" to UNKNOWN_INSTALL_POINT,
+                "theFragmentChangeHandlerWrong" to "Install handler must accept parameters: (java.lang.String)",
+                "nameFieldValidatorTwice" to "Install handler must accept parameters: (java.lang.Object)",
+                "passwordFieldValidatorWrong" to "Install handler must accept parameters: (java.lang.String)",
+                "passwordFieldValidatorTwice" to "Install handler must accept parameters: (java.lang.String)",
+                "ordersGridMissingColumnTooltipGenerator" to "$UNKNOWN_INSTALL_POINT; Unable to find specified ui component",
+                "ordersGridCustomerMissingTooltipGenerator" to "$UNKNOWN_INSTALL_POINT; Unable to find specified ui component",
+            ),
+            messages,
         )
     }
 
@@ -302,5 +364,9 @@ class ViewRulesTest {
 
         assertTrue(withoutLibrary.none { it?.contains("VeLibExtView") == true }) { withoutLibrary.toString() }
         assertEquals((withoutLibrary + missing).sortedBy { it }, withLibrary.sortedBy { it })
+    }
+
+    private companion object {
+        const val UNKNOWN_INSTALL_POINT = "Unable to find installation point for delegate"
     }
 }

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Events">
+    <data>
+        <collection id="ordersDc" class="io.jmix.lint.fixtures.flowevents.FeOrder">
+            <loader id="ordersDl"/>
+        </collection>
+    </data>
+    <layout>
+        <button id="updateStockButton"/>
+        <button id="anotherButton"/>
+        <textField id="nameField"/>
+        <details id="details"/>
+        <dataGrid id="ordersGrid" dataContainer="ordersDc">
+            <actions>
+                <action id="create" type="list_create"/>
+            </actions>
+            <contextMenu id="ordersMenu">
+                <item id="ordersMenuItem" text="Item"/>
+            </contextMenu>
+        </dataGrid>
+        <fragment id="theFragment" class="io.jmix.lint.fixtures.flowevents.FeFragment"/>
+        <fragment id="missingClassFragment" class="io.jmix.lint.fixtures.flowevents.Missing"/>
+    </layout>
+</view>

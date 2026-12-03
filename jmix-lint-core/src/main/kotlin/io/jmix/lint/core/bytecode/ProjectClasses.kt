@@ -131,6 +131,87 @@ class ProjectClasses(classesDirs: List<Path>, classpath: List<Path>) {
         return null
     }
 
+    /**
+     * [classInfo] and the classes and interfaces it extends or implements, directly or not, each once, with the values
+     * of their type variables: in terms of [bindings], the values of [classInfo]'s own type variables, else of those
+     * variables themselves, as Studio's `TypeConversionUtil.getSuperClassSubstitutor` gives them. [classInfo] comes
+     * first, then each supertype before the supertypes of its own, the superclass before the interfaces. A raw
+     * supertype leaves its type variables unbound, and a class that isn't on the classpath isn't followed.
+     */
+    internal fun hierarchy(classInfo: ClassInfo, bindings: Map<String, JvmType> = emptyMap()): List<HierarchyClass> {
+        val result = LinkedHashMap<String, HierarchyClass>()
+        fun visit(current: ClassInfo, currentBindings: Map<String, JvmType>) {
+            if (current.name in result) return
+            result[current.name] = HierarchyClass(current, currentBindings)
+            for (supertype in current.genericSupertypeTypes) {
+                val superclass = find(supertype.name) ?: continue
+                val arguments = supertype.arguments.map { it.substitute(currentBindings) }
+                val parameters = superclass.typeParameterNames
+                visit(superclass, if (arguments.size == parameters.size) parameters.zip(arguments).toMap() else emptyMap())
+            }
+        }
+        visit(classInfo, bindings)
+        return result.values.toList()
+    }
+
+    /**
+     * The type as a member of a raw type has it, which Studio makes of a generic class (`PsiElementFactory.createType`)
+     * and substitutes with a raw substitutor: a class type with a type variable for a type argument is raw, a class
+     * type in a type argument is raw where it has one (`Function<LoadContext<E>, List<E>>` is
+     * `Function<LoadContext, List>`, `Consumer<E>` and `Validator<? super V>` are raw), and a type variable is
+     * `java.lang.Object`.
+     */
+    internal fun rawIfGeneric(type: JvmType): JvmType = rawOrNull(type) ?: JvmType.ClassType(OBJECT)
+
+    /** [rawIfGeneric], null for a type variable, which makes the type it is an argument of raw. */
+    private fun rawOrNull(type: JvmType): JvmType? = when (type) {
+        is JvmType.Variable -> null
+        is JvmType.ClassType -> {
+            val arguments = type.arguments.map(::rawOrNull)
+            if (arguments.any { it == null }) JvmType.ClassType(type.name) else JvmType.ClassType(type.name, arguments.filterNotNull())
+        }
+        // A wildcard bounded by a type variable makes the type raw as the variable does: `Validator<? super V>`
+        is JvmType.Wildcard -> if (type.bound == null) type else rawOrNull(type.bound)?.let { JvmType.Wildcard(it, type.isLower) }
+        is JvmType.ArrayType -> JvmType.ArrayType(rawOrNull(type.component) ?: JvmType.ClassType(OBJECT))
+        is JvmType.Primitive -> type
+    }
+
+    /** The values of the type variables of the class of [type] that its type arguments give; empty for a raw type. */
+    internal fun bindings(classInfo: ClassInfo, type: JvmType.ClassType): Map<String, JvmType> {
+        val parameters = classInfo.typeParameterNames
+        return if (type.arguments.size == parameters.size) parameters.zip(type.arguments).toMap() else emptyMap()
+    }
+
+    /**
+     * True if [type] is an interface whose abstract methods, those of its superinterfaces included, have one name, as
+     * Studio's `InstalledMethodsUtils.isFunctionalInterface` counts them. False if it isn't on the classpath.
+     */
+    internal fun isFunctionalInterface(type: JvmType): Boolean {
+        val interfaceInfo = type.rawName?.let(::find)?.takeIf { it.isInterface } ?: return false
+        return hierarchy(interfaceInfo).flatMap { it.classInfo.methods }.filter { it.isAbstract }.map { it.name }.distinct().size == 1
+    }
+
+    /**
+     * The parameter types of the abstract method of a functional interface [type], with the type's arguments put in,
+     * as Studio's `FlowComponentLibrary.extractSamSignature` takes them: `[Button]` for
+     * `SerializableFunction<Button, String>`, `[String]` for `Validator<? super String>`. Null if the type isn't a
+     * class type on the classpath with an abstract method.
+     */
+    internal fun functionalParameterTypes(type: JvmType): List<JvmType>? {
+        if (type !is JvmType.ClassType) return null
+        val interfaceInfo = find(type.name) ?: return null
+        // A raw type's type variables are erased, as for Studio's raw substitutor: `Object` for a raw `Consumer`. A
+        // wildcard is its bound, as Java parameterizes the type of a lambda (JLS 9.9): `String` for
+        // `Validator<? super String>`, the type variable's erasure for `?`
+        val erasures = interfaceInfo.typeParameterErasures
+        val bindings = if (type.arguments.isEmpty()) erasures else bindings(interfaceInfo, type).mapValues { (name, argument) ->
+            if (argument is JvmType.Wildcard) argument.bound ?: erasures[name] ?: JvmType.ClassType(OBJECT) else argument
+        }
+        return hierarchy(interfaceInfo, bindings).firstNotNullOfOrNull { ancestor ->
+            ancestor.classInfo.methods.firstOrNull { it.isAbstract }?.genericParameterTypes?.map { it.substitute(ancestor.bindings) }
+        }
+    }
+
     fun annotationNames(className: String): Set<String> =
         find(className)?.annotations?.map { it.typeName }?.toSet().orEmpty()
 
@@ -170,3 +251,5 @@ class ProjectClasses(classesDirs: List<Path>, classpath: List<Path>) {
         }
     }
 }
+
+private const val OBJECT = "java.lang.Object"

@@ -1,5 +1,7 @@
 package io.jmix.lint.fixtures.flowinjects;
 
+import com.vaadin.flow.component.Component;
+import io.jmix.flowui.component.grid.DataGridColumn;
 import io.jmix.flowui.facet.Facet;
 import io.jmix.flowui.kit.action.Action;
 import io.jmix.flowui.kit.component.button.JmixButton;
@@ -48,6 +50,27 @@ public class FiInjectsView extends StandardView {
 
     @ViewComponent
     private Action missingAction; // expect: JmixScreenControllerInjects
+
+    // Parts of a grid by a path: a column it has, and parts it doesn't have, which Jmix leaves null
+    @ViewComponent("customersDataGrid.name")
+    private DataGridColumn<FiCustomer> nameColumn;
+
+    @ViewComponent("customersDataGrid.missingColumn")
+    private DataGridColumn<FiCustomer> missingColumn; // expect: JmixScreenControllerInjects
+
+    @ViewComponent("customersDataGrid.missingAction")
+    private Action gridMissingAction; // expect: JmixScreenControllerInjects
+
+    // Parts Jmix finds otherwise: a component of a grid's empty-state component, a column of includeAll and a
+    // component of a layout
+    @ViewComponent("customersDataGrid.emptyLabel")
+    private Component emptyLabel;
+
+    @ViewComponent("allCustomersGrid.anyProperty")
+    private DataGridColumn<FiCustomer> anyPropertyColumn;
+
+    @ViewComponent("box.boxButton")
+    private JmixButton boxButton;
 
     // Facets, the data context and other types aren't looked up
     @ViewComponent
@@ -102,8 +125,9 @@ public class FiInjectsView extends StandardView {
         return "";
     }
 
+    // A missing target has no installation point either, as Studio reports
     @Install(to = "missingGrid", subject = "tooltipGenerator")
-    protected String missingGridTooltipGenerator(FiCustomer customer) { // expect: JmixInvalidInstalledDelegate
+    protected String missingGridTooltipGenerator(FiCustomer customer) { // expect: JmixInvalidInstalledDelegate, expect: JmixInvalidInstalledDelegate
         return "";
     }
 
@@ -116,12 +140,13 @@ public class FiInjectsView extends StandardView {
     protected void customersDataGridCreateAfterSaveHandler(FiCustomer customer) {
     }
 
+    // A listener isn't installed
     @Install(to = "customersDc", target = Target.DATA_CONTAINER, subject = "itemPropertyChange")
-    protected void customersDcItemPropertyChange(Object event) {
+    protected void customersDcItemPropertyChange(Object event) { // expect: JmixInvalidInstalledDelegate
     }
 
     @Install(to = "missingDc", target = Target.DATA_CONTAINER, subject = "itemPropertyChange")
-    protected void missingDcItemPropertyChange(Object event) { // expect: JmixInvalidInstalledDelegate
+    protected void missingDcItemPropertyChange(Object event) { // expect: JmixInvalidInstalledDelegate, expect: JmixInvalidInstalledDelegate
     }
 
     @Install(target = Target.DATA_CONTEXT, subject = "saveDelegate")
@@ -129,8 +154,12 @@ public class FiInjectsView extends StandardView {
         return null;
     }
 
+    // A blank target is the view, which has the installation point
     @Install(subject = "titleGenerator")
     protected String titleGenerator(Function<String, String> next) {
         return "";
+    }
+
+    public void setTitleGenerator(Function<Function<String, String>, String> titleGenerator) {
     }
 }

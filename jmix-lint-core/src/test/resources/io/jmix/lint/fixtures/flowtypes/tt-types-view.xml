@@ -26,6 +26,9 @@
             <actions>
                 <action id="create" type="list_create"/>
             </actions>
+            <columns>
+                <column property="number"/>
+            </columns>
         </dataGrid>
         <tabSheet id="tabSheet">
             <tab id="mainTab">

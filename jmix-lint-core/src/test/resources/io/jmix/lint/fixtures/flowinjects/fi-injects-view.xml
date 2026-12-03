@@ -17,7 +17,16 @@
             <columns>
                 <column property="name"/>
             </columns>
+            <emptyStateComponent>
+                <span id="emptyLabel"/>
+            </emptyStateComponent>
         </dataGrid>
+        <dataGrid id="allCustomersGrid" dataContainer="customersDc">
+            <columns includeAll="true"/>
+        </dataGrid>
+        <vbox id="box">
+            <button id="boxButton"/>
+        </vbox>
         <tabSheet id="tabSheet">
             <tab id="firstTab" lazy="true">
                 <button id="firstTabBtn"/>

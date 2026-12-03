@@ -1,5 +1,7 @@
 package com.vaadin.flow.component.grid;
 
+import com.vaadin.flow.function.SerializableFunction;
+
 import com.vaadin.flow.component.Component;
 import com.vaadin.flow.data.renderer.Renderer;
 import com.vaadin.flow.function.ValueProvider;
@@ -19,6 +21,23 @@ public class Grid<T> extends Component {
         return new Column<>();
     }
 
-    public static class Column<T> {
+    public void setTooltipGenerator(SerializableFunction<T, String> tooltipGenerator) {
+    }
+
+    public Object getEditor() {
+        return null;
+    }
+
+    // A component, as Vaadin's AbstractColumn is
+    public static class Column<T> extends Component {
+
+        // Fluent setters, which Studio takes as installation points only for the generators of a column
+        public Column<T> setTooltipGenerator(SerializableFunction<T, String> tooltipGenerator) {
+            return this;
+        }
+
+        public Column<T> setPartNameGenerator(SerializableFunction<T, String> partNameGenerator) {
+            return this;
+        }
     }
 }
