@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- The children the component library allows, by the stubs of the UI kits -->
+<view xmlns="http://jmix.io/schema/flowui/view" xmlns:c="http://jmix.io/schema/charts/ui"
+      xmlns:ex="http://example.com/schema/ui" title="Structure">
+    <data>
+        <collection id="ordersDc" class="io.jmix.lint.fixtures.flowstructure.FsOrder"/>
+    </data>
+    <layout>
+        <!-- No more children than totalChildrenCount -->
+        <sidePanelLayout id="twoPanels">
+            <vbox id="contentBox"/>
+            <vbox id="sidePanelBox"/>
+        </sidePanelLayout>
+        <sidePanelLayout id="threePanels"> <!-- expect: JmixFlowViewDescriptor -->
+            <vbox id="firstPanel"/>
+            <vbox id="secondPanel"/>
+            <vbox id="thirdPanel"/>
+        </sidePanelLayout>
+
+        <!-- Components by their names, as Jmix loads them: with a prefix their kit doesn't declare, and without the one
+             it does -->
+        <ex:sidePanelLayout id="prefixedPanels"> <!-- expect: JmixFlowViewDescriptor -->
+            <vbox id="firstPrefixedPanel"/>
+            <vbox id="secondPrefixedPanel"/>
+            <vbox id="thirdPrefixedPanel"/>
+        </ex:sidePanelLayout>
+        <chartButton id="unprefixedChartBtn"> <!-- expect: JmixFlowViewDescriptor -->
+            <span id="chartBtnSpan"/>
+        </chartButton>
+
+        <!-- An element of a section with the name of a component, which is the component outside one, and in a parent
+             that isn't known -->
+        <section id="sectionFooter">
+            <footer>
+                <span id="sectionFooterSpan"/>
+            </footer>
+        </section>
+        <footer id="standaloneFooter"> <!-- expect: JmixFlowViewDescriptor -->
+            <span id="footerSpan"/>
+        </footer>
+        <unknownComponent id="unknownParent">
+            <footer id="unknownParentFooter"> <!-- expect: JmixFlowViewDescriptor -->
+                <span id="unknownFooterSpan"/>
+            </footer>
+        </unknownComponent>
+
+        <!-- An element of a component written with a prefix its kit doesn't declare -->
+        <ex:section id="prefixedSection">
+            <prefix> <!-- expect: JmixFlowViewDescriptor -->
+                <slot/>
+                <slot/>
+            </prefix>
+        </ex:section>
+
+        <!-- Elements deeper than two levels below a section, described from the section down -->
+        <section id="deepSection">
+            <face>
+                <ring>
+                    <hub> <!-- expect: JmixFlowViewDescriptor -->
+                        <pin/>
+                        <pin/>
+                        <footer>
+                            <span id="hubFooterSpan"/>
+                        </footer>
+                    </hub>
+                </ring>
+            </face>
+        </section>
+
+        <!-- One component; a child of another class can't be a child, whether or not the count is exceeded, and one
+             whose class isn't known isn't counted -->
+        <scroller id="oneChild">
+            <vbox id="scrolledBox"/>
+            <unknownComponent id="unknownChild"/>
+        </scroller>
+        <scroller id="twoChildren"> <!-- expect: JmixFlowViewDescriptor -->
+            <vbox id="firstScrolled"/>
+            <vbox id="secondScrolled"/>
+            <urlQueryParameters id="misplacedFacet"/> <!-- expect: JmixFlowViewDescriptor -->
+        </scroller>
+        <scroller id="facetChild">
+            <urlQueryParameters id="otherFacet"/> <!-- expect: JmixFlowViewDescriptor -->
+        </scroller>
+
+        <!-- Tags: one content; no tag; no tag, not inspected; any one tag -->
+        <html id="oneContent">
+            <content/>
+        </html>
+        <html id="twoContents"> <!-- expect: JmixFlowViewDescriptor -->
+            <content/>
+            <content/>
+        </html>
+        <!-- Only the first count exceeded is reported -->
+        <html id="twoContentsTwoFooters"> <!-- expect: JmixFlowViewDescriptor -->
+            <content/>
+            <content/>
+            <footer/>
+            <footer/>
+        </html>
+        <nativeLabel id="emptyLabel"/>
+        <nativeLabel id="labelWithChild"> <!-- expect: JmixFlowViewDescriptor -->
+            <span id="labelSpan"/>
+        </nativeLabel>
+        <h1 id="heading">
+            <span id="headingSpan"/>
+        </h1>
+        <propertyFilter id="oneFilterChild">
+            <vbox id="filterBox"/>
+        </propertyFilter>
+        <propertyFilter id="twoFilterChildren"> <!-- expect: JmixFlowViewDescriptor -->
+            <vbox id="firstFilterBox"/>
+            <vbox id="secondFilterBox"/>
+        </propertyFilter>
+
+        <!-- An element of every component but one it doesn't support -->
+        <propertyFilter id="twoNotes"> <!-- expect: JmixFlowViewDescriptor -->
+            <note/>
+            <note/>
+        </propertyFilter>
+        <section id="sectionNotes">
+            <note/>
+            <note/>
+        </section>
+
+        <!-- Elements by tag and identifier targets: limited ones once -->
+        <section id="sectionElements">
+            <tooltip text="Section"/>
+            <prefix>
+                <slot/>
+            </prefix>
+        </section>
+        <section id="twoTooltips"> <!-- expect: JmixFlowViewDescriptor -->
+            <tooltip text="First"/>
+            <tooltip text="Second"/>
+        </section>
+        <section id="twoSlots">
+            <prefix> <!-- expect: JmixFlowViewDescriptor -->
+                <slot/>
+                <slot/>
+            </prefix>
+        </section>
+
+        <!-- A tag with a namespace alias -->
+        <section id="oneChartButton">
+            <c:chartButton id="firstChartBtn"/>
+        </section>
+        <section id="twoChartButtons"> <!-- expect: JmixFlowViewDescriptor -->
+            <c:chartButton id="secondChartBtn"/>
+            <c:chartButton id="thirdChartBtn"/>
+        </section>
+
+        <!-- Icon elements: one child, or an icon attribute -->
+        <section id="iconWithChild">
+            <icon>
+                <span id="iconSpan"/>
+            </icon>
+        </section>
+        <section id="emptyIcon">
+            <icon/> <!-- expect: JmixFlowViewDescriptor -->
+        </section>
+        <section id="attributeIcon">
+            <icon icon="VAADIN:CHECK"/>
+        </section>
+        <section id="attributeUploadIcon">
+            <uploadIcon icon="VAADIN:UPLOAD"/> <!-- expect: JmixFlowViewDescriptor -->
+        </section>
+
+        <!-- Classes: two buttons and one span; a third button is too many, and a box can't be a child -->
+        <toolbar id="fullToolbar">
+            <button id="firstToolbarBtn"/>
+            <button id="secondToolbarBtn"/>
+            <html id="toolbarHtml"/>
+        </toolbar>
+        <!-- Only the first count exceeded is reported -->
+        <toolbar id="overfullToolbar"> <!-- expect: JmixFlowViewDescriptor -->
+            <button id="sixthToolbarBtn"/>
+            <button id="seventhToolbarBtn"/>
+            <button id="eighthToolbarBtn"/>
+            <html id="firstToolbarHtml"/>
+            <html id="secondToolbarHtml"/>
+        </toolbar>
+        <toolbar id="crowdedToolbar"> <!-- expect: JmixFlowViewDescriptor -->
+            <button id="thirdToolbarBtn"/>
+            <button id="fourthToolbarBtn"/>
+            <button id="fifthToolbarBtn"/>
+            <vbox id="toolbarBox"/> <!-- expect: JmixFlowViewDescriptor -->
+        </toolbar>
+
+        <!-- The class a generic component names -->
+        <toolbar id="spanToolbar"> <!-- expect: JmixFlowViewDescriptor -->
+            <component id="firstSpan" class="com.vaadin.flow.component.html.Span"/>
+            <component id="secondSpan" class="com.vaadin.flow.component.html.Span"/>
+        </toolbar>
+
+        <!-- With tags, a child of none of the classes isn't reported -->
+        <buttonBar id="mixedBar">
+            <button id="barButton"/>
+            <vbox id="barBox"/>
+        </buttonBar>
+
+        <!-- A group and an actions group once -->
+        <dataGrid id="twoColumnGroups" dataContainer="ordersDc"> <!-- expect: JmixFlowViewDescriptor -->
+            <columns>
+                <column property="number"/>
+            </columns>
+            <columns/>
+        </dataGrid>
+        <dataGrid id="twoActionGroups" dataContainer="ordersDc"> <!-- expect: JmixFlowViewDescriptor -->
+            <actions/>
+            <actions/>
+            <columns/>
+        </dataGrid>
+
+        <!-- An element a group may have once -->
+        <dataGrid id="twoEditorColumns" dataContainer="ordersDc">
+            <columns> <!-- expect: JmixFlowViewDescriptor -->
+                <column property="number"/>
+                <editorActionsColumn/>
+                <editorActionsColumn/>
+            </columns>
+        </dataGrid>
+    </layout>
+</view>

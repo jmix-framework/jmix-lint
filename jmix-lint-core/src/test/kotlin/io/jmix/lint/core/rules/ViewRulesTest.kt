@@ -16,6 +16,7 @@ import io.jmix.lint.core.rules.view.UiControllerClassAnnotationsRule
 import io.jmix.lint.core.rules.view.ViewControllerRule
 import io.jmix.lint.core.rules.view.ViewDescriptorRule
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -177,6 +178,58 @@ class ViewRulesTest {
             ),
             messages,
         )
+    }
+
+    @Test
+    fun `children the component library allows`() {
+        val messages = assertMatchesExpectations(ViewDescriptorRule(), "flowstructure").map { it.message }
+
+        assertEquals(
+            listOf(
+                "<sidePanelLayout> can not have more than 2 sub tag(s)",
+                "<sidePanelLayout> can not have more than 2 sub tag(s)",
+                "<chartButton> can not have more than 0 sub tag(s)",
+                "<footer> can not have more than 0 sub tag(s)",
+                "<footer> can not have more than 0 sub tag(s)",
+                "<scroller> can not have more than 1 child tag of class com.vaadin.flow.component.Component",
+                "<urlQueryParameters> can not be child of <scroller>",
+                "<urlQueryParameters> can not be child of <scroller>",
+                "<html> can not have more than 1 <content>",
+                "<html> can not have more than 1 <content>",
+                "<propertyFilter> can not have more than 1 <note>",
+                "<toolbar> can not have more than 1 child tag of class com.vaadin.flow.component.html.Span",
+                "<nativeLabel> can not have sub tags",
+                "<propertyFilter> can not have more than 1 child tags",
+                "<section> can not have more than 1 <tooltip>",
+                "<prefix> can not have more than 1 <slot>",
+                "<prefix> can not have more than 1 <slot>",
+                "<section> can not have more than 1 <c:chartButton>",
+                "<icon> tag should have exactly one subtag",
+                "<uploadIcon> tag should have exactly one subtag",
+                "<toolbar> can not have more than 2 child tags of class io.jmix.flowui.kit.component.button.JmixButton",
+                "<toolbar> can not have more than 2 child tags of class io.jmix.flowui.kit.component.button.JmixButton",
+                "<vbox> can not be child of <toolbar>",
+                "<dataGrid> can not have more than 1 <columns>",
+                "<dataGrid> can not have more than 1 <actions>",
+                "<columns> can not have more than 1 <editorActionsColumn>",
+                "<hub> can not have more than 1 <pin>",
+            ).sorted(),
+            messages.sorted(),
+        )
+    }
+
+    @Test
+    fun `children by a kit that can't turn a check off`(@TempDir oldKitDir: Path) {
+        // Jmix 2.5's kit: its annotations have no enableInspection, so the entries that allow no tag are left out
+        RuleFixtures.copyClasses(listOf("io.jmix.flowui.kit.meta"), oldKitDir, removedMethod = "enableInspection")
+
+        // listOf: a Path is an Iterable of its name elements; the last directory is searched first
+        val messages = RuleFixtures.run(ViewDescriptorRule(), "flowstructure", RuleFixtures.classesDirs + listOf(oldKitDir))
+            .map { it.message }
+
+        assertFalse("<nativeLabel> can not have sub tags" in messages)
+        assertTrue("<propertyFilter> can not have more than 1 child tags" in messages)
+        assertTrue("<html> can not have more than 1 <content>" in messages)
     }
 
     @Test

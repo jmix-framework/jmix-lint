@@ -21,7 +21,7 @@ import io.jmix.lint.core.rules.view.DescriptorElements.isFlowElement
 
 /**
  * Part of Studio's `FlowViewDescriptorInspection`: the checks of Flow UI view, fragment and main view
- * descriptors that need no component metadata.
+ * descriptors that need no component metadata, and the children the UI kits allow a component.
  *
  * - Duplicate ids: among the components of a layout (component actions, grid columns, tabs, menu and drop-down
  *   items, generic filters and map layers have ids of their own and aren't counted), the data containers and
@@ -46,6 +46,9 @@ import io.jmix.lint.core.rules.view.DescriptorElements.isFlowElement
  *   doesn't load. Not if the root container's entity or the nested container's is a DTO entity; Studio
  *   checks those of a REST data store.
  * - A `detail_` action in a descriptor whose controllers aren't detail views.
+ * - Children a component, element, facet or data component doesn't allow by the UI kits ([DescriptorStructure]):
+ *   too many, too many of a tag, a class or an element limited to one, of a class it doesn't allow, and icon
+ *   elements without one child. These are checked on the descriptor's own elements, as Studio checks them.
  *
  * Checks that need the descriptor's controller (load delegates, detail views) skip a descriptor whose
  * controller isn't found in the module.
@@ -69,18 +72,34 @@ class ViewDescriptorRule : Rule {
             "queries without :searchString, nested data containers the fetch plan doesn't load, detail " +
             "actions outside detail views, duplicate fetch plan properties and grid columns, editable columns " +
             "of read-only loaders, misused card, tab, form layout and board row content, and URL query " +
-            "parameters bound to missing or wrong components in Flow UI descriptors. Checks that need " +
-            "component metadata, icon sets or application properties aren't implemented.",
+            "parameters bound to missing or wrong components, and children the UI kits don't allow a component, " +
+            "in Flow UI descriptors. Number attributes, the data binding of form fields, icon sets and application " +
+            "properties aren't checked.",
     )
 
     override fun check(context: LintContext): List<Finding> {
         val controllers = ViewControllers(context)
         val lookup = EntityLookup(context.classes)
         val fetchPlans = EntityFetchPlans(context, lookup)
+        val structure = DescriptorStructure(ComponentLibrary(context), context.classes)
         return ViewDescriptors.of(context).flatMap { document ->
-            Check(context, document, controllers.controllers(document), fetchPlans, controllers.scope(document)).run()
+            Check(context, document, controllers.controllers(document), fetchPlans, controllers.scope(document)).run() +
+                structureProblems(context, document, structure)
         }
     }
+
+    /**
+     * The children the component library allows ([DescriptorStructure]), of the elements of the descriptor itself, as
+     * Studio checks them: not merged into the descriptors it extends.
+     */
+    private fun structureProblems(context: LintContext, document: XmlDocument, structure: DescriptorStructure): List<Finding> =
+        DescriptorElements.all(document).flatMap { element -> structure.problems(element) }.map { (element, message) ->
+            finding(
+                message,
+                context.locate(document.file, element, null),
+                "${document.file.resourcePath}#${element.attribute(ID) ?: element.name}@${element.line}",
+            )
+        }.toList()
 
     private inner class Check(
         val context: LintContext,

@@ -126,6 +126,8 @@ object StudioMeta {
     const val ACTION = PACKAGE + "StudioAction"
     const val DATA_COMPONENT = PACKAGE + "StudioDataComponent"
     const val FACET = PACKAGE + "StudioFacet"
+    const val ELEMENTS_GROUP = PACKAGE + "StudioElementsGroup"
+    const val ACTIONS_GROUP = PACKAGE + "StudioActionsGroup"
     const val PROPERTY_GROUP = PACKAGE + "StudioPropertyGroup"
     const val BASE_ACTION = "io.jmix.flowui.kit.action.BaseAction"
     const val IGNORE = PACKAGE + "StudioIgnore"

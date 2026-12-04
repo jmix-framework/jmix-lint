@@ -671,7 +671,7 @@ Flow UI descriptors (and, for some checks, their controllers):
 |---|---|
 | `JmixProvidedAttributeForFragmentInspection` | `provided="true"` on a data container or loader of a view or main view descriptor |
 | `JmixPropertyFilterOperation` | `propertyFilter` whose operation doesn't fit the type of its property |
-| `JmixFlowViewDescriptor` | Duplicate ids, ids that aren't Java identifiers, collection loaders that load every instance, `itemsQuery` without `:searchString`, nested data containers the fetch plan doesn't load, detail actions outside detail views, duplicate property names in a fetch plan, duplicate grid column ids, editable columns of a read-only loader, card title and header conflicts, more than one component where one is allowed, URL query parameters bound to a missing or wrong component, more than four components in a `boardRow`, and form layout attributes that have no effect. Not the checks that need Studio's component library (sub-tags, number attributes, data binding of form fields), icon sets (icons) or application properties (`dataStore`) |
+| `JmixFlowViewDescriptor` | Duplicate ids, ids that aren't Java identifiers, collection loaders that load every instance, `itemsQuery` without `:searchString`, nested data containers the fetch plan doesn't load, detail actions outside detail views, duplicate property names in a fetch plan, duplicate grid column ids, editable columns of a read-only loader, card title and header conflicts, more than one component where one is allowed, URL query parameters bound to a missing or wrong component, more than four components in a `boardRow`, form layout attributes that have no effect, and children the UI kits don't allow a component (too many, too many of a tag, class or limited element, of a class it doesn't allow, icon elements without one child). Not number attributes or the data binding of form fields, which need the properties of Studio's component library, icon sets (icons) or application properties (`dataStore`) |
 
 - A controller's descriptor is the `value` (else `path`) of `@ViewDescriptor` or `@FragmentDescriptor` of
   the class or a superclass, relative to the class's package unless it starts with `/`, as Jmix resolves
@@ -724,11 +724,11 @@ Flow UI descriptors (and, for some checks, their controllers):
   (`ORIGINAL_ITEM`, which a child added to a tag no longer overwrites on it, and `COPY_ORIGINAL` for what is
   only copied), it stops at a loop, and the merged copy takes the descriptor's file for its module. Ids are
   looked up in the merged copy and return the tag of the file it comes from; the lazy tab of
-  `InvalidEventHandlerInspection` and `ScreenControllerInjectsInspection`, `AttributeNotExistsInFetchPlanInspection`,
-  `PropertyFilterOperationInspection` and the checks of `FlowViewDescriptorInspection` that jmix-lint has
-  read the merged copy and report on the descriptor's own tag or attribute. The checks of
-  `FlowViewDescriptorInspection` by the component library (the children a tag may have) stay on the
-  descriptor's own tags.
+  `InvalidEventHandlerInspection` and `ScreenControllerInjectsInspection`,
+  `AttributeNotExistsInFetchPlanInspection`, `PropertyFilterOperationInspection` and the checks of
+  `FlowViewDescriptorInspection` that jmix-lint has read the merged copy and report on the descriptor's own
+  tag or attribute. The checks of `FlowViewDescriptorInspection` by the component library (the children a
+  tag may have) stay on the descriptor's own tags.
 - A class whose descriptor isn't found, such as a base class of views, isn't checked for missing ids.
   Studio reports every id of such a class as missing; it doesn't since its `feature/jmix-lint` branch
   (2026-11-27). `@EditedEntityContainer` and `@LookupComponent` are inherited, so a base class of views
@@ -749,40 +749,109 @@ Flow UI descriptors (and, for some checks, their controllers):
   the project's `jmix-flowui`, by whether `ViewElementsDependencyInjector` refers to `MessageBundle` (as
   in 2.5.0 to 3.1.1); without `jmix-flowui` it assumes the latest version.
 - The class an element of a descriptor stands for comes from the UI kits on the compile classpath, as
-  Studio's `FlowComponentLibrary` reads them (`ComponentLibrary`, 2026-12-02): the methods of the
-  interfaces annotated `@StudioUiKit` (in `jmix-flowui-kit`, the add-ons and the module), annotated
-  `@StudioComponent`, `@StudioElement`, `@StudioAction`, `@StudioDataComponent` or `@StudioFacet` with the
-  element's name, namespace and class. The annotations are kept in the class files (`CLASS` retention);
-  Jmix 2.5 writes the properties of an element inline, 3.0 in property groups, interfaces annotated
-  `@StudioPropertyGroup` that extend others. An action of an `actions` element is looked up by its `type`,
-  the base action without one; a component, facet or data component by its name in its namespace (a kit
-  without one stands for Jmix's own view, fragment and main view namespaces), except the names that
-  elements share with components (`collection`, `instance`, `component`, `icon` and others); an element by
-  its name among those whose `target` the class of the element around it is or extends and isn't in their
-  `unsupportedTarget`, the element around looked up the same way, up to three levels. A name that stands
-  for more than one class there isn't resolved. The class Jmix creates is the one the attribute marked
-  `useAsInjectionType` names (the `class` of a `fragment` or of a generic `component`) when it is on the
-  classpath, else the kit's class; nested classes, which the kits name with a dot, are found too. The kit
-  of an add-on that isn't on the classpath names classes that aren't found, so its elements aren't
-  compared; without `jmix-flowui-kit` nothing is. Measured on jmix-crm (Jmix 3.0.3): 501 elements from 33
-  kits. The actions of the module and its classpath outside `io.jmix` are added as Studio adds them
-  (`FlowActionUtils.findCustomActions`): classes annotated `@ActionType` that extend `BaseAction`. One with
-  the type of an action a kit describes replaces it, as in Jmix: `ActionsImpl` sorts the action
-  configurations in the order of the modules, so that the application's actions override the standard ones.
-  With two classes of one type, the one of the last module wins in Jmix; which that is isn't known here, so
-  the action isn't compared (2026-12-02). Studio's releases keep the kit's class for a type a kit describes;
-  its `feature/jmix-lint` branch takes the application's class in `FlowComponentTypeResolver`, which Studio
-  also uses for the type of the fields it generates.
+  Studio's `FlowComponentLibrary` reads them (`ComponentLibrary`, 2026-12-02): the methods of the interfaces
+  annotated `@StudioUiKit` (in `jmix-flowui-kit`, the add-ons and the module), annotated `@StudioComponent`,
+  `@StudioElement`, `@StudioElementsGroup`, `@StudioAction`, `@StudioActionsGroup`, `@StudioDataComponent`
+  or `@StudioFacet` with the element's name, namespace and class. The annotations are kept in the class
+  files (`CLASS` retention) with the members they set only; a member they don't set has the default the
+  annotation's declaration gives, read from the annotation's class as Studio's PSI reads it
+  (`ProjectClasses.withDefaults`, 2026-12-03): an actions group's element is `actions`, an element's
+  `unlimitedCount` is true and a group's false. Jmix 2.5 writes the properties of an element inline, 3.0 in
+  property groups, interfaces annotated `@StudioPropertyGroup` that extend others. What a component,
+  element, facet, data component or action holds is composed as Studio composes it (2026-12-03): the
+  elements, element groups and the actions group whose `target` names its class or a class it extends, its
+  tag (`tag:`) or its identifier (`identifier:`), and whose `unsupportedTarget` doesn't; of several of one
+  name, the one in its namespace or whose target names it (`filterOverriddenDescriptions`). A group holds
+  the elements, or actions, whose class extends its `elementClassFqn` or `actionClassFqn`, unless it
+  excludes them; in a component, those whose `unsupportedTarget` the component isn't. Before Jmix 2.7, told
+  by the version in the name of the `jmix-flowui-kit` jar (the latest Jmix without one), a `properties`
+  group doesn't target every component (Studio's `adjustTarget`). An element is looked up as Studio's
+  `getDescription` does. First a component, facet or data component, or the `data` and `facets` elements
+  Studio describes itself, by its name alone, as Jmix finds the loader of a component by the local name
+  whatever the namespace (`LoaderResolver`: the components the application and the add-ons register,
+  `CustomComponentsLoaderConfig`, then Jmix's own, `LayoutLoaderConfig`); the root `mainView` of a
+  tabbed-mode main view, a name Jmix's main view has too, by its namespace. A name that an element or an
+  element group has too is looked up in the element around it first, as the loader of a component reads the
+  elements it has by their names (`CardLoader`, `ChartLoader`): it is that element whatever component has
+  the name, and the component when the element around it has no such one or isn't known. These are the names
+  of Studio's `ELEMENT_AS_COMPONENT_NAMES` (`collection`, `instance`, `component`, `icon` and others) and
+  those the kits give both an element and a component: in Jmix 3.1.0's kits the `footer` of a card and of a
+  login overlay, the `genericFilter` of URL query parameters, the `emphasis` and `anchor` of a chart's
+  series, the `code` and `footer` of the AI chat's components, and others (2026-12-04). Else an element is
+  looked up among what the element around it holds, that one looked up the same way up to the nearest
+  element around that is described by its name alone, as the loader of a component reads the elements below
+  it: a component whose name no element or element group has (Studio's `isAnchorName`), or the root
+  (2026-12-04); else by its name in its namespace (a kit without one stands for Jmix's own view, fragment
+  and main view namespaces), a component, facet, data component or group; the `actions` of a view, fragment
+  or main view is the actions group that targets its controller's class. An element no kit reaches this way,
+  such as one inside an element of an add-on that isn't on the classpath, isn't known; before 2026-12-03
+  jmix-lint took an element by the class of the element around it, or by its name alone when all elements of
+  the name had one class. An action of an `actions` element is looked up by its `type`, the base action
+  without one, among all actions, not only those of the group. Studio's releases look in the element around
+  first for the names of `ELEMENT_AS_COMPONENT_NAMES` only, so that the `footer` of a card, for example,
+  takes the description of the HTML component, and give such a name nothing when the element around isn't
+  known; and they look the elements around up two levels (three in the maps namespace and inside an `icon`)
+  and the outermost by its name, so that an element deeper below its component, such as the `emphasis` of
+  the `markPoint` of a chart's series, isn't known, or takes the description of the component of its name.
+  Its `feature/jmix-lint` branch does as jmix-lint does (`FlowComponentLibrary.getComponent` and
+  `getDescriptionInTree`, 2026-12-04). Both looked a component up in its namespace for a day (2026-12-03);
+  that was dropped, as Jmix doesn't, so that a kit without a namespace whose tags are written with a prefix,
+  or one with a namespace whose tags are written without it, would load and not be found. The class Jmix
+  creates is the one the attribute marked `useAsInjectionType` names (the `class` of a `fragment` or of a
+  generic `component`) when it is on the classpath, else the kit's class; nested classes, which the kits
+  name with a dot, are found too. The kit of an add-on that isn't on the classpath names classes that aren't
+  found, so its elements aren't compared; without `jmix-flowui-kit` nothing is. Measured on jmix-crm (Jmix
+  3.0.3): 501 elements from 33 kits. The actions of the module and its classpath outside `io.jmix` are added
+  as Studio adds them (`FlowActionUtils.findCustomActions`): classes annotated `@ActionType` that extend
+  `BaseAction`. One with the type of an action a kit describes replaces it, as in Jmix: `ActionsImpl` sorts
+  the action configurations in the order of the modules, so that the application's actions override the
+  standard ones. With two classes of one type, the one of the last module wins in Jmix; which that is isn't
+  known here, so the action isn't compared (2026-12-02). Studio's releases keep the kit's class for a type a
+  kit describes; its `feature/jmix-lint` branch takes the application's class in
+  `FlowComponentTypeResolver`, which Studio also uses for the type of the fields it generates.
+- The children a component allows (`DescriptorStructure`, 2026-12-03) follow Studio's
+  `FlowViewDescriptorInspection.checkSubTags`, on the descriptor's own elements, not merged into the
+  descriptors it extends. An icon element (`icon`, `clearButtonIcon`, `dropdownIcon`, `downloadButtonIcon`,
+  `dropLabelIcon`, `uploadIcon`) has one child unless it has an `icon` attribute (an `uploadIcon` has one
+  whatever its attributes): "<icon> tag should have exactly one subtag". A component, element, facet or data
+  component has no more children than `availableChildren.totalChildrenCount` ("can not have more than 2 sub
+  tag(s)"). A child that is one of its elements, element groups or its actions group appears once if it is
+  an actions group, a group or an element with `unlimitedCount = false` ("can not have more than 1
+  <columns>"); so does an element with `unlimitedCount = false` in an element group ("<columns> can not have
+  more than 1 <editorActionsColumn>", which Jmix rejects when it loads the grid:
+  `AbstractGridLoader.loadColumns`). Its other children, the components, are counted by their tag against
+  each `availableTags` entry, or all together for `ANY_TAG`, and by their class against each
+  `availableClasses` entry, or all together for `ANY_CLASS`, those with `enableInspection` only ("can not
+  have more than 1 child tag of class …", "can not have sub tags"); with no `availableTags`, a component of
+  none of the classes "can not be child of" it. The class of a child is the one a `fragment` or a generic
+  `component` names, else its description's; one that isn't known isn't counted by class. Only the first
+  count exceeded is reported, as in Studio. Studio's releases end the check at the first count exceeded of a
+  component with several entries (a `return` inside a `forEach`), so that a child of a class none allows
+  isn't reported then, and compare an `availableTags` entry with a namespace alias (`alias:name`, which the
+  kit's documentation allows) with the local name, which never matches, and don't check the elements of a
+  group; their `feature/jmix-lint` branch reports the child, compares the local name with the entry's name
+  without the alias, as Jmix finds a component by its local name, and checks the elements of a group, as
+  jmix-lint does (2026-12-03 and 2026-12-04). No kit of Jmix 3.0.3 has an entry with an alias. What the kits
+  say makes some checks weaker or stronger than they look: the `content` of an `html` is an element of
+  `Html` (unlimited), so the `availableTags` entry for it never counts anything; an `emptyStateComponent`
+  with two components is reported twice, by its class entry and by the check of a single child, in Studio
+  too; the `decal` of the charts kit, limited to one, is a member of the `decals` group of a chart's `aria`
+  by its class, so two `decal` there are reported, though Jmix's XSD allows any number (Studio's designer
+  offers one there too). The `ANY_TAG` entries with `maxCount = 0` of `h1` to `h6` and the other HTML
+  components, which do take children, are turned off in Jmix 2.8 and 3.x with `enableInspection = false`.
+  Jmix 2.5's kit has no `enableInspection`, so jmix-lint doesn't check such an entry from a kit without it.
+  Studio checks it there ("<h2> can not have sub tags" on petclinic's main view); the difference is
+  deliberate (2026-12-03).
 - `JmixScreenControllerInjects` compares a field with the class of the object Jmix creates for its element
-  (for an id such as `dataGrid.create` or `dataGrid.name`, the action or the column of the component), raw, as Studio's
-  `FlowComponentTypeResolver` does: the field's class must be that class or a superclass or interface of it,
-  and its type arguments aren't compared. An action without a `type` is a custom one, which a field of
-  any subclass of `BaseAction` can hold. The message is Studio's: "Injected type is incorrect (should be
-  `<simple name>`)". A wrong type is reported instead of a lazy tab. Jmix puts elements into `@ViewComponent`
-  fields only (`ReflectionCacheManager.getAutowireElements`), so an `@Autowired` field is compared, and
-  checked for a lazy tab, only when its class is one the missing element is reported for: a Spring bean such
-  as `Notifications` in a field named like an element isn't. Studio's `feature/jmix-lint` branch does the
-  same for Flow UI (2026-12-02); its releases compare any field.
+  (for an id such as `dataGrid.create` or `dataGrid.name`, the action or the column of the component), raw,
+  as Studio's `FlowComponentTypeResolver` does: the field's class must be that class or a superclass or
+  interface of it, and its type arguments aren't compared. An action without a `type` is a custom one, which
+  a field of any subclass of `BaseAction` can hold. The message is Studio's: "Injected type is incorrect
+  (should be `<simple name>`)". A wrong type is reported instead of a lazy tab. Jmix puts elements into
+  `@ViewComponent` fields only (`ReflectionCacheManager.getAutowireElements`), so an `@Autowired` field is
+  compared, and checked for a lazy tab, only when its class is one the missing element is reported for: a
+  Spring bean such as `Notifications` in a field named like an element isn't. Studio's `feature/jmix-lint`
+  branch does the same for Flow UI (2026-12-02); its releases compare any field.
 - `JmixFlowViewController` compares the type argument of `Fragment` that a fragment controller extends
   with the class of the first element of its descriptor's `content`, as Studio's
   `FlowViewControllerInspection` does, and reports at the controller when that class isn't the type

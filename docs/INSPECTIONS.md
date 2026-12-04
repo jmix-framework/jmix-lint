@@ -83,7 +83,7 @@ Implemented: `JmixProvidedAttributeForFragmentInspection`, `JmixPropertyFilterOp
 
 | Name | ID | Description | Migration |
 |---|---|---|---|
-| View descriptor semantics | `JmixFlowViewDescriptor` | Semantic errors the XSD can't express: misplaced components, conflicting attributes, broken data references, duplicate ids and property names, component-specific rules. | **Partly implemented**: everything that needs plain XML only (see DESIGN.md, "Rules"). Left: `dataStore` is **Medium** (needs the data stores of the application properties); icons are **Medium** (needs the icon sets of Vaadin and Jmix); number attributes, the data binding of form fields and the structure checks (sub-tags a component allows) are **Hard**: they need Studio's component metadata. |
+| View descriptor semantics | `JmixFlowViewDescriptor` | Semantic errors the XSD can't express: misplaced components, conflicting attributes, broken data references, duplicate ids and property names, component-specific rules. | **Partly implemented**: everything that needs plain XML only, and the children a component allows by the UI kits (see DESIGN.md, "Rules"). Left: `dataStore` is **Medium** (needs the data stores of the application properties); icons are **Medium** (needs the icon sets of Vaadin and Jmix); number attributes and the data binding of form fields are **Hard**: they need the properties of Studio's component metadata. |
 
 ## Shared infrastructure
 

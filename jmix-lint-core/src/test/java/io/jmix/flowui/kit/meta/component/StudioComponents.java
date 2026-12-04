@@ -1,5 +1,8 @@
 package io.jmix.flowui.kit.meta.component;
 
+import io.jmix.flowui.kit.meta.StudioAvailableChildrenInfo;
+import io.jmix.flowui.kit.meta.StudioAvailableChildrenInfo.ClassInfo;
+import io.jmix.flowui.kit.meta.StudioAvailableChildrenInfo.TagInfo;
 import io.jmix.flowui.kit.meta.StudioComponent;
 import io.jmix.flowui.kit.meta.StudioDataComponent;
 import io.jmix.flowui.kit.meta.StudioFacet;
@@ -10,6 +13,13 @@ import io.jmix.flowui.kit.meta.StudioUiKit;
 /** Stub of the components of jmix-flowui-kit; the generic component describes its class inline, as Jmix 2.x does. */
 @StudioUiKit
 public interface StudioComponents {
+
+    // The root of a view and its layout, which Jmix 3.0.3's kit describes, the layout without a class
+    @StudioComponent(classFqn = "io.jmix.flowui.view.View", xmlElement = "view")
+    void view();
+
+    @StudioComponent(xmlElement = "layout")
+    void layout();
 
     @StudioComponent(classFqn = "io.jmix.flowui.kit.component.button.JmixButton", xmlElement = "button")
     void button();
@@ -48,8 +58,67 @@ public interface StudioComponents {
 
     // Of an add-on's namespace
     @StudioComponent(classFqn = "io.jmix.flowui.kit.component.button.JmixButton", xmlElement = "chartButton",
-            xmlns = "http://jmix.io/schema/charts/ui")
+            xmlns = "http://jmix.io/schema/charts/ui", xmlnsAlias = "c",
+            availableChildren = @StudioAvailableChildrenInfo(totalChildrenCount = 0))
     void chartButton();
+
+    // A component with the name of an element of a section
+    @StudioComponent(classFqn = "com.vaadin.flow.component.html.Span", xmlElement = "footer",
+            availableChildren = @StudioAvailableChildrenInfo(totalChildrenCount = 0))
+    void footer();
+
+    // The children components allow, as in Jmix 3.0.3's kit
+    @StudioComponent(classFqn = "com.vaadin.flow.component.orderedlayout.VerticalLayout", xmlElement = "sidePanelLayout",
+            availableChildren = @StudioAvailableChildrenInfo(totalChildrenCount = 2))
+    void sidePanelLayout();
+
+    @StudioComponent(classFqn = "com.vaadin.flow.component.orderedlayout.VerticalLayout", xmlElement = "scroller",
+            availableChildren = @StudioAvailableChildrenInfo(
+                    availableClasses = @ClassInfo(qualifiedName = "com.vaadin.flow.component.Component", maxCount = 1)))
+    void scroller();
+
+    @StudioComponent(classFqn = "com.vaadin.flow.component.html.Span", xmlElement = "html",
+            availableChildren = @StudioAvailableChildrenInfo(availableTags = {
+                    @TagInfo(qualifiedName = "content", maxCount = 1),
+                    @TagInfo(qualifiedName = "footer", maxCount = 1)
+            }))
+    void html();
+
+    @StudioComponent(classFqn = "com.vaadin.flow.component.html.Span", xmlElement = "h1",
+            availableChildren = @StudioAvailableChildrenInfo(
+                    availableTags = @TagInfo(qualifiedName = StudioAvailableChildrenInfo.ANY_TAG, maxCount = 0, enableInspection = false)))
+    void h1();
+
+    @StudioComponent(classFqn = "com.vaadin.flow.component.html.Span", xmlElement = "nativeLabel",
+            availableChildren = @StudioAvailableChildrenInfo(
+                    availableTags = @TagInfo(qualifiedName = StudioAvailableChildrenInfo.ANY_TAG, maxCount = 0)))
+    void nativeLabel();
+
+    @StudioComponent(classFqn = "com.vaadin.flow.component.html.Span", xmlElement = "propertyFilter",
+            availableChildren = @StudioAvailableChildrenInfo(
+                    availableTags = @TagInfo(qualifiedName = StudioAvailableChildrenInfo.ANY_TAG, maxCount = 1)))
+    void propertyFilter();
+
+    // Elements by `tag:` and `identifier:` targets, a tag with a namespace alias, and classes
+    @StudioComponent(classFqn = "com.vaadin.flow.component.html.Span", xmlElement = "section",
+            availableChildren = @StudioAvailableChildrenInfo(
+                    availableTags = @TagInfo(qualifiedName = "c:chartButton", maxCount = 1)))
+    void section();
+
+    @StudioComponent(classFqn = "com.vaadin.flow.component.orderedlayout.HorizontalLayout", xmlElement = "toolbar",
+            availableChildren = @StudioAvailableChildrenInfo(
+                    availableClasses = {
+                            @ClassInfo(qualifiedName = "io.jmix.flowui.kit.component.button.JmixButton", maxCount = 2),
+                            @ClassInfo(qualifiedName = "com.vaadin.flow.component.html.Span", maxCount = 1)
+                    }))
+    void toolbar();
+
+    // Tags and classes: a child of none of the classes isn't reported
+    @StudioComponent(classFqn = "com.vaadin.flow.component.orderedlayout.HorizontalLayout", xmlElement = "buttonBar",
+            availableChildren = @StudioAvailableChildrenInfo(
+                    availableTags = @TagInfo(qualifiedName = "button", maxCount = 5),
+                    availableClasses = @ClassInfo(qualifiedName = "io.jmix.flowui.kit.component.button.JmixButton", maxCount = 5)))
+    void buttonBar();
 
     @StudioDataComponent(classFqn = "io.jmix.flowui.model.CollectionContainer", xmlElement = "collection")
     void collection();

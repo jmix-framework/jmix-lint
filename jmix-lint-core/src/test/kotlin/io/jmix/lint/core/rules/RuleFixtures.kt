@@ -27,7 +27,8 @@ import java.util.zip.ZipOutputStream
 object RuleFixtures {
 
     private val projectDir = Path.of(System.getProperty("jmixLint.projectDir"))
-    private val classesDirs = paths("jmixLint.testClassesDirs")
+    /** The directories of the compiled test sources: the fixtures and the stubs. */
+    val classesDirs = paths("jmixLint.testClassesDirs")
     private val sourceDirs = paths("jmixLint.testSourceDirs")
     private val resourceDirs = paths("jmixLint.testResourceDirs")
 

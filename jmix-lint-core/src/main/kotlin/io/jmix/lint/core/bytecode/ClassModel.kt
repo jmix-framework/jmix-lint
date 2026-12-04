@@ -1,6 +1,7 @@
 package io.jmix.lint.core.bytecode
 
 import javassist.bytecode.AccessFlag
+import javassist.bytecode.AnnotationDefaultAttribute
 import javassist.bytecode.AnnotationsAttribute
 import javassist.bytecode.AttributeInfo
 import javassist.bytecode.BadBytecode
@@ -338,6 +339,14 @@ class MethodInfo internal constructor(override val declaringClass: ClassInfo, pr
 
     override val annotations: List<AnnotationInfo> = Annotations.read(method::getAttribute)
 
+    /**
+     * The default value of an annotation's member, as its declaration gives it (`default ...`); null for a member
+     * without one or a method that isn't an annotation's member.
+     */
+    val annotationDefault: Any? by lazy {
+        (method.getAttribute(AnnotationDefaultAttribute.tag) as? AnnotationDefaultAttribute)?.defaultValue?.let(Annotations::valueOf)
+    }
+
     /** Annotations of each parameter, in order; empty lists if there are none. */
     val parameterAnnotations: List<List<AnnotationInfo>> by lazy {
         val attributes = listOf(ParameterAnnotationsAttribute.visibleTag, ParameterAnnotationsAttribute.invisibleTag)
@@ -365,9 +374,9 @@ interface Annotated {
 
 /**
  * An annotation read by name, so its class doesn't have to be loadable. Only explicitly declared
- * members are present: bytecode doesn't store default values.
+ * members are present: bytecode doesn't store default values ([ProjectClasses.withDefaults] adds them).
  */
-class AnnotationInfo internal constructor(val typeName: String, private val values: Map<String, Any?>) {
+class AnnotationInfo internal constructor(val typeName: String, internal val values: Map<String, Any?>) {
 
     val shortName: String
         get() = typeName.substringAfterLast('.').substringAfterLast('$')
@@ -377,6 +386,9 @@ class AnnotationInfo internal constructor(val typeName: String, private val valu
     fun string(member: String): String? = values[member] as? String
 
     fun boolean(member: String): Boolean? = values[member] as? Boolean
+
+    /** A `long` or `int` member. */
+    fun long(member: String): Long? = (values[member] as? Number)?.toLong()
 
     /** Name of the enum constant, e.g. `LAZY` for `fetch = FetchType.LAZY`. */
     fun enumConstant(member: String): String? = (values[member] as? EnumConstant)?.name
@@ -451,7 +463,7 @@ internal object Annotations {
             annotation.memberNames.orEmpty().associateWith { valueOf(annotation.getMemberValue(it)) }
         )
 
-    private fun valueOf(value: MemberValue?): Any? = when (value) {
+    fun valueOf(value: MemberValue?): Any? = when (value) {
         null -> null
         is StringMemberValue -> value.value
         is BooleanMemberValue -> value.value

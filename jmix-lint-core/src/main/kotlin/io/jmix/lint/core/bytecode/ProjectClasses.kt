@@ -49,6 +49,28 @@ class ProjectClasses(classesDirs: List<Path>, classpath: List<Path>) {
         return info
     }
 
+    private val annotationDefaults = HashMap<String, Map<String, Any?>>()
+
+    /**
+     * The annotation with the default values its declaration gives the members it doesn't set, in nested annotations
+     * too, as a compiler sees them (bytecode stores only the members that are set). Without the annotation's class
+     * on the classpath only the members that are set are known.
+     */
+    fun withDefaults(annotation: AnnotationInfo): AnnotationInfo {
+        val defaults = annotationDefaults.getOrPut(annotation.typeName) {
+            find(annotation.typeName)?.methods?.mapNotNull { method -> method.annotationDefault?.let { method.name to it } }?.toMap()
+                .orEmpty()
+        }
+        val values = (defaults + annotation.values).mapValues { (_, value) -> withNestedDefaults(value) }
+        return AnnotationInfo(annotation.typeName, values)
+    }
+
+    private fun withNestedDefaults(value: Any?): Any? = when (value) {
+        is AnnotationInfo -> withDefaults(value)
+        is List<*> -> value.map(::withNestedDefaults)
+        else -> value
+    }
+
     /** Superclasses of [classInfo], nearest first. Stops at `java.lang.Object` or at a class that can't be found. */
     fun superclasses(classInfo: ClassInfo): List<ClassInfo> {
         val result = mutableListOf<ClassInfo>()

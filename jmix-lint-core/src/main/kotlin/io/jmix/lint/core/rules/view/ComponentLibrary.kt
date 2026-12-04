@@ -8,23 +8,33 @@ import io.jmix.lint.core.jmix.FlowUi
 import io.jmix.lint.core.jmix.StudioMeta
 import io.jmix.lint.core.jmix.scopeClasses
 import io.jmix.lint.core.resource.XmlElement
+import java.util.IdentityHashMap
 
 /**
- * The part of Studio's `FlowComponentLibrary` that tells which class an element of a Flow UI descriptor stands for,
- * read, as Studio reads it, from the metadata of the UI kits: the methods of interfaces annotated `@StudioUiKit` in
- * `jmix-flowui-kit`, in the add-ons' kits and in the module, each annotated with `@StudioComponent`,
- * `@StudioElement`, `@StudioAction`, `@StudioDataComponent` or `@StudioFacet`. Without the kits on the classpath
- * nothing is known and the checks that need it are skipped.
+ * Studio's `FlowComponentLibrary` for Flow UI descriptors, read, as Studio reads it, from the metadata of the UI kits:
+ * the methods of interfaces annotated `@StudioUiKit` in `jmix-flowui-kit`, in the add-ons' kits and in the module,
+ * each annotated with `@StudioComponent`, `@StudioElement`, `@StudioElementsGroup`, `@StudioAction`,
+ * `@StudioActionsGroup`, `@StudioDataComponent` or `@StudioFacet`. A member the annotation doesn't set has the
+ * default its declaration gives ([io.jmix.lint.core.bytecode.ProjectClasses.withDefaults]), as for Studio's PSI.
+ * Without the kits on the classpath nothing is known and the checks that need it are skipped.
+ *
+ * A component, element, facet or data component has the elements, element groups and the actions group whose
+ * `target` its class is, or extends, or names it by `tag:` or `identifier:`, and whose `unsupportedTarget` doesn't
+ * (Studio's `getComponentElements`, `getComponentElementsGroups`, `getComponentActionsGroup`); of several with one
+ * name the one meant for it (`filterOverriddenDescriptions`). A group has the elements, or actions, whose class
+ * extends its `elementClassFqn` or `actionClassFqn`, unless excluded, and in a component those whose
+ * `unsupportedTarget` the component isn't. Before Jmix 2.7 a `properties` group doesn't target every component
+ * (Studio's `adjustTarget`).
  *
  * An element is looked up as Studio's `getDescription` does:
- * - an `action` of an `actions` element by its `type`, the base action without one;
- * - a component, facet or data component by its name, in its namespace (Jmix's own view, fragment and main view
- *   namespaces if the kit names none), except for the names that elements share with components (`collection`,
- *   `instance`, `component`, `icon` and others), which are first looked up in the element around them;
- * - an element by its name among those whose `target` the class of the element around it is, or extends, and
- *   isn't in their `unsupportedTarget`, looked up the same way up to three levels; else the one element with the
- *   name, if all with the name have one class.
+ * - a component, facet, data component or the `data` and `facets` elements by its name and namespace (Jmix's own
+ *   view, fragment and main view namespaces if the kit names none), except for the names that elements share with
+ *   components (`collection`, `instance`, `component`, `icon` and others), which are looked up as elements first;
+ * - else among the elements, groups and actions of the element around it, looked up the same way up to two levels
+ *   (three in the maps namespace or inside an `icon`), else a group by its name;
+ * - an `actions` element of a view, fragment or main view is the actions group that targets its controller class.
  *
+ * An `action` of an `actions` element is the action with its `type`, the base action without one, as Jmix creates it.
  * A kit that needs an add-on (`requiredDependencies`) isn't left out: the classes it names are only found if the
  * add-on is on the classpath.
  *
@@ -35,12 +45,24 @@ import io.jmix.lint.core.resource.XmlElement
  */
 internal class ComponentLibrary(private val context: LintContext) {
 
-    enum class Kind { COMPONENT, FACET, DATA_COMPONENT, ELEMENT, ACTION }
+    enum class Kind { COMPONENT, FACET, DATA_COMPONENT, ELEMENT, ACTION, ELEMENTS_GROUP, ACTIONS_GROUP, PREDEFINED }
+
+    /** How many children of a tag or class a component allows (`@StudioAvailableChildrenInfo`). */
+    class ChildInfo(val qualifiedName: String, val maxCount: Long, val enableInspection: Boolean)
+
+    class AvailableChildren(val tags: List<ChildInfo>, val classes: List<ChildInfo>, val totalChildrenCount: Long) {
+        val isEmpty: Boolean get() = tags.isEmpty() && classes.isEmpty()
+
+        companion object {
+            val EMPTY = AvailableChildren(emptyList(), emptyList(), Long.MAX_VALUE)
+        }
+    }
 
     /**
-     * What a kit's method describes: its XML element (none for an action), namespace, class, the classes of the
-     * elements it can be inside, the action type, and the attributes that name the class Jmix creates instead
-     * (`useAsInjectionType`, as the `class` of a `fragment`).
+     * What a kit's method describes: its XML element (`action` for an action), namespace and its alias, class, the
+     * classes of the elements it can be inside, the action type, the attributes that name the class Jmix creates
+     * instead (`useAsInjectionType`, as the `class` of a `fragment`), and what its children may be. A group also has
+     * the class its elements or actions extend and those it excludes; in a component, its [members] there.
      */
     class Description(
         val kind: Kind,
@@ -51,19 +73,74 @@ internal class ComponentLibrary(private val context: LintContext) {
         val unsupportedTarget: List<String>,
         val type: String?,
         val injectionTypeAttributes: List<String>,
+        val xmlnsAlias: String? = null,
+        val identifier: String? = null,
+        val memberClassFqn: String? = null,
+        val unlimitedCount: Boolean = true,
+        val availableChildren: AvailableChildren = AvailableChildren.EMPTY,
+        val excludedTags: List<String> = emptyList(),
+        val excludedClasses: List<String> = emptyList(),
+        val members: List<Description>? = null,
     ) {
-        override fun toString(): String = "$kind ${xmlElement ?: type.orEmpty()} -> $classFqn"
+        /** A component, element, facet, data component or a predefined element (Studio's `FlowComponentsContainerDescription`). */
+        val isContainer: Boolean get() = kind in CONTAINER_KINDS
+
+        val xmlNameWithAlias: String? get() = xmlElement?.let { if (xmlnsAlias.isNullOrBlank()) it else "$xmlnsAlias:$it" }
+
+        val identifierWithPrefix: String?
+            get() = identifier?.takeIf { it.isNotBlank() && kind in IDENTIFIED_KINDS }?.let { IDENTIFIER_PREFIX + it }
+
+        /** Studio's `hasEquivalentTag`: the element's name, in the namespace of the description. */
+        fun hasEquivalentTag(element: XmlElement): Boolean = xmlElement == element.name && hasNamespace(element.namespace)
+
+        /** Studio's `hasNamespace`: no namespace in the kit is Jmix's own view, fragment and main view namespaces. */
+        fun hasNamespace(namespace: String?): Boolean {
+            val own = xmlns?.takeIf { it.isNotBlank() }
+            val other = namespace?.takeIf { it.isNotBlank() }
+            return own == other || (own == null && other in ViewDescriptors.NAMESPACES) || (other == null && own in ViewDescriptors.NAMESPACES)
+        }
+
+        fun withMembers(members: List<Description>): Description = Description(
+            kind, xmlElement, xmlns, classFqn, target, unsupportedTarget, type, injectionTypeAttributes, xmlnsAlias,
+            identifier, memberClassFqn, unlimitedCount, availableChildren, excludedTags, excludedClasses, members,
+        )
+
+        override fun toString(): String = "$kind ${xmlElement ?: type.orEmpty()} -> ${classFqn ?: memberClassFqn}"
     }
+
+    /** The elements, element groups and actions group of a component, element, facet, data component or action. */
+    private class Composition(val elements: List<Description>, val groups: List<Description>, val actionsGroup: Description?)
 
     private val classes = context.classes
 
     val descriptions: List<Description> by lazy {
-        context.scopeClasses(StudioMeta.UI_KIT).flatMap { kit -> kit.info.methods.flatMap(::descriptionsOf) }
+        context.scopeClasses(StudioMeta.UI_KIT).flatMap { kit -> kit.info.methods.flatMap(::descriptionsOf) } + PREDEFINED
     }
 
     private val named: Map<String, List<Description>> by lazy {
-        descriptions.filter { it.xmlElement != null }.groupBy { it.xmlElement!! }
+        descriptions.filter { it.xmlElement != null && it.kind != Kind.ACTION }.groupBy { it.xmlElement!! }
     }
+
+    /** The names of elements and element groups that components, facets, data components or predefined elements have too. */
+    private val elementNames: Set<String> by lazy {
+        named.filterValues { namesakes ->
+            namesakes.any { it.kind == Kind.ELEMENT || it.kind == Kind.ELEMENTS_GROUP } && namesakes.any { it.kind in COMPONENT_KINDS }
+        }.keys
+    }
+
+    /**
+     * The names of components, facets, data components and predefined elements only, which no element or element group
+     * has (Studio's `isAnchorName`): an element of the name is that component wherever it is.
+     */
+    private val anchorNames: Set<String> by lazy {
+        named.filterValues { namesakes ->
+            namesakes.any { it.kind in COMPONENT_KINDS } && namesakes.none { it.kind == Kind.ELEMENT || it.kind == Kind.ELEMENTS_GROUP }
+        }.keys - SHARED_NAMES
+    }
+
+    private val elements: List<Description> by lazy { descriptions.filter { it.kind == Kind.ELEMENT } }
+    private val elementsGroups: List<Description> by lazy { descriptions.filter { it.kind == Kind.ELEMENTS_GROUP } }
+    private val actionsGroups: List<Description> by lazy { descriptions.filter { it.kind == Kind.ACTIONS_GROUP } }
 
     private val actions: List<Description> by lazy {
         val application = applicationActions()
@@ -71,12 +148,28 @@ internal class ComponentLibrary(private val context: LintContext) {
         descriptions.filter { it.kind == Kind.ACTION && it.type !in replaced } + application
     }
 
-    private val resolved = HashMap<String, ClassInfo?>()
+    private val applicationActionSet: Set<Description> by lazy {
+        actions.filterTo(HashSet()) { action -> action.classFqn?.startsWith(JMIX_PACKAGE) == false }
+    }
 
+    /** Before Jmix 2.7, by the version of `jmix-flowui-kit` on the classpath; the latest Jmix if it isn't known. */
+    private val isJmix27Plus: Boolean by lazy {
+        context.classpath.firstNotNullOfOrNull { KIT_JAR.matchEntire(it.fileName?.toString().orEmpty()) }
+            ?.let { match -> match.groupValues[1].toInt() to match.groupValues[2].toInt() }
+            ?.let { (major, minor) -> major > 2 || (major == 2 && minor >= 7) }
+            ?: true
+    }
+
+    private val resolved = HashMap<String, ClassInfo?>()
     private val groupProperties = HashMap<String, List<AnnotationInfo>>()
+    private val compositions = IdentityHashMap<Description, Composition>()
+    private val groupMembers = IdentityHashMap<Description, List<Description>>()
 
     /** The description of the element; null if the kits don't describe it. */
-    fun describe(element: XmlElement): Description? = describe(element, 0)
+    fun describe(element: XmlElement): Description? {
+        if (element.name == ACTION && element.parent?.name == ACTIONS) return describeAction(element)
+        return component(element) ?: describeInTree(element)
+    }
 
     /** The class of the element's description; null if it has none or it isn't on the classpath. */
     fun componentClass(element: XmlElement): ClassInfo? = describe(element)?.classFqn?.let(::find)
@@ -95,6 +188,19 @@ internal class ComponentLibrary(private val context: LintContext) {
         return description.classFqn?.let(::find)
     }
 
+    /** The elements of an element group: in a component as composed for it, else all whose class extends the group's. */
+    fun groupMembers(group: Description): List<Description> = if (group.kind == Kind.ELEMENTS_GROUP) members(group) else emptyList()
+
+    /**
+     * The elements, element groups and the actions group a component, element, facet or data component has (Studio's
+     * `getAllElementsAndGroups`); empty for another description.
+     */
+    fun elementsAndGroups(description: Description): List<Description> {
+        if (!description.isContainer) return emptyList()
+        val composition = composition(description)
+        return composition.elements + composition.groups + listOfNotNull(composition.actionsGroup)
+    }
+
     /** The class with the name; a canonical name of a nested class, as the kits write them, included. */
     fun find(name: String): ClassInfo? {
         if (resolved.containsKey(name)) return resolved[name]
@@ -109,39 +215,103 @@ internal class ComponentLibrary(private val context: LintContext) {
         return found
     }
 
-    private fun describe(element: XmlElement, depth: Int): Description? {
-        val name = element.name
-        if (name == ACTION && element.parent?.name == ACTIONS) return describeAction(element)
-        val sharedWithElements = name in SHARED_NAMES && !(name == SELECT && element.namespace != CHARTS_NAMESPACE)
-        if (!sharedWithElements) componentNamed(element)?.let { return it }
-        val parent = element.parent
-        if (parent != null && depth < MAX_DEPTH) {
-            describe(parent, depth + 1)?.classFqn?.let(::find)?.let { parentClass ->
-                elementIn(element, parentClass)?.let { return it }
-            }
-        }
-        return componentNamed(element) ?: elementNamed(element)
+    /**
+     * Studio's `getComponent(tag)`: the component of the element's name, as Jmix finds the loader of a component by the
+     * local name; the namespace counts for the root of a tabbed-mode main view only. A name that an element or an
+     * elements group has too is looked up in the parent first, whose loader reads its elements: the element is the
+     * parent's whatever component has its name, and the component if the parent has no such element or isn't known.
+     */
+    private fun component(element: XmlElement): Description? {
+        val namespace = element.namespace.takeIf { element.name == MAIN_VIEW && it == TABBED_MAIN_VIEW_NAMESPACE }
+        val shared = (element.name in SHARED_NAMES || element.name in elementNames) &&
+            !(element.name == SELECT && element.namespace != CHARTS_NAMESPACE)
+        if (!shared) return componentNamed(element, namespace)
+        val description = describeInTree(element) ?: return componentNamed(element, namespace)
+        return description.takeIf { it.isContainer }
     }
 
-    /** A component, facet or data component with the element's name and namespace, in Studio's order. */
-    private fun componentNamed(element: XmlElement): Description? {
-        val candidates = named[element.name].orEmpty().filter { inNamespace(it, element) }
-        return COMPONENT_KINDS.firstNotNullOfOrNull { kind -> candidates.firstOrNull { it.kind == kind } }
+    /**
+     * Studio's `getDescriptionInTree`: the description of the element among what the element around it holds, else by
+     * its name. The element around is described the same way, up to the nearest one described by its name alone, as
+     * the loader of a component reads the elements below it: a component whose name no element has ([anchorNames]),
+     * or the root.
+     */
+    private fun describeInTree(element: XmlElement): Description? {
+        val parent = element.parent ?: return describeByName(element)
+        return describeInParent(element, parent)
     }
 
-    /** The element with the name that can be inside [parentClass]; null if none, or several of different classes. */
-    private fun elementIn(element: XmlElement, parentClass: ClassInfo): Description? {
-        val candidates = named[element.name].orEmpty().filter { it.kind == Kind.ELEMENT && inNamespace(it, element) }
-            .filter { description ->
-                description.target.any { isA(parentClass, it) } && description.unsupportedTarget.none { isA(parentClass, it) }
-            }
-        return candidates.takeIf { list -> list.map { it.classFqn }.distinct().size == 1 }?.first()
+    // Studio's `getAncestorDescription`
+    private fun describeAncestor(element: XmlElement): Description? {
+        val parent = element.parent ?: return describeByName(element)
+        return if (element.name in anchorNames) component(element) else describeInParent(element, parent)
     }
 
-    /** The element with the name, if all elements with it have one class. */
-    private fun elementNamed(element: XmlElement): Description? {
-        val candidates = named[element.name].orEmpty().filter { it.kind == Kind.ELEMENT && inNamespace(it, element) }
+    private fun describeInParent(element: XmlElement, parent: XmlElement): Description? {
+        val parentDescription = describeAncestor(parent) ?: return null
+        return memberOf(parentDescription, element) ?: describeByName(element)
+    }
+
+    private fun memberOf(parent: Description, element: XmlElement): Description? = when {
+        parent.isContainer -> elementOrGroup(parent, element) ?: actionOrActionsGroup(parent, element)
+        parent.kind == Kind.ACTIONS_GROUP -> actionIn(parent, element)
+        parent.kind == Kind.ACTION -> elementOrGroup(parent, element)
+        parent.kind == Kind.ELEMENTS_GROUP -> members(parent).firstOrNull { it.hasEquivalentTag(element) }
+        else -> null
+    }
+
+    private fun elementOrGroup(parent: Description, element: XmlElement): Description? {
+        val composition = composition(parent)
+        return composition.groups.firstOrNull { it.hasEquivalentTag(element) } ?: composition.elements.firstOrNull { it.hasEquivalentTag(element) }
+    }
+
+    private fun actionOrActionsGroup(parent: Description, element: XmlElement): Description? {
+        val group = composition(parent).actionsGroup ?: return null
+        return if (group.hasEquivalentTag(element)) group else actionIn(group, element)
+    }
+
+    /** The action of the group with the element's `type`; null if several classes have the type. */
+    private fun actionIn(group: Description, element: XmlElement): Description? {
+        if (element.name != ACTION) return null
+        val type = element.attribute(TYPE)?.trim().orEmpty()
+        val candidates = members(group).filter { it.type.orEmpty() == type }
         return candidates.takeIf { list -> list.isNotEmpty() && list.map { it.classFqn }.distinct().size == 1 }?.first()
+    }
+
+    // Studio's `getDescription(tag, module)`: by the name only
+    private fun describeByName(element: XmlElement): Description? {
+        if (element.name == ACTIONS) viewActionsGroup(element)?.let { return it }
+        componentNamed(element, element.namespace)?.let { return it }
+        named[element.name].orEmpty().firstOrNull { it.kind == Kind.ELEMENTS_GROUP && it.hasNamespace(element.namespace) }?.let { return it }
+        if (element.name == MAIN_TAB_SHEET) {
+            return named[element.name].orEmpty().firstOrNull { it.kind == Kind.ELEMENT && it.hasNamespace(element.namespace) }
+        }
+        return null
+    }
+
+    /** The actions group of a view, fragment or main view's `actions`: the one whose target is its controller class. */
+    private fun viewActionsGroup(element: XmlElement): Description? {
+        val root = element.parent?.takeIf { it.parent == null } ?: return null
+        val controllerClass = when (root.name) {
+            VIEW -> VIEW_CLASS
+            MAIN_VIEW -> if (root.namespace == TABBED_MAIN_VIEW_NAMESPACE) TABBED_MAIN_VIEW_CLASS else MAIN_VIEW_CLASS
+            FRAGMENT -> FRAGMENT_CLASS
+            else -> return null
+        }
+        return actionsGroups.firstOrNull { controllerClass in it.target }
+    }
+
+    /**
+     * Studio's `getComponent(module, xmlLocalName, xmlns)`: the component of the element's name, or with a namespace a
+     * component or predefined element of the name in it; else a facet, data component or predefined element of the
+     * name, whatever its namespace.
+     */
+    private fun componentNamed(element: XmlElement, namespace: String?): Description? {
+        val namesakes = named[element.name].orEmpty()
+        val component = if (namespace.isNullOrBlank()) namesakes.firstOrNull { it.kind == Kind.COMPONENT }
+        else namesakes.firstOrNull { it.kind == Kind.COMPONENT && it.hasNamespace(namespace) }
+            ?: namesakes.firstOrNull { it.kind == Kind.PREDEFINED && it.hasNamespace(namespace) }
+        return component ?: NAMED_KINDS.firstNotNullOfOrNull { kind -> namesakes.firstOrNull { it.kind == kind } }
     }
 
     /** The action with the element's `type`, the base action without one; null if several classes have the type. */
@@ -151,17 +321,86 @@ internal class ComponentLibrary(private val context: LintContext) {
         return candidates.takeIf { list -> list.isNotEmpty() && list.map { it.classFqn }.distinct().size == 1 }?.first()
     }
 
-    private fun inNamespace(description: Description, element: XmlElement): Boolean =
-        if (description.xmlns.isNullOrBlank()) element.namespace in ViewDescriptors.NAMESPACES
-        else description.xmlns == element.namespace
-
-    /** The class is [target] or extends it; a target that names an element (`identifier:`) isn't a class. */
-    private fun isA(classInfo: ClassInfo, target: String): Boolean {
-        if (target.startsWith(IDENTIFIER_PREFIX)) return false
-        val targetClass = find(target) ?: return false
-        return classes.isSubtype(classInfo, targetClass.name)
+    private fun composition(description: Description): Composition = compositions.getOrPut(description) {
+        val ownerClass = description.classFqn?.let(::find)
+        if (ownerClass == null || description.kind !in COMPOSED_KINDS) return@getOrPut EMPTY_COMPOSITION
+        val elements = elements.filter { suits(ownerClass, description, it) }.overridden(description)
+        val groups = elementsGroups.filter { suits(ownerClass, description, it) }.overridden(description)
+            .map { group -> group.withMembers(members(group).filterNot { matches(ownerClass, description, it.unsupportedTarget) }) }
+        val actionsGroup = if (description.kind == Kind.ACTION) null
+        else actionsGroups.filter { suits(ownerClass, description, it) }.overridden(description).firstOrNull()
+            ?.let { group -> group.withMembers(members(group).filterNot { matches(ownerClass, description, it.unsupportedTarget) }) }
+        Composition(elements, groups, actionsGroup)
     }
 
+    /** The elements or actions of a group: in a component as composed for it, else all whose class extends the group's. */
+    private fun members(group: Description): List<Description> {
+        group.members?.let { return it }
+        return groupMembers.getOrPut(group) {
+            val baseClass = group.memberClassFqn?.takeIf { it.isNotBlank() }?.let(::find) ?: return@getOrPut emptyList()
+            when (group.kind) {
+                Kind.ELEMENTS_GROUP -> elements.filter { element ->
+                    val elementClass = element.classFqn?.let(::find) ?: return@filter false
+                    classes.isSubtype(elementClass, baseClass.name) && !isExcluded(group, element, elementClass)
+                }
+                Kind.ACTIONS_GROUP -> actions.filter { action ->
+                    if (action.type.isNullOrEmpty() || action in applicationActionSet) return@filter true
+                    val actionClass = action.classFqn?.let(::find) ?: return@filter false
+                    classes.isSubtype(actionClass, baseClass.name) && !isExcluded(group, action, actionClass)
+                }
+                else -> emptyList()
+            }.overridden(group)
+        }
+    }
+
+    private fun isExcluded(group: Description, member: Description, memberClass: ClassInfo): Boolean =
+        member.xmlNameWithAlias in group.excludedTags || group.excludedClasses.any { excluded ->
+            member.classFqn == excluded || isA(memberClass, excluded)
+        }
+
+    // Studio's `filterByTarget`
+    private fun suits(ownerClass: ClassInfo, owner: Description, candidate: Description): Boolean =
+        matches(ownerClass, owner, candidate.target) && !matches(ownerClass, owner, candidate.unsupportedTarget)
+
+    // Studio's `checkTarget`: by `tag:`, by `identifier:`, else by class
+    private fun matches(ownerClass: ClassInfo, owner: Description, target: List<String>): Boolean {
+        val tags = target.filter { it.startsWith(TAG_PREFIX) }.map { it.removePrefix(TAG_PREFIX) }.filter { it.isNotBlank() }
+        val identifiers = target.filter { it.startsWith(IDENTIFIER) }
+        if (owner.xmlNameWithAlias in tags) return true
+        owner.identifierWithPrefix?.let { if (it in identifiers) return true }
+        return target.filterNot { it.startsWith(TAG_PREFIX) || it.startsWith(IDENTIFIER) }.any { isA(ownerClass, it) }
+    }
+
+    /**
+     * Studio's `filterOverriddenDescriptions`: of the descriptions with one name (one type for actions), the one in the
+     * owner's namespace, else the one whose target names the owner and whose unsupported target doesn't, else the first.
+     */
+    private fun List<Description>.overridden(owner: Description): List<Description> {
+        val id = owner.identifierWithPrefix
+        val tag = owner.xmlNameWithAlias
+        val xmlns = owner.xmlns
+        val classFqn = if (owner.kind == Kind.ACTIONS_GROUP) owner.memberClassFqn else owner.classFqn
+        val ownerTarget = if (owner.kind in TARGETED_KINDS) owner.target else emptyList()
+        fun names(target: String): Boolean =
+            (target.startsWith(TAG_PREFIX) && target.removePrefix(TAG_PREFIX) == tag) || (target.startsWith(IDENTIFIER) && id != null && id == target)
+        return groupBy { if (it.kind == Kind.ACTION) it.type else it.xmlElement }.values.map { candidates ->
+            if (candidates.size == 1) return@map candidates.first()
+            candidates.firstOrNull { !xmlns.isNullOrBlank() && it.hasNamespace(xmlns) }
+                ?: candidates.firstOrNull {
+                    val byTarget = it.target.isEmpty() || it.target.any { target -> names(target) || (!classFqn.isNullOrBlank() && target == classFqn) }
+                    val byUnsupportedTarget = it.unsupportedTarget.isEmpty() || it.unsupportedTarget.none { target ->
+                        names(target) || (!classFqn.isNullOrBlank() && target == classFqn) || ownerTarget.contains(target)
+                    }
+                    byTarget && byUnsupportedTarget
+                }
+                ?: candidates.first()
+        }
+    }
+
+    /** The class is [target] or extends it. */
+    private fun isA(classInfo: ClassInfo, target: String): Boolean = classes.isSubtype(classInfo, find(target)?.name ?: target)
+
+    /** How many elements up the element around one is looked up (Studio's `getSearchParentDepth`). */
     /** The `@ActionType` classes outside `io.jmix` that extend `BaseAction`. */
     private fun applicationActions(): List<Description> =
         context.scopeClasses(FlowUi.ACTION_TYPE)
@@ -170,7 +409,7 @@ internal class ComponentLibrary(private val context: LintContext) {
             .mapNotNull { action ->
                 val type = action.annotation(FlowUi.ACTION_TYPE)?.string(VALUE)?.trim()?.takeIf { it.isNotEmpty() }
                     ?: return@mapNotNull null
-                Description(Kind.ACTION, null, null, action.name, emptyList(), emptyList(), type, emptyList())
+                Description(Kind.ACTION, ACTION, null, action.name, emptyList(), emptyList(), type, emptyList())
             }
 
     private fun descriptionsOf(method: MethodInfo): List<Description> = buildList {
@@ -178,23 +417,53 @@ internal class ComponentLibrary(private val context: LintContext) {
         method.annotation(StudioMeta.FACET)?.let { add(of(Kind.FACET, it)) }
         method.annotation(StudioMeta.DATA_COMPONENT)?.let { add(of(Kind.DATA_COMPONENT, it)) }
         method.annotation(StudioMeta.ELEMENT)?.let { add(of(Kind.ELEMENT, it)) }
+        method.annotation(StudioMeta.ELEMENTS_GROUP)?.let { add(of(Kind.ELEMENTS_GROUP, it)) }
         method.annotation(StudioMeta.ACTION)?.let { add(of(Kind.ACTION, it)) }
+        method.annotation(StudioMeta.ACTIONS_GROUP)?.let { add(of(Kind.ACTIONS_GROUP, it)) }
     }
 
-    private fun of(kind: Kind, annotation: AnnotationInfo): Description {
+    private fun of(kind: Kind, declared: AnnotationInfo): Description {
+        val annotation = classes.withDefaults(declared)
         val properties = annotation.annotations(PROPERTIES) + annotation.classNames(PROPERTY_GROUPS).flatMap(::groupProperties)
+        val xmlElement = if (kind == Kind.ACTION) ACTION else annotation.string(XML_ELEMENT)?.takeIf { it.isNotBlank() }
+            ?: ACTIONS.takeIf { kind == Kind.ACTIONS_GROUP }
+        val target = annotation.strings(TARGET)
+        val excluded = annotation.annotations(EXCLUDED_ELEMENTS_INFO).firstOrNull()
         return Description(
             kind = kind,
-            xmlElement = if (kind == Kind.ACTION) null else annotation.string(XML_ELEMENT)?.takeIf { it.isNotBlank() },
+            xmlElement = xmlElement,
             xmlns = annotation.string(XMLNS)?.takeIf { it.isNotBlank() },
             classFqn = annotation.string(CLASS_FQN)?.takeIf { it.isNotBlank() },
-            target = annotation.strings(TARGET),
+            target = if (xmlElement == PROPERTIES && !isJmix27Plus) target - COMPONENT_CLASS else target,
             unsupportedTarget = annotation.strings(UNSUPPORTED_TARGET),
             type = annotation.string(TYPE)?.takeIf { it.isNotBlank() },
             injectionTypeAttributes = properties
                 .filter { it.boolean(USE_AS_INJECTION_TYPE) == true }
                 .mapNotNull { it.string(XML_ATTRIBUTE)?.takeIf { name -> name.isNotBlank() } },
+            xmlnsAlias = annotation.string(XMLNS_ALIAS)?.takeIf { it.isNotBlank() },
+            identifier = annotation.string(IDENTIFIER)?.takeIf { it.isNotBlank() },
+            memberClassFqn = (annotation.string(ELEMENT_CLASS_FQN) ?: annotation.string(ACTION_CLASS_FQN))?.takeIf { it.isNotBlank() },
+            // As Studio sets it without a value: elements unlimited, groups once
+            unlimitedCount = annotation.boolean(UNLIMITED_COUNT) ?: (kind != Kind.ELEMENTS_GROUP),
+            availableChildren = annotation.annotations(AVAILABLE_CHILDREN).firstOrNull()?.let(::availableChildren) ?: AvailableChildren.EMPTY,
+            excludedTags = excluded?.strings(EXCLUDED_TAGS).orEmpty(),
+            excludedClasses = excluded?.strings(EXCLUDED_CLASSES).orEmpty(),
         )
+    }
+
+    /**
+     * The children a component allows. In a kit whose annotations have no `enableInspection` (Jmix 2.5's), an
+     * `ANY_TAG` entry with `maxCount = 0` isn't checked: such entries are on `h1` to `h6` and the other HTML
+     * components, which do take children, and the later kits turn exactly them off. Studio checks them for such a kit.
+     */
+    private fun availableChildren(annotation: AnnotationInfo): AvailableChildren {
+        fun infos(member: String) = annotation.annotations(member).map { info ->
+            val qualifiedName = info.string(QUALIFIED_NAME).orEmpty()
+            val maxCount = info.long(MAX_COUNT) ?: 0
+            val allowsNone = member == AVAILABLE_TAGS && qualifiedName == ANY_TAG && maxCount == 0L
+            ChildInfo(qualifiedName, maxCount, info.boolean(ENABLE_INSPECTION) ?: !allowsNone)
+        }
+        return AvailableChildren(infos(AVAILABLE_TAGS), infos(AVAILABLE_CLASSES), annotation.long(TOTAL_CHILDREN_COUNT) ?: Long.MAX_VALUE)
     }
 
     /** The properties of a property group (Jmix 3.0 and later) and of the groups it extends. */
@@ -215,29 +484,73 @@ internal class ComponentLibrary(private val context: LintContext) {
         const val ACTION = "action"
         const val ACTIONS = "actions"
         const val SELECT = "select"
+        const val ICON = "icon"
+        const val VIEW = "view"
+        const val MAIN_VIEW = "mainView"
+        const val FRAGMENT = "fragment"
+        const val MAIN_TAB_SHEET = "mainTabSheet"
         const val TYPE = "type"
         const val PROPERTIES = "properties"
         const val PROPERTY_GROUPS = "propertyGroups"
         const val XML_ELEMENT = "xmlElement"
         const val XML_ATTRIBUTE = "xmlAttribute"
         const val XMLNS = "xmlns"
+        const val XMLNS_ALIAS = "xmlnsAlias"
         const val CLASS_FQN = "classFqn"
+        const val ELEMENT_CLASS_FQN = "elementClassFqn"
+        const val ACTION_CLASS_FQN = "actionClassFqn"
         const val TARGET = "target"
         const val UNSUPPORTED_TARGET = "unsupportedTarget"
         const val USE_AS_INJECTION_TYPE = "useAsInjectionType"
+        const val UNLIMITED_COUNT = "unlimitedCount"
+        const val AVAILABLE_CHILDREN = "availableChildren"
+        const val AVAILABLE_TAGS = "availableTags"
+        const val AVAILABLE_CLASSES = "availableClasses"
+        const val TOTAL_CHILDREN_COUNT = "totalChildrenCount"
+        const val QUALIFIED_NAME = "qualifiedName"
+        const val MAX_COUNT = "maxCount"
+        const val ENABLE_INSPECTION = "enableInspection"
+        const val ANY_TAG = "\${ANY_TAG}"
+        const val EXCLUDED_ELEMENTS_INFO = "excludedElementsInfo"
+        const val EXCLUDED_TAGS = "excludedTags"
+        const val EXCLUDED_CLASSES = "excludedClasses"
+        const val IDENTIFIER = "identifier"
         const val IDENTIFIER_PREFIX = "identifier:"
+        const val TAG_PREFIX = "tag:"
         const val VALUE = "value"
         const val JMIX_PACKAGE = "io.jmix."
+        const val COMPONENT_CLASS = "com.vaadin.flow.component.Component"
+        const val VIEW_CLASS = "io.jmix.flowui.view.View"
+        const val MAIN_VIEW_CLASS = "io.jmix.flowui.app.main.StandardMainView"
+        const val TABBED_MAIN_VIEW_CLASS = "io.jmix.tabbedmode.app.main.StandardTabbedModeMainView"
+        const val FRAGMENT_CLASS = "io.jmix.flowui.fragment.Fragment"
         const val CHARTS_NAMESPACE = "http://jmix.io/schema/charts/ui"
+        const val TABBED_MAIN_VIEW_NAMESPACE = "http://jmix.io/schema/tabmod/main-view"
 
-        /** How many elements up the element around one is looked up (Studio: two, three in maps and icons). */
-        const val MAX_DEPTH = 3
+        val KIT_JAR = Regex("""jmix-flowui-kit-(\d+)\.(\d+)[^/]*\.jar""")
 
-        val COMPONENT_KINDS = listOf(Kind.COMPONENT, Kind.FACET, Kind.DATA_COMPONENT)
+        val COMPONENT_KINDS = listOf(Kind.COMPONENT, Kind.FACET, Kind.DATA_COMPONENT, Kind.PREDEFINED)
 
-        /** Names that elements share with components (Studio's `ELEMENT_AS_COMPONENT_NAMES`). */
+        /** The kinds Studio finds by the name only, after the components. */
+        val NAMED_KINDS = listOf(Kind.FACET, Kind.DATA_COMPONENT, Kind.PREDEFINED)
+        val CONTAINER_KINDS = setOf(Kind.COMPONENT, Kind.FACET, Kind.DATA_COMPONENT, Kind.ELEMENT, Kind.PREDEFINED)
+        val COMPOSED_KINDS = setOf(Kind.COMPONENT, Kind.FACET, Kind.DATA_COMPONENT, Kind.ELEMENT, Kind.ACTION)
+        val IDENTIFIED_KINDS = setOf(Kind.ELEMENT, Kind.ELEMENTS_GROUP, Kind.ACTIONS_GROUP)
+        val TARGETED_KINDS = setOf(Kind.ELEMENT, Kind.ELEMENTS_GROUP, Kind.ACTIONS_GROUP, Kind.ACTION)
+
+        val EMPTY_COMPOSITION = Composition(emptyList(), emptyList(), null)
+
+        /** The `data` and `facets` elements, which Studio describes itself (`updatePredefinedDescriptions`). */
+        val PREDEFINED = listOf("data", "facets").map { name ->
+            Description(Kind.PREDEFINED, name, null, null, emptyList(), emptyList(), null, emptyList())
+        }
+
+        /**
+         * Names that elements share with components (Studio's `ELEMENT_AS_COMPONENT_NAMES`), which [elementNames] holds
+         * as well when their kits are on the classpath.
+         */
         val SHARED_NAMES = setOf(
-            "collection", "instance", "propertyFilter", "jpqlFilter", "component", "header", SELECT, "icon", "image",
+            "collection", "instance", "propertyFilter", "jpqlFilter", "component", "header", SELECT, ICON, "image",
             "svgIcon", "fontIcon",
         )
     }
