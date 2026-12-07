@@ -4,8 +4,11 @@ import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.bytecode.AnnotationInfo
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.bytecode.MethodInfo
+import io.jmix.lint.core.jmix.EntityLookup
 import io.jmix.lint.core.jmix.FlowUi
+import io.jmix.lint.core.jmix.allAttributes
 import io.jmix.lint.core.jmix.isViewOrFragment
+import io.jmix.lint.core.jmix.propertyReferenceClass
 import io.jmix.lint.core.resource.XmlDocument
 import io.jmix.lint.core.resource.XmlElement
 
@@ -46,6 +49,36 @@ internal class ViewControllers(private val context: LintContext) {
     fun methods(controller: ClassInfo): List<MethodInfo> =
         (listOf(controller) + context.classes.superclasses(controller)).flatMap { it.methods }
 
+    /**
+     * [DescriptorElements.isMissingGridPart] for a grid of [scope], with the properties of the grid's entity: those of
+     * the class of its data container, of the entity a nested container's property refers to, else of the entity its
+     * `metaClass` names (Studio's entity attributes: fields and getters annotated with @JmixProperty, inherited ones
+     * included). Not known for a container of key-value items, or an entity that isn't found.
+     */
+    fun isMissingGridPart(scope: DescriptorScope, component: XmlElement, part: String): Boolean =
+        DescriptorElements.isMissingGridPart(component, part) {
+            gridEntity(scope, component)?.let { entity -> context.classes.allAttributes(entity).map { it.name }.toSet() }
+        }
+
+    private val entities by lazy { EntityLookup(context.classes) }
+
+    private fun gridEntity(scope: DescriptorScope, grid: XmlElement): ClassInfo? {
+        val containerId = grid.attribute(DATA_CONTAINER)?.takeIf { it.isNotBlank() }
+            ?: return grid.attribute(META_CLASS)?.takeIf { it.isNotBlank() }?.let { entities.find(null, it) }
+        val container = scope.dataElements().asSequence().flatMap { it.descendants() }
+            .firstOrNull { it.attribute(DescriptorElements.ID) == containerId }
+            ?: return null
+        return containerEntity(container, 0)
+    }
+
+    private fun containerEntity(container: XmlElement, depth: Int): ClassInfo? {
+        if (container.name !in CONTAINERS || depth > MAX_CONTAINER_NESTING) return null
+        container.attribute(CLASS)?.takeIf { it.isNotBlank() }?.let { return entities.find(it, null) }
+        val property = container.attribute(PROPERTY)?.takeIf { it.isNotBlank() } ?: return null
+        val parent = container.parent ?: return null
+        return containerEntity(parent, depth + 1)?.let { context.classes.propertyReferenceClass(it, property) }
+    }
+
     /** The resource path of the controller's descriptor, without a leading `/`; null if it names none. */
     private fun descriptorPath(controller: ClassInfo): String? {
         val annotation = (listOf(controller) + context.classes.superclasses(controller))
@@ -63,6 +96,14 @@ internal class ViewControllers(private val context: LintContext) {
     private companion object {
         /** Descriptors that Jmix generates from a view template (`ViewTemplateDescriptorRegistry.PATH_PREFIX`). */
         const val TEMPLATE_PREFIX = "view-template:"
+        const val DATA_CONTAINER = "dataContainer"
+        const val META_CLASS = "metaClass"
+        const val CLASS = "class"
+        const val PROPERTY = "property"
+
+        /** Containers of entities: a key-value one has no entity. */
+        val CONTAINERS = setOf("instance", "collection")
+        const val MAX_CONTAINER_NESTING = 16
     }
 }
 
@@ -88,30 +129,43 @@ internal object DescriptorElements {
      * The part of the component that the [part] of an id such as `dataGrid.create` or `dataGrid.name` names: an
      * action of its `actions`, or a column of its `columns` by the key Jmix gives it (`AbstractGridLoader`: its `key`,
      * else its `property`; an `editorActionsColumn` without a key is `editorActionsColumn`), as the grid's
-     * `getSubPart` finds it. A property path is in brackets, as in `dataGrid.[customer.name]`. Null for another part,
+     * `getSubPart` finds it. A property path is in brackets, as in `dataGrid.[customer.name]`. With `includeAll`, a
+     * `column` without a `property` isn't one: Jmix leaves it out (`loadColumnsByInclude`). Null for another part,
      * such as a tab, which isn't looked up.
      */
     fun componentPart(component: XmlElement, part: String): XmlElement? {
         val name = part.removeSurrounding("[", "]")
         componentAction(component, name)?.let { return it }
-        return component.children.firstOrNull { it.name == COLUMNS }?.children?.firstOrNull { columnKey(it) == name }
+        val columns = component.children.firstOrNull { it.name == COLUMNS } ?: return null
+        val includeAll = columns.attribute(INCLUDE_ALL).toBoolean()
+        return columns.children.firstOrNull { column ->
+            columnKey(column) == name && !(includeAll && column.name == COLUMN && column.attribute(PROPERTY).isNullOrBlank())
+        }
     }
 
     /**
      * True if the [part] of an id such as `dataGrid.missing` isn't a part that Jmix finds in the grid [component]
      * (`AutowireUtils.findMethodTarget`): an action of its `actions`, a column by its key, or an element of its
      * context menu or its empty-state component by its id (`DataGrid.getSubPart`). Only for Jmix's `dataGrid` and
-     * `treeDataGrid`, whose parts are all in the descriptor unless their `columns` have `includeAll`, with which Jmix
-     * adds a column for each property (`AbstractGridLoader`); a part of another component isn't known to be missing,
-     * nor a path of more parts.
+     * `treeDataGrid`; a part of another component isn't known to be missing, nor a path of more parts.
+     *
+     * When the grid's `columns` have `includeAll`, Jmix adds a column for each property of the grid's entity that
+     * `exclude` doesn't name, by the property's name (`AbstractGridLoader.loadColumnsByInclude`). It takes the
+     * properties of the container's fetch plan for a JPA entity: [entityProperties], the properties it may take, are
+     * taken as columns, and every part is taken as found if they aren't known. A path in brackets is a column only if
+     * the descriptor declares it: it is no property.
      */
-    fun isMissingGridPart(component: XmlElement, part: String): Boolean {
+    fun isMissingGridPart(component: XmlElement, part: String, entityProperties: () -> Set<String>?): Boolean {
         if (!isFlowElement(component) || component.name !in GRIDS) return false
         if ('.' in part && !(part.startsWith("[") && part.endsWith("]"))) return false
-        if (component.children.any { it.name == COLUMNS && it.attribute(INCLUDE_ALL).toBoolean() }) return false
         if (componentPart(component, part) != null) return false
         val name = part.removeSurrounding("[", "]")
-        return component.descendants().none { it.attribute(ID) == name }
+        if (component.descendants().any { it.attribute(ID) == name }) return false
+        val columns = component.children.firstOrNull { it.name == COLUMNS }
+        if (columns == null || !columns.attribute(INCLUDE_ALL).toBoolean()) return true
+        val properties = entityProperties() ?: return false
+        val excluded = columns.attribute(EXCLUDE).orEmpty().split(',').map { it.trim() }
+        return name !in properties || name in excluded
     }
 
     private fun columnKey(column: XmlElement): String? =
@@ -136,6 +190,8 @@ internal object DescriptorElements {
     private const val ACTION = "action"
     private const val COLUMNS = "columns"
     private const val INCLUDE_ALL = "includeAll"
+    private const val EXCLUDE = "exclude"
+    private const val COLUMN = "column"
     private val GRIDS = setOf("dataGrid", "treeDataGrid")
     private const val KEY = "key"
     private const val PROPERTY = "property"

@@ -61,13 +61,13 @@ public class FiInjectsView extends StandardView {
     @ViewComponent("customersDataGrid.missingAction")
     private Action gridMissingAction; // expect: JmixScreenControllerInjects
 
-    // Parts Jmix finds otherwise: a component of a grid's empty-state component, a column of includeAll and a
-    // component of a layout
+    // Parts Jmix finds otherwise: a component of a grid's empty-state component, the column includeAll adds for a
+    // property of the entity and a component of a layout
     @ViewComponent("customersDataGrid.emptyLabel")
     private Component emptyLabel;
 
-    @ViewComponent("allCustomersGrid.anyProperty")
-    private DataGridColumn<FiCustomer> anyPropertyColumn;
+    @ViewComponent("allCustomersGrid.name")
+    private DataGridColumn<FiCustomer> allNameColumn;
 
     @ViewComponent("box.boxButton")
     private JmixButton boxButton;

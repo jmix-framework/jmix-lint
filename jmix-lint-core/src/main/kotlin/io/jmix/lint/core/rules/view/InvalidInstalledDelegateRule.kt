@@ -64,7 +64,7 @@ class InvalidInstalledDelegateRule : Rule {
         val scope = if (installation.isDescriptorBased) controllers.scope(classInfo) else null
         // Studio doesn't report what it can't look up: a target of a descriptor that isn't found, or extends one that isn't
         val targetUnknown = installation.isDescriptorBased && scope?.complete != true
-        val target = scope?.let { target(it, installation) }
+        val target = scope?.let { target(controllers, it, installation) }
         // A part of a component other than an action or a column isn't checked
         val element = target?.takeIf { it.isChecked }?.element
         when (val point = installationPoint(context, handlers, classInfo, installation, target, targetUnknown)) {
@@ -92,15 +92,15 @@ class InvalidInstalledDelegateRule : Rule {
     /**
      * The element the delegate is installed to: for a path such as `dataGrid.create` or `dataGrid.name`, the action or
      * the column of the component ([DescriptorElements.componentPart]); none for a part a grid doesn't have
-     * ([DescriptorElements.isMissingGridPart]); for another part, the component, unchecked.
+     * ([ViewControllers.isMissingGridPart]); for another part, the component, unchecked.
      */
-    private fun target(scope: DescriptorScope, installation: Installation): Target? {
+    private fun target(controllers: ViewControllers, scope: DescriptorScope, installation: Installation): Target? {
         val id = installation.id ?: return null
         val found = scope.findTarget(id, installation.target) ?: return null
         if (installation.target != Subscription.COMPONENT || '.' !in id) return Target(found, isChecked = true)
         val part = id.substringAfter('.')
         DescriptorElements.componentPart(found, part)?.let { return Target(it, isChecked = true) }
-        if (DescriptorElements.isMissingGridPart(found, part)) return null
+        if (controllers.isMissingGridPart(scope, found, part)) return null
         return Target(found, isChecked = false)
     }
 

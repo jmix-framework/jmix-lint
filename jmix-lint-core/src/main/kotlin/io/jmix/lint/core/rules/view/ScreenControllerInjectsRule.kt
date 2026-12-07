@@ -21,7 +21,7 @@ import io.jmix.lint.core.resource.XmlElement
  * - if no element of the controller's descriptor, or of the descriptors it extends, has the id, unless it is
  *   `@Autowired(required = false)` or a descriptor it extends isn't found. For an id such as `dataGrid.create`, an
  *   action or another part of a component, the component is looked up, as [InvalidEventHandlerRule] does, and a
- *   part a grid doesn't have is missing ([DescriptorElements.isMissingGridPart]): Jmix leaves the field null
+ *   part a grid doesn't have is missing ([ViewControllers.isMissingGridPart]): Jmix leaves the field null
  *   (`AbstractElementsDependencyInjector.doAutowiring`). Studio looks the whole id up in its component library;
  * - if its element is inside a lazy tab of a tab sheet other than its first, which Jmix loads only when it is
  *   opened (`TabSheetLoader`). The tab is named `tabSheet.tab`, as Studio names it.
@@ -63,7 +63,7 @@ class ScreenControllerInjectsRule : Rule {
             .flatMap { controller ->
                 val scope = controllers.scope(controller) ?: return@flatMap emptyList()
                 controller.fields.mapNotNull { field ->
-                    problem(context, library, scope, field) { messageBundleByViewComponent }?.let { message ->
+                    problem(context, controllers, library, scope, field) { messageBundleByViewComponent }?.let { message ->
                         finding(message, context.locate(field), field.displayName)
                     }
                 }
@@ -72,6 +72,7 @@ class ScreenControllerInjectsRule : Rule {
 
     private fun problem(
         context: LintContext,
+        controllers: ViewControllers,
         library: ComponentLibrary,
         scope: DescriptorScope,
         field: FieldInfo,
@@ -86,7 +87,7 @@ class ScreenControllerInjectsRule : Rule {
         }
         // A part a grid doesn't have, as in `dataGrid.missing`, is missing too: Jmix leaves the field null
         val element = scope.byId(id.substringBefore('.'))
-            ?.takeUnless { '.' in id && DescriptorElements.isMissingGridPart(it, id.substringAfter('.')) }
+            ?.takeUnless { '.' in id && controllers.isMissingGridPart(scope, it, id.substringAfter('.')) }
         if (element == null) {
             val required = autowired?.boolean(REQUIRED) ?: true
             if (required && scope.complete && isCheckedType(context, field.typeName)) return "Component cannot be found in view descriptor"

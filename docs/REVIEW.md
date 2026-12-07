@@ -1,68 +1,76 @@
 # Review: open items
 
 What the reviews found and nobody has fixed yet: items 6 to 8 and the smaller observations come from the
-review of 2026-11-12; the notes on the data model rules under "Not checked by the review" from the review
-of 2026-11-25; the notes marked 2026-11-27 from the review of that day (seven code, role and report
-rules, and three Studio fixes); the notes on the fetch plan and localization rules under "Not checked by
-the review" from a second review on 2026-11-27 (three rules, and Studio's check of Flow UI descriptors);
-the notes on the Flow UI view rules from the review of 2026-11-30 (five rules, and four Studio
-inspections); the notes on the rules about method bodies and lambdas under "Not checked by the review"
-from a second review on 2026-11-30 (three rules, the analysis of the operand stack behind them, and the
-new checks of `JmixFlowViewDescriptor`); the notes on the rules that compare the module with its compile
-classpath from the review of 2026-12-01 (seven rules, two extended ones, the classpath index behind them,
-and one Studio fix); the notes on `JmixScreenControllerInjects`, `JmixInvalidInstalledDelegate` and
-`JmixAttributeNotExistsInFetchPlan` under "Not checked by the review" from a second review on 2026-12-01
-(those three rules, the classes that may hold handlers, the fixes of items 29 and 30, and Studio's
-changes to five inspections); the notes on the fixes of item 31 from a third review on 2026-12-01
-(descriptors that extend another, in both tools, and the changes to `JmixAttributeNotExistsInFetchPlan`);
-the notes on the fix of item 32 from the review of 2026-12-02 (the merge of a descriptor into those it
-extends, in both tools); the notes on event types and installation points from the review of 2026-12-03
-(the generic types read from class files, the event type of `JmixInvalidEventHandler`, the installation
-point and the parameter types of `JmixInvalidInstalledDelegate`, and one Studio fix); the notes on the
-structure checks of `JmixFlowViewDescriptor` from a fourth review on 2026-12-03 (the children the UI kits
-allow a component, the component library reworked for them, and two Studio changes); the notes on the
-lookup of an element in the element around it from the review of 2026-12-04 (the elements of an element
-group, `availableTags` entries with an alias, and the lookup of a component by its name alone, in both
-tools). The items that were fixed (class lookup, task wiring, malformed XML, duplicate findings,
-`saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and columns, Kotlin
-data-class entities, `transient` fields, listeners in final classes; from the second review, items 9 to
-14 on the data model rules; from the third, items 15 to 21 and its smaller observations on the code and
-role rules and on Studio; from the fourth, item 22 and its smaller observations on the fetch plan rules;
-from the fifth, items 23 and 24 and two of its smaller observations on the Flow UI view rules; from the
-sixth, items 25 to 28 and its smaller observations on the rules about method bodies and lambdas; from the
-seventh, items 29 and 30 and three of its smaller observations on the classpath rules; from the eighth,
-item 31 and its smaller observations on the three rules; from the ninth, item 32 on the elements of a
-descriptor that extends another; from the tenth, item 33 on a descriptor whose parent isn't found; from
-the eleventh, item 34 and its smaller observations on the component library; from the twelfth, items 35
-and 36 on actions that replace standard ones and tabs found by their own id; from the thirteenth, items
-37 to 39 on the delegates of columns and of a fragment's class and on raw delegates with a wildcard, and
-its smaller observations on a part a grid doesn't have and on wildcards of a class that isn't generic;
-from the fourteenth, its smaller observation on a field injected by a part a grid doesn't have; from the
-fifteenth, its smaller observations on the elements of an element group and on Studio's lookup of
-components by their namespace; and from the sixteenth, its smaller observations on elements deeper than
-two levels below their component and on lines of DESIGN.md that weren't wrapped) are described in
-[DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when others are deleted.
+review of 2026-11-12; the notes on the data model rules under "Not checked by the review" from the review of
+2026-11-25; the notes marked 2026-11-27 from the review of that day (seven code, role and report rules, and
+three Studio fixes); the notes on the fetch plan and localization rules under "Not checked by the review" from
+a second review on 2026-11-27 (three rules, and Studio's check of Flow UI descriptors); the notes on the Flow
+UI view rules from the review of 2026-11-30 (five rules, and four Studio inspections); the notes on the rules
+about method bodies and lambdas under "Not checked by the review" from a second review on 2026-11-30 (three
+rules, the analysis of the operand stack behind them, and the new checks of `JmixFlowViewDescriptor`); the
+notes on the rules that compare the module with its compile classpath from the review of 2026-12-01 (seven
+rules, two extended ones, the classpath index behind them, and one Studio fix); the notes on
+`JmixScreenControllerInjects`, `JmixInvalidInstalledDelegate` and `JmixAttributeNotExistsInFetchPlan` under
+"Not checked by the review" from a second review on 2026-12-01 (those three rules, the classes that may hold
+handlers, the fixes of items 29 and 30, and Studio's changes to five inspections); the notes on the fixes of
+item 31 from a third review on 2026-12-01 (descriptors that extend another, in both tools, and the changes to
+`JmixAttributeNotExistsInFetchPlan`); the notes on the fix of item 32 from the review of 2026-12-02 (the merge
+of a descriptor into those it extends, in both tools); the notes on event types and installation points from
+the review of 2026-12-03 (the generic types read from class files, the event type of
+`JmixInvalidEventHandler`, the installation point and the parameter types of `JmixInvalidInstalledDelegate`,
+and one Studio fix); the notes on the structure checks of `JmixFlowViewDescriptor` from a fourth review on
+2026-12-03 (the children the UI kits allow a component, the component library reworked for them, and two
+Studio changes); the notes on the lookup of an element in the element around it from the review of 2026-12-04
+(the elements of an element group, `availableTags` entries with an alias, and the lookup of a component by its
+name alone, in both tools); the notes noticed on 2026-12-04 and 2026-12-07 while fixing the notes of a second
+review of 2026-12-04 (of Studio's `feature/jmix-lint` branch as a whole: its eleven commits since `master`,
+read against Jmix's sources). The items that were fixed (class lookup, task wiring, malformed XML, duplicate
+findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and columns,
+Kotlin data-class entities, `transient` fields, listeners in final classes; from the second review, items 9 to
+14 on the data model rules; from the third, items 15 to 21 and its smaller observations on the code and role
+rules and on Studio; from the fourth, item 22 and its smaller observations on the fetch plan rules; from the
+fifth, items 23 and 24 and two of its smaller observations on the Flow UI view rules; from the sixth, items 25
+to 28 and its smaller observations on the rules about method bodies and lambdas; from the seventh, items 29
+and 30 and three of its smaller observations on the classpath rules; from the eighth, item 31 and its smaller
+observations on the three rules; from the ninth, item 32 on the elements of a descriptor that extends another;
+from the tenth, item 33 on a descriptor whose parent isn't found; from the eleventh, item 34 and its smaller
+observations on the component library; from the twelfth, items 35 and 36 on actions that replace standard ones
+and tabs found by their own id; from the thirteenth, items 37 to 39 on the delegates of columns and of a
+fragment's class and on raw delegates with a wildcard, and its smaller observations on a part a grid doesn't
+have and on wildcards of a class that isn't generic; from the fourteenth, its smaller observation on a field
+injected by a part a grid doesn't have; from the fifteenth, its smaller observations on the elements of an
+element group and on Studio's lookup of components by their namespace; from the sixteenth, its smaller
+observations on elements deeper than two levels below their component and on lines of DESIGN.md that weren't
+wrapped; and from the seventeenth, items 42 to 44 on Studio's installation points, `ext` namespace and lazy
+tabs, and its smaller observations on `ext:index`, abstract actions, the Jmix version of property filters,
+`ORIGINAL_ITEM`, the lazy tab of a custom action and the nits, items 41 and 45 on the class of a repeated
+`fragment` or `component` and on the cost of the merged descriptor, item 40 on renaming a field injected with
+an element of a descriptor its view's descriptor extends, and its smaller observations on the parts of a grid
+with `includeAll` and the columns of a `JOINED` subclass's table; and from the eighteenth, item 46 on the type
+of an `editorActionsColumn`) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their
+numbers when others are deleted.
 
 State of the code these notes describe: for items 6 to 8, commit `cf8b4ab` plus the split into
-`jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch
-of twelve data model rules; for the notes of 2026-11-27, commit `e80cd78` plus the uncommitted batch of
-seven rules, and Studio's `feature/jmix-lint` at `51ae128329` plus its uncommitted changes; for the fetch
-plan and localization notes, commit `1c22e2a` plus the uncommitted batch of three rules, and Studio's
-`feature/jmix-lint` at `a9b31a265c` plus its uncommitted change; for the Flow UI view notes, commit
-`cc79717` plus the uncommitted batch of five rules, and Studio's `feature/jmix-lint` at `edcfd41dcc` plus
-its uncommitted changes; for the notes on method bodies and lambdas, commit `7cad514` plus the
-uncommitted batch of three rules, and Studio's `feature/jmix-lint` at `1988a37939`; for the notes on the
-classpath rules, commit `455100e` plus the uncommitted batch of seven rules, and Studio's
-`feature/jmix-lint` at `b7c89359d9` plus its uncommitted change; for item 31 and the notes of the second
-review of 2026-12-01, commit `25b991c` plus the uncommitted batch of three rules, and Studio's
-`feature/jmix-lint` at `4e1afeb7e6` plus its uncommitted changes; for the notes of the third review of
-2026-12-01, the same commits plus the uncommitted fixes of item 31 in both; for the notes of 2026-12-02,
-the same commits plus the uncommitted fixes of items 31 and 32 in both; for the notes of 2026-12-03,
-commit `1b30b5b` plus the uncommitted batch on event types and installation points, and Studio's
-`feature/jmix-lint` at `7f4f95f975` plus its uncommitted change; for the notes on the structure checks,
-commit `b0151da` plus the uncommitted batch, and Studio's `feature/jmix-lint` at `a7d6bc8c86` plus its
-uncommitted changes; for the notes of 2026-12-04, the same commits plus the uncommitted changes of that
-day in both. Delete an item when it is fixed, and move anything decided into DESIGN.md.
+`jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch of
+twelve data model rules; for the notes of 2026-11-27, commit `e80cd78` plus the uncommitted batch of seven
+rules, and Studio's `feature/jmix-lint` at `51ae128329` plus its uncommitted changes; for the fetch plan and
+localization notes, commit `1c22e2a` plus the uncommitted batch of three rules, and Studio's
+`feature/jmix-lint` at `a9b31a265c` plus its uncommitted change; for the Flow UI view notes, commit `cc79717`
+plus the uncommitted batch of five rules, and Studio's `feature/jmix-lint` at `edcfd41dcc` plus its
+uncommitted changes; for the notes on method bodies and lambdas, commit `7cad514` plus the uncommitted batch
+of three rules, and Studio's `feature/jmix-lint` at `1988a37939`; for the notes on the classpath rules, commit
+`455100e` plus the uncommitted batch of seven rules, and Studio's `feature/jmix-lint` at `b7c89359d9` plus its
+uncommitted change; for item 31 and the notes of the second review of 2026-12-01, commit `25b991c` plus the
+uncommitted batch of three rules, and Studio's `feature/jmix-lint` at `4e1afeb7e6` plus its uncommitted
+changes; for the notes of the third review of 2026-12-01, the same commits plus the uncommitted fixes of item
+31 in both; for the notes of 2026-12-02, the same commits plus the uncommitted fixes of items 31 and 32 in
+both; for the notes of 2026-12-03, commit `1b30b5b` plus the uncommitted batch on event types and installation
+points, and Studio's `feature/jmix-lint` at `7f4f95f975` plus its uncommitted change; for the notes on the
+structure checks, commit `b0151da` plus the uncommitted batch, and Studio's `feature/jmix-lint` at
+`a7d6bc8c86` plus its uncommitted changes; for the notes of 2026-12-04, the same commits plus the uncommitted
+changes of that day in both; for the notes noticed while fixing them, jmix-lint's commit `a5b2e4f` and
+Studio's `c64cc29ded`, each plus its uncommitted changes of 2026-12-07. Delete an item when it is fixed, and
+move anything decided into DESIGN.md.
 
 Each item says how it was checked:
 
@@ -225,7 +233,32 @@ more fetch plan property and a loader without a query, a column, a button in a l
   element has, or the root, instead of two levels (`getDescriptionInTree`, `isAnchorName`); in
   `FlowViewDescriptorInspection.checkSubTags` a child of a class none allows reported after a count is
   exceeded, `availableTags` entries with a namespace alias compared by the local name, and the elements of a
-  group (`checkLimitedElements`), with the new `FlowDescriptorStructureInspectionTest`).
+  group (`checkLimitedElements`), with the new `FlowDescriptorStructureInspectionTest`; 2026-12-04,
+  uncommitted: the installation point of the data context in a base class of views or an interface
+  (`FlowHandlerUtils.isInstalledMethod`, `FlowInstallPointScanner.findInstallPointClass`), only the tabs of a
+  tab sheet lazy and `lazy` read in any case (`FlowComponentUtils.isLazyTab`), the lazy tab of a custom
+  action (`FlowViewInspectionsService.inspectField`), each descriptor's `ext` namespace and `ext:index` as
+  Jmix moves and adds elements (`XmlInheritanceProcessor`), the original tag in
+  `URoleScreenElementAccessReferenceProvider` and `AttributesContainerInfo`, the Jmix version of the
+  descriptor's module in `PropertyFilterWizardSupport.getAvailableOperations`, abstract `@ActionType`
+  classes left out in `FlowActionUtils`, with `testLazyTabs`, `testExtIndex` and new cases of `testActions`
+  and `testTargets`; the class of a repeated `fragment` or `component` read from the merged tag in
+  `FlowViewInspectionsService.inspectField`, `InvalidEventHandlerInspection` and
+  `InvalidInstalledDelegateInspection`, with cases in their `testExtends`; the merged descriptor cached by the
+  files of its chain (`FlowViewDescriptorElementSearch.inheritedDescriptor`) and a tag found in it by a map
+  (`InheritedDescriptor.merged`), with the new `FlowViewDescriptorElementSearchTest`; the id of an element
+  that a descriptor the view's descriptor extends declares kept when a controller field injected with it is
+  renamed, with a conflict for a Java field, and a Kotlin field whose `@ViewComponent` gives the id
+  renamed alone (`ControllerInjectedFieldRenames`, `CommonUiDescriptorService.findExtendedDescriptor`,
+  `XmlInheritanceProcessor.findExtendedFile`), with new cases of `FlowRenameDescriptorComponentTest`;
+  2026-12-07, uncommitted: the columns of the entity's table as the DDL generation sees them in
+  `IndexOfMissingColumnInspection`, with `testInheritance`; a part of a grid with `includeAll` checked against
+  the properties of its entity and its `exclude`, and a declared column without a property that it leaves out
+  (`FlowViewDescriptorService.isUnresolvedComponentPart`, `CommonUiDescriptorService.isSkippedElement`), with
+  `testIncludeAll` of the three inspections' tests and the new `FlowViewDescriptorServiceTest`; the
+  `editorActionsColumn` of Jmix's grids taken as a `DataGridColumn`
+  (`FlowComponentUtils.findEditorActionsColumnClass`, in `FlowComponentTypeResolver`,
+  `FlowInstallPointScanner` and `FlowComponentLibrary`), with the new `EditorActionsColumnClassTest`).
 
 ## 7. Studio: `JmixUnusedSaveResult` on Jmix 2.0 to 2.5
 
@@ -308,6 +341,25 @@ On the structure checks of `JmixFlowViewDescriptor` (fourth review of 2026-12-03
   in a `tabSheet`, a component inside a `button` or a `textField`, and two loaders or fetch plans in a
   `collection` get no finding, because the kits of Jmix 3.0.3 say nothing about them. Both tools behave
   the same; it is kept here so that the limit is visible.
+
+Noticed while fixing the notes of the second review of 2026-12-04 (on 2026-12-04 and 2026-12-07):
+
+- **A basic element collection counts as a column of the owner's table in jmix-lint** (**Read**).
+  `EntityColumns.kt` gives an `@ElementCollection` of a basic or enum type a column, as Studio's
+  `isPotentiallyHaveColumn` does; `LiquibaseGeneratorManager.getTableAttributes` leaves it out, as its column
+  is in the collection table. An index of the owner on that column isn't reported. Whether Studio's inspection
+  leaves it out depends on the cardinality its entity model gives an element collection, which wasn't looked
+  at.
+- **Studio's tests don't find a column by its path** (**Run**). In `jmix-uast-tests` the component library
+  describes a `dataGrid` without its `columns` group (a plain `FlowComponentDescriptionDto`), so
+  `FlowViewDescriptorService.findReferencedElement` doesn't find `dataGrid.name` for a declared column, and a
+  field of a checked type, a handler or a delegate that refers to one is reported missing. No test of the
+  three inspections has one. So the check of a column that `includeAll` leaves out
+  (`CommonUiDescriptorService.isSkippedElement`) is tested by `FlowViewDescriptorServiceTest`, not through the
+  inspections, and so is the class of an `editorActionsColumn` (`EditorActionsColumnClassTest`: the class, the
+  injected type and the event types); the installation point class (`FlowInstallPointScanner`) isn't tested at
+  all. Whether Studio finds a declared column in the IDE wasn't checked: the real jmix-crm refers to columns
+  by `@Supply` only, which the inspections don't check.
 
 ## Not checked by the review
 
@@ -498,3 +550,17 @@ For event types and installation points (review of 2026-12-03):
   on Jmix 3.0.3: 25 handlers and 22 delegates that fit their targets got no finding, and the 7 handlers
   of a wrong event type were all found.
 - Components of add-ons (charts, maps) as targets of handlers and delegates.
+
+For Studio's `feature/jmix-lint` branch as a whole (second review of 2026-12-04):
+
+- Studio wasn't run, and neither were its tests: items 40 to 45 (since fixed) and the notes above are from
+  reading. IntelliJ IDEA reported no errors in `XmlInheritanceProcessor`, `FlowViewDescriptorInspection`,
+  `FlowComponentLibrary` and `InvalidInstalledDelegateInspection`.
+- Jmix's behaviour was read in the sources of Jmix's `master` (`9636164`, 2026-11-26), not 3.0.3:
+  `XmlInheritanceProcessor`, `TabSheetLoader`, `TabsLoader`, `ActionsImpl` with `ActionsConfiguration` and
+  `FlowuiAutoConfiguration`, `PropertyFilterSupport`, `DataComponentsLoaderSupport.checkProvided`,
+  `ViewDescriptorUtils.getInferredViewId`, `FetchPlanRepositoryImpl`, `ReflectionCacheManager`,
+  `DataGrid.getSubPart`, `AutowireUtils` and `ResourcesImpl.getResource`. The branch agrees with them except
+  where items 43 and 44 and the notes above say.
+- About twenty statements of DESIGN.md about Studio's `feature/jmix-lint` branch were compared with its code
+  and match, except the one on the Jmix version of the property filter operations.

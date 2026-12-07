@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Include all">
+    <data>
+        <collection id="itemsDc" class="io.jmix.lint.fixtures.flowincludeall.IaItem"/>
+        <instance id="groupDc" class="io.jmix.lint.fixtures.flowincludeall.IaItemGroup">
+            <collection id="groupItemsDc" property="items"/>
+        </instance>
+    </data>
+    <layout>
+        <dataGrid id="itemsGrid" dataContainer="itemsDc">
+            <columns includeAll="true" exclude="secret">
+                <column key="custom"/>
+                <column property="price" key="cost"/>
+            </columns>
+        </dataGrid>
+        <dataGrid id="groupItemsGrid" dataContainer="groupItemsDc">
+            <columns includeAll="true"/>
+        </dataGrid>
+        <dataGrid id="metaGrid" metaClass="ia_Item">
+            <columns includeAll="true"/>
+        </dataGrid>
+    </layout>
+</view>

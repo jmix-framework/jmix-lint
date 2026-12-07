@@ -42,14 +42,14 @@ internal class ComponentHandlers(context: LintContext, val library: ComponentLib
 
     /**
      * The class whose handlers the element has, as Studio's `FlowComponentLibrary.findComponentClass` takes it: the
-     * class a `fragment` or a generic `component` names, null if that isn't on the classpath; else the class of its
-     * description in the UI kits.
+     * class a `fragment` or a generic `component` names, null if that isn't on the classpath; else the class Jmix
+     * creates for it ([ComponentLibrary.createdClass]), mostly that of its description in the UI kits.
      */
     fun handlerClass(element: XmlElement): ClassInfo? {
         if (element.name == FRAGMENT || element.name == COMPONENT) {
             element.attribute(CLASS)?.trim()?.takeIf { it.isNotEmpty() }?.let { return library.find(it) }
         }
-        return library.componentClass(element)
+        return library.createdClass(element)
     }
 
     /**

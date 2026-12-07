@@ -104,6 +104,7 @@ object FlowUi {
     const val LOOKUP_COMPONENT = "io.jmix.flowui.view.LookupComponent"
     const val SUPPLY = "io.jmix.flowui.view.Supply"
     const val DATA_CONTEXT = "io.jmix.flowui.model.DataContext"
+    const val DATA_GRID_COLUMN = "io.jmix.flowui.component.grid.DataGridColumn"
     const val INSTALL_SUBJECT = "io.jmix.flowui.model.InstallSubject"
     const val LIST_VIEW_TEMPLATE = "io.jmix.flowui.view.template.ListViewTemplate"
     const val DETAIL_VIEW_TEMPLATE = "io.jmix.flowui.view.template.DetailViewTemplate"

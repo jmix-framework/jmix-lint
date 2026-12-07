@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<view xmlns="http://jmix.io/schema/flowui/view" title="Editor column">
+    <layout>
+        <dataGrid id="itemsGrid">
+            <columns>
+                <column property="name"/>
+                <editorActionsColumn/>
+            </columns>
+        </dataGrid>
+        <dataGrid id="keyedGrid">
+            <columns>
+                <editorActionsColumn key="edit"/>
+            </columns>
+        </dataGrid>
+    </layout>
+</view>

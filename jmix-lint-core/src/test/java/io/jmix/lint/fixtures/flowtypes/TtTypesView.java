@@ -77,6 +77,10 @@ public class TtTypesView extends StandardView {
     @ViewComponent
     private CreateAction<TtOrder> exportAction; // expect: JmixScreenControllerInjects
 
+    // An action of the application whose abstract base has its type: the base isn't one Jmix creates
+    @ViewComponent
+    private CreateAction<TtOrder> reportAction; // expect: JmixScreenControllerInjects
+
     // The add-on with the action's class isn't on the classpath
     @ViewComponent
     private JmixButton bulkAction;

@@ -175,9 +175,22 @@ internal class ComponentLibrary(private val context: LintContext) {
     fun componentClass(element: XmlElement): ClassInfo? = describe(element)?.classFqn?.let(::find)
 
     /**
+     * The class of the object Jmix creates for the element, where the kits describe it with a class Jmix doesn't
+     * create; else that of its description ([componentClass]). The `editorActionsColumn` of Jmix's `dataGrid` or
+     * `treeDataGrid` is a `DataGridColumn`: the kit describes it with its own `EditorActionsColumn`, a class that only
+     * describes the element and isn't public, and Jmix adds the column with `addComponentColumn`
+     * (`AbstractGridLoader.createEditColumn`), which returns a `DataGridColumn` as for every other column. Studio's
+     * `FlowComponentUtils.findEditorActionsColumnClass` takes the same.
+     */
+    fun createdClass(element: XmlElement): ClassInfo? {
+        if (isJmixEditorActionsColumn(element)) find(FlowUi.DATA_GRID_COLUMN)?.let { return it }
+        return componentClass(element)
+    }
+
+    /**
      * The class of the object Jmix creates for the element, as Studio's `FlowComponentTypeResolver` takes it: the
      * class an attribute marked `useAsInjectionType` names, as the `class` of a `fragment` or of a generic
-     * `component`, else the class of its description; null if unknown or not on the classpath.
+     * `component`, else [createdClass]; null if unknown or not on the classpath.
      */
     fun injectionClass(element: XmlElement): ClassInfo? {
         val description = describe(element) ?: return null
@@ -185,7 +198,13 @@ internal class ComponentLibrary(private val context: LintContext) {
             .firstNotNullOfOrNull { element.attribute(it)?.trim()?.takeIf(::isQualifiedName) }
             ?.let(::find)
             ?.let { return it }
-        return description.classFqn?.let(::find)
+        return createdClass(element)
+    }
+
+    private fun isJmixEditorActionsColumn(element: XmlElement): Boolean {
+        if (element.name != EDITOR_ACTIONS_COLUMN || !DescriptorElements.isFlowElement(element)) return false
+        val grid = element.parent?.takeIf { it.name == COLUMNS }?.parent ?: return false
+        return grid.name in JMIX_GRIDS && DescriptorElements.isFlowElement(grid)
     }
 
     /** The elements of an element group: in a component as composed for it, else all whose class extends the group's. */
@@ -400,12 +419,15 @@ internal class ComponentLibrary(private val context: LintContext) {
     /** The class is [target] or extends it. */
     private fun isA(classInfo: ClassInfo, target: String): Boolean = classes.isSubtype(classInfo, find(target)?.name ?: target)
 
-    /** How many elements up the element around one is looked up (Studio's `getSearchParentDepth`). */
-    /** The `@ActionType` classes outside `io.jmix` that extend `BaseAction`. */
+    /**
+     * The `@ActionType` classes outside `io.jmix` that extend `BaseAction` and aren't abstract: Jmix registers concrete
+     * classes only (`ActionsConfiguration.isCandidateViewController`).
+     */
     private fun applicationActions(): List<Description> =
         context.scopeClasses(FlowUi.ACTION_TYPE)
             .map { it.info }
-            .filter { !it.name.startsWith(JMIX_PACKAGE) && classes.isSubtype(it, StudioMeta.BASE_ACTION) }
+            .filter { !it.name.startsWith(JMIX_PACKAGE) && !it.isAbstract }
+            .filter { classes.isSubtype(it, StudioMeta.BASE_ACTION) }
             .mapNotNull { action ->
                 val type = action.annotation(FlowUi.ACTION_TYPE)?.string(VALUE)?.trim()?.takeIf { it.isNotEmpty() }
                     ?: return@mapNotNull null
@@ -483,6 +505,9 @@ internal class ComponentLibrary(private val context: LintContext) {
     private companion object {
         const val ACTION = "action"
         const val ACTIONS = "actions"
+        const val EDITOR_ACTIONS_COLUMN = "editorActionsColumn"
+        const val COLUMNS = "columns"
+        val JMIX_GRIDS = setOf("dataGrid", "treeDataGrid")
         const val SELECT = "select"
         const val ICON = "icon"
         const val VIEW = "view"

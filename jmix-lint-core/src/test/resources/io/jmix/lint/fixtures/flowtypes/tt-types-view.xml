@@ -17,6 +17,7 @@
         <action id="bulkAction" type="bulked_edit"/>
         <action id="exportAction" type="app_export"/>
         <action id="helpAction" type="app_help"/>
+        <action id="reportAction" type="app_report"/>
     </actions>
     <layout>
         <button id="saveBtn"/>

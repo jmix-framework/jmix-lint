@@ -7,7 +7,8 @@ import io.jmix.lint.core.bytecode.FieldInfo
 import io.jmix.lint.core.bytecode.ProjectClasses
 
 /**
- * Names of the columns of an entity's attributes, inherited ones first, as Studio's entity model gives
+ * Names of the columns of an entity's table, as Studio's DDL generation sees them
+ * (`LiquibaseGeneratorManager.getTableAttributes`), each attribute's columns as Studio's entity model gives
  * them (`Entity.getColumnNames`, then `getJoinColumns`):
  *
  * - an `@AttributeOverride` of the entity or of a parent entity;
@@ -19,28 +20,95 @@ import io.jmix.lint.core.bytecode.ProjectClasses
  * - for an `@Embedded` attribute, the columns of the embeddable (Studio's `IndexOfMissingColumnInspection`
  *   adds them).
  *
+ * The attributes are those of the entity and its parent entities, inherited ones first. For a subclass in a
+ * `JOINED` hierarchy, only its own, those of the mapped superclasses right above it (and of the entity it
+ * replaces, with `@ReplaceEntity`) and the identifier: the others are in its parents' tables. For the root of a
+ * `SINGLE_TABLE` hierarchy, also those of the module's entities that extend it. To-many references have no
+ * column in the table. The join columns of the unidirectional `@OneToMany` references of the module's entities
+ * to the entity are in its table.
+ *
  * Parent entities are the superclasses that are Jmix entities, as in Studio.
  */
 fun ProjectClasses.columnNames(entity: ClassInfo): List<String> {
     val chain = generateSequence(entity) { parentEntity(it) }.take(MAX_INHERITANCE_DEPTH).toList()
+    val strategy = inheritanceStrategy(chain)
+    val hasPersistentParent = chain.drop(1).any { it.isJpaEntity }
+    val joined = strategy == "JOINED" && hasPersistentParent
+    val tableClasses = if (joined) joinedTableClasses(chain) else chain
+    val primaryKeyJoinColumn = entity.annotation(*Jpa.PRIMARY_KEY_JOIN_COLUMN)?.string("name")?.takeIf { it.isNotEmpty() }
+    val own = attributeColumns(chain, idColumn = { primaryKeyJoinColumn.takeIf { joined } }) { owner, field ->
+        owner in tableClasses || (joined && field.hasAnnotation(*Jpa.ID, *Jpa.EMBEDDED_ID))
+    }
+    val subclasses = if (strategy == "SINGLE_TABLE" && entity.isJpaEntity && !hasPersistentParent) {
+        projectClasses
+            .filter { child ->
+                child.isJmixEntity && child.name != entity.name && superclasses(child).any { it.name == entity.name }
+            }
+            .flatMap { child -> attributeColumns(listOf(child)) { _, _ -> true } }
+    } else {
+        emptyList()
+    }
+    return own + subclasses + unidirectionalJoinColumns(entity)
+}
+
+/**
+ * The columns of the attributes of [chain]'s classes, inherited ones first, with the overrides of the chain:
+ * for the fields [inTable] accepts, but not to-many references. [idColumn] gives the column of an identifier
+ * when it has one of its own, as a `JOINED` subclass has.
+ */
+private fun ProjectClasses.attributeColumns(
+    chain: List<ClassInfo>,
+    idColumn: (FieldInfo) -> String? = { null },
+    inTable: (ClassInfo, FieldInfo) -> Boolean,
+): List<String> {
     val overrides = chain.flatMap { attributeOverrides(it.annotations(Jpa.ATTRIBUTE_OVERRIDE, Jpa.ATTRIBUTE_OVERRIDES)) }
         .distinctBy { it.first }
         .toMap()
-    val joined = inheritanceStrategy(chain) == "JOINED" && chain.drop(1).any { it.isJpaEntity }
-    val primaryKeyJoinColumn = entity.annotation(*Jpa.PRIMARY_KEY_JOIN_COLUMN)?.string("name")?.takeIf { it.isNotEmpty() }
     return chain.reversed().flatMap { owner ->
-        owner.fields.filter(::isAttributeField).flatMap { field ->
-            overrides[field.name]?.let { return@flatMap listOf(it) }
-            if (field.hasAnnotation(*Jpa.ID, *Jpa.EMBEDDED_ID)) {
-                if (joined && primaryKeyJoinColumn != null) return@flatMap listOf(primaryKeyJoinColumn)
-                if (field.hasAnnotation(*Jpa.EMBEDDED_ID)) return@flatMap embeddedColumns(field)
+        owner.fields.filter(::isAttributeField)
+            .filter { inTable(owner, it) && !it.hasAnnotation(*Jpa.ONE_TO_MANY, *Jpa.MANY_TO_MANY) }
+            .flatMap { field ->
+                overrides[field.name]?.let { return@flatMap listOf(it) }
+                if (field.hasAnnotation(*Jpa.ID, *Jpa.EMBEDDED_ID)) {
+                    idColumn(field)?.let { return@flatMap listOf(it) }
+                    if (field.hasAnnotation(*Jpa.EMBEDDED_ID)) return@flatMap embeddedColumns(field)
+                }
+                if (field.hasAnnotation(*Jpa.EMBEDDED)) return@flatMap embeddedColumns(field)
+                columnName(owner, field)?.let { return@flatMap listOf(it) }
+                field.annotation(*Jpa.JOIN_COLUMNS)?.annotations("value").orEmpty().mapNotNull { it.string("name") }
             }
-            if (field.hasAnnotation(*Jpa.EMBEDDED)) return@flatMap embeddedColumns(field)
-            columnName(owner, field)?.let { return@flatMap listOf(it) }
-            field.annotation(*Jpa.JOIN_COLUMNS)?.annotations("value").orEmpty().mapNotNull { it.string("name") }
-        }
     }
 }
+
+/**
+ * The classes of a `JOINED` subclass's chain whose attributes are in its table (Studio's
+ * `getMappedSuperClassAttributes` and `getAttributesOfReplacedParent`): the subclass, the mapped superclasses
+ * right above it, and with `@ReplaceEntity` the entity it replaces and the mapped superclasses right above that.
+ */
+private fun joinedTableClasses(chain: List<ClassInfo>): Set<ClassInfo> {
+    fun withMappedSuperclasses(from: Int): List<ClassInfo> =
+        listOf(chain[from]) + chain.drop(from + 1).takeWhile { it.isMappedSuperclass }
+    val own = withMappedSuperclasses(0)
+    val replaces = chain.first().hasAnnotation(Jmix.REPLACE_ENTITY) && chain.size > 1
+    val replaced = if (replaces) withMappedSuperclasses(1) else emptyList()
+    return (own + replaced).toSet()
+}
+
+/**
+ * The join columns of the module's entities' unidirectional `@OneToMany` references to [entity], in its table
+ * (Studio's `LiquibaseGeneratorManager.getUnidirectionalO2MAttributes`): those without `mappedBy` that name
+ * their `@JoinColumn`.
+ */
+private fun ProjectClasses.unidirectionalJoinColumns(entity: ClassInfo): List<String> =
+    projectClasses.filter { it.isJmixEntity }.flatMap { owner ->
+        owner.fields.filter(::isAttributeField).mapNotNull { field ->
+            val oneToMany = field.annotation(*Jpa.ONE_TO_MANY) ?: return@mapNotNull null
+            if (oneToMany.string(Jpa.MAPPED_BY)?.isNotEmpty() == true) return@mapNotNull null
+            val target = oneToMany.className("targetEntity") ?: field.typeArgumentNames.firstOrNull()
+            if (target != entity.name) return@mapNotNull null
+            field.annotation(*Jpa.JOIN_COLUMN)?.string("name")?.takeIf { it.isNotBlank() }?.let(::trimQuotes)
+        }
+    }
 
 /**
  * The column of a basic attribute or a to-one reference: the name in `@Column` or `@JoinColumn`, else the

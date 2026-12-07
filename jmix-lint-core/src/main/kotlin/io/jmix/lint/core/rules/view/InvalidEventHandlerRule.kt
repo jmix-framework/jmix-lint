@@ -93,7 +93,7 @@ class InvalidEventHandlerRule : Rule {
     /**
      * Why the target can't be subscribed to; null if it can, or the descriptor, or one it extends, isn't found. The
      * target is looked up in the descriptor and in those it extends; a part a grid doesn't have, as in
-     * `dataGrid.missing`, is missing too ([DescriptorElements.isMissingGridPart]).
+     * `dataGrid.missing`, is missing too ([ViewControllers.isMissingGridPart]).
      */
     private fun targetProblem(controllers: ViewControllers, classInfo: ClassInfo, subscription: Subscription): String? {
         if (!subscription.required || !subscription.isDescriptorBased) return null
@@ -101,7 +101,7 @@ class InvalidEventHandlerRule : Rule {
         val id = subscription.id?.substringBefore(".@") ?: return null
         val isPath = subscription.target == Subscription.COMPONENT && '.' in id
         val element = scope.findTarget(id, subscription.target)
-            ?.takeUnless { isPath && DescriptorElements.isMissingGridPart(it, id.substringAfter('.')) }
+            ?.takeUnless { isPath && controllers.isMissingGridPart(scope, it, id.substringAfter('.')) }
             ?: return "Unable to find specified ui component".takeIf { scope.complete }
         return "Handlers for component inside lazy tab are not available".takeIf { DescriptorElements.enclosingLazyTab(element) != null }
     }

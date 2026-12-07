@@ -278,6 +278,22 @@ class ViewRulesTest {
     }
 
     @Test
+    fun `columns of grids with includeAll`() {
+        assertMatchesExpectations(ScreenControllerInjectsRule(), "flowincludeall")
+        assertMatchesExpectations(InvalidEventHandlerRule(), "flowincludeall")
+        assertMatchesExpectations(InvalidInstalledDelegateRule(), "flowincludeall")
+    }
+
+    @Test
+    fun `the editorActionsColumn of a grid is a DataGridColumn`() {
+        val messages = assertMatchesExpectations(ScreenControllerInjectsRule(), "floweditorcolumn").map { it.message }
+        assertEquals(listOf("Injected type is incorrect (should be DataGridColumn)"), messages)
+        val handlerMessages = assertMatchesExpectations(InvalidEventHandlerRule(), "floweditorcolumn").map { it.message }
+        assertTrue(handlerMessages.single().endsWith("DataGridColumnVisibilityChangedEvent")) { handlerMessages.toString() }
+        assertTrue(RuleFixtures.run(InvalidInstalledDelegateRule(), "floweditorcolumn").isEmpty())
+    }
+
+    @Test
     fun `injected types and fragment content types by the UI kits`() {
         val messages = assertMatchesExpectations(ScreenControllerInjectsRule(), "flowtypes").associate { it.target to it.message }
         val view = "io.jmix.lint.fixtures.flowtypes.TtTypesView#"
@@ -292,6 +308,7 @@ class ViewRulesTest {
                 "closeAction" to "AppCloseAction",
                 "standardCloseAction" to "AppCloseAction",
                 "exportAction" to "ExportAction",
+                "reportAction" to "ReportAction",
                 "gridCreate" to "AppCreateAction",
                 "numberColumnButton" to "DataGridColumn",
                 "lazyField" to "TypedTextField",
