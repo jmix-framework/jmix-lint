@@ -1,6 +1,7 @@
 package io.jmix.lint.core.rules.security
 
 import io.jmix.lint.core.Finding
+import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
@@ -46,28 +47,35 @@ class DesignTimeRoleAbsentScreenRule : Rule {
             val menuFindings = role.policyAnnotations(Security.MENU_POLICY).flatMap { policy ->
                 policy.values(MENU_IDS).filter { it != WILDCARD }.mapNotNull { menuId ->
                     val viewItem = menu.viewItem(menuId)
+                    val viewId = viewItem?.let { it.attribute(VIEW)?.takeIf(String::isNotBlank) ?: menuId }
                     when {
-                        viewItem == null -> if (menu.exists(menuId)) null else problem(context, policy, "Menu item $menuId does not exist.", menuId)
-                        (viewItem.attribute(VIEW)?.takeIf(String::isNotBlank) ?: menuId) !in viewIds ->
-                            problem(context, policy, "View $menuId does not exist.", menuId)
+                        viewItem == null -> if (menu.exists(menuId)) null else problem(
+                            context, policy, "Menu item $menuId does not exist.", menuId,
+                            Hints.alternatives(menuId, menu.identifiers(), "menu items"),
+                        )
+                        viewId != null && viewId !in viewIds -> problem(
+                            context, policy, "View $menuId does not exist.", menuId,
+                            Hints.alternatives(viewId, viewIds, "view ids"),
+                        )
                         else -> null
                     }
                 }
             }
             val viewFindings = role.policyAnnotations(Security.VIEW_POLICY).flatMap { policy ->
                 policy.values(VIEW_IDS).filter { it != WILDCARD && it !in viewIds }.map { viewId ->
-                    problem(context, policy, "View $viewId does not exist.", viewId)
+                    problem(context, policy, "View $viewId does not exist.", viewId, Hints.alternatives(viewId, viewIds, "view ids"))
                 }
             }
             menuFindings + viewFindings
         }
     }
 
-    private fun problem(context: LintContext, policy: PolicyAnnotation, message: String, id: String): Finding =
+    private fun problem(context: LintContext, policy: PolicyAnnotation, message: String, id: String, hint: String?): Finding =
         finding(
             message,
             context.locateAnnotation(policy.method, policy.typeName, policy.index),
             "${policy.method.displayName}@${policy.annotation.shortName}:$id",
+            hint = hint,
         )
 
     private fun viewIds(context: LintContext): Set<String> {
@@ -92,6 +100,9 @@ class DesignTimeRoleAbsentScreenRule : Rule {
         }
 
         fun exists(menuId: String): Boolean = menuId in generated || elements.any { menuId in identifiers(it) }
+
+        /** The ids a `@MenuPolicy` may name: of the items and menus, and the views of the items. */
+        fun identifiers(): List<String> = (generated + elements.flatMap(::identifiers)).filter { '#' !in it }.distinct()
 
         private fun identifiers(element: XmlElement): Set<String> {
             val id = element.attribute(ID)?.takeIf(String::isNotBlank)

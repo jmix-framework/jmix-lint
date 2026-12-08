@@ -1,6 +1,6 @@
 # Review: open items
 
-What the reviews found and nobody has fixed yet: items 6 to 8 and the smaller observations come from the
+What the reviews found and nobody has fixed yet: items 6 and 7 and the smaller observations come from the
 review of 2026-11-12; the notes on the data model rules under "Not checked by the review" from the review of
 2026-11-25; the notes marked 2026-11-27 from the review of that day (seven code, role and report rules, and
 three Studio fixes); the notes on the fetch plan and localization rules under "Not checked by the review" from
@@ -24,7 +24,10 @@ Studio changes); the notes on the lookup of an element in the element around it 
 (the elements of an element group, `availableTags` entries with an alias, and the lookup of a component by its
 name alone, in both tools); the notes noticed on 2026-12-04 and 2026-12-07 while fixing the notes of a second
 review of 2026-12-04 (of Studio's `feature/jmix-lint` branch as a whole: its eleven commits since `master`,
-read against Jmix's sources). The items that were fixed (class lookup, task wiring, malformed XML, duplicate
+read against Jmix's sources); and the note on included builds without the plugin from the review of
+2026-12-08 (the uncommitted batch of that day: hints on findings, the baseline, the cap on printed findings, the
+Gradle properties that take precedence over the extension, and `jmixLintAll` for multi-module builds and
+composite projects). The items that were fixed (class lookup, task wiring, malformed XML, duplicate
 findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and columns,
 Kotlin data-class entities, `transient` fields, listeners in final classes; from the second review, items 9 to
 14 on the data model rules; from the third, items 15 to 21 and its smaller observations on the code and role
@@ -46,11 +49,13 @@ tabs, and its smaller observations on `ext:index`, abstract actions, the Jmix ve
 `ORIGINAL_ITEM`, the lazy tab of a custom action and the nits, items 41 and 45 on the class of a repeated
 `fragment` or `component` and on the cost of the merged descriptor, item 40 on renaming a field injected with
 an element of a descriptor its view's descriptor extends, and its smaller observations on the parts of a grid
-with `includeAll` and the columns of a `JOINED` subclass's table; and from the eighteenth, item 46 on the type
-of an `editorActionsColumn`) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their
+with `includeAll` and the columns of a `JOINED` subclass's table; from the eighteenth, item 46 on the type of an
+`editorActionsColumn`; and from the nineteenth, item 8 on a cap on printed findings, item 47 on the matching of
+the baseline, and its smaller observations on the hints of grids with `includeAll` and of built-in fetch plans
+and on the docs) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their
 numbers when others are deleted.
 
-State of the code these notes describe: for items 6 to 8, commit `cf8b4ab` plus the split into
+State of the code these notes describe: for items 6 and 7, commit `cf8b4ab` plus the split into
 `jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch of
 twelve data model rules; for the notes of 2026-11-27, commit `e80cd78` plus the uncommitted batch of seven
 rules, and Studio's `feature/jmix-lint` at `51ae128329` plus its uncommitted changes; for the fetch plan and
@@ -69,8 +74,9 @@ points, and Studio's `feature/jmix-lint` at `7f4f95f975` plus its uncommitted ch
 structure checks, commit `b0151da` plus the uncommitted batch, and Studio's `feature/jmix-lint` at
 `a7d6bc8c86` plus its uncommitted changes; for the notes of 2026-12-04, the same commits plus the uncommitted
 changes of that day in both; for the notes noticed while fixing them, jmix-lint's commit `a5b2e4f` and
-Studio's `c64cc29ded`, each plus its uncommitted changes of 2026-12-07. Delete an item when it is fixed, and
-move anything decided into DESIGN.md.
+Studio's `c64cc29ded`, each plus its uncommitted changes of 2026-12-07; for the notes of
+2026-12-08, commit `b32907a` plus the uncommitted batch of that day. Delete an item when it is fixed, and move
+anything decided into DESIGN.md.
 
 Each item says how it was checked:
 
@@ -274,11 +280,6 @@ compile.
 jmix-lint now checks that the method exists on the project's `DataManager`. Studio could check the
 version (2.6) or resolve the method the same way.
 
-## 8. Deferred: a cap on printed findings
-
-Raised when `jmixLint` started printing on every run; put off on 2026-11-13. It is written up in
-DESIGN.md under "Open questions" ("A cap on printed findings").
-
 ## Smaller observations
 
 None of these was raised as a review finding. They were noticed while reading the code and are kept
@@ -360,6 +361,14 @@ Noticed while fixing the notes of the second review of 2026-12-04 (on 2026-12-04
   injected type and the event types); the installation point class (`FlowInstallPointScanner`) isn't tested at
   all. Whether Studio finds a declared column in the IDE wasn't checked: the real jmix-crm refers to columns
   by `@Supply` only, which the inspections don't check.
+
+On `jmixLintAll` (review of 2026-12-08):
+
+- **`jmixLintAll` fails by default in a build that includes one without the plugin** (**Run**): with an
+  included `build-logic`, whether `settings.gradle` includes it inside `pluginManagement` or outside, it stops
+  with "Task with name 'jmixLintAnalyzeAll' not found in project ':build-logic'". README.md and DESIGN.md say
+  so, and how to leave a build out (`includedBuilds`). It is kept here because builds of convention plugins
+  are common, and the default, all included builds, takes them for builds to check.
 
 ## Not checked by the review
 

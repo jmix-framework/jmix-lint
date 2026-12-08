@@ -5,10 +5,10 @@ import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.LintEngine
 import io.jmix.lint.core.bytecode.ProjectClasses
 import io.jmix.lint.core.report.JsonReporter
-import io.jmix.lint.core.report.SarifReporter
 import org.gradle.api.DefaultTask
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.SetProperty
@@ -18,7 +18,7 @@ import org.gradle.api.tasks.IgnoreEmptyDirectories
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
-import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
@@ -26,9 +26,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Runs the Jmix Lint rules and writes the JSON and SARIF reports. It neither prints the findings nor
- * fails on them: [JmixLintTask] does both from the JSON report on every run, also when this task is up
- * to date or comes from the build cache.
+ * Runs the Jmix Lint rules and writes their result, in the format of the JSON report, to [resultFile]. It neither
+ * prints the findings nor fails on them: [JmixLintTask] applies the baseline, writes the reports, prints and fails
+ * on every run, also when this task is up to date or comes from the build cache.
  *
  * Must stay configuration-cache compatible: no `Project` access in the task action, and every file
  * or setting it reads is declared as an input.
@@ -91,8 +91,8 @@ abstract class JmixLintAnalyzeTask : DefaultTask() {
     @get:Input
     abstract val moduleDirectory: Property<String>
 
-    @get:OutputDirectory
-    abstract val reportsDir: DirectoryProperty
+    @get:OutputFile
+    abstract val resultFile: RegularFileProperty
 
     @TaskAction
     fun analyze() {
@@ -117,10 +117,9 @@ abstract class JmixLintAnalyzeTask : DefaultTask() {
         logger.info("Jmix Lint: rules ran in ${(System.nanoTime() - start) / 1_000_000} ms")
         context.classpathIndex.summary?.let { logger.info("Jmix Lint: classpath index of $it") }
 
-        val reportsPath = reportsDir.get().asFile.toPath()
-        Files.createDirectories(reportsPath)
-        Files.writeString(reportsPath.resolve(JsonReporter.FILE_NAME), JsonReporter.render(result))
-        Files.writeString(reportsPath.resolve(SarifReporter.FILE_NAME), SarifReporter.render(result))
+        val file = resultFile.get().asFile.toPath()
+        file.parent?.let { Files.createDirectories(it) }
+        Files.writeString(file, JsonReporter.render(result))
     }
 
     private fun ConfigurableFileCollection.existingPaths(): List<Path> =

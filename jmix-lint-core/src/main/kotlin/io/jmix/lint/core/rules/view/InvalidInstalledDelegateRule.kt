@@ -1,7 +1,9 @@
 package io.jmix.lint.core.rules.view
 
 import io.jmix.lint.core.Finding
+import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
+import io.jmix.lint.core.Problem
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
 import io.jmix.lint.core.bytecode.ClassInfo
@@ -44,7 +46,7 @@ class InvalidInstalledDelegateRule : Rule {
             classInfo.methods.flatMap { method ->
                 val annotation = method.annotation(FlowUi.INSTALL) ?: return@flatMap emptyList()
                 problems(context, controllers, handlers, classInfo, method, Installation(annotation))
-                    .map { finding(it, context.locate(method), method.displayName) }
+                    .map { finding(it.message, context.locate(method), method.displayName, hint = it.hint) }
             }
         }
     }
@@ -56,10 +58,10 @@ class InvalidInstalledDelegateRule : Rule {
         classInfo: ClassInfo,
         method: MethodInfo,
         installation: Installation,
-    ): List<String> {
-        val problems = mutableListOf<String>()
+    ): List<Problem> {
+        val problems = mutableListOf<Problem>()
         if (!context.classes.isHandlerHolder(classInfo)) {
-            problems += "Delegate can be installed only inside UI controller"
+            problems += Problem("Delegate can be installed only inside UI controller")
         }
         val scope = if (installation.isDescriptorBased) controllers.scope(classInfo) else null
         // Studio doesn't report what it can't look up: a target of a descriptor that isn't found, or extends one that isn't
@@ -69,19 +71,25 @@ class InvalidInstalledDelegateRule : Rule {
         val element = target?.takeIf { it.isChecked }?.element
         when (val point = installationPoint(context, handlers, classInfo, installation, target, targetUnknown)) {
             is Point.Found -> if (installation.pathPart == null && handlers.isInvalidInstallationPoint(point.method)) {
-                problems += "Installation point must be a method with void return type and single, FunctionalInterface type parameter"
+                problems += Problem("Installation point must be a method with void return type and single, FunctionalInterface type parameter")
             }
-            Point.Missing -> if (installation.required && !targetUnknown) {
-                problems += "Unable to find installation point for delegate"
+            is Point.Missing -> if (installation.required && !targetUnknown) {
+                problems += Problem(
+                    "Unable to find installation point for delegate",
+                    point.targetClass?.let { subjectHint(handlers, it, installation.subject) },
+                )
             }
             Point.Unknown -> {}
         }
         if (element != null) {
             handlers.expectedParameterTypes(element, installation.subject, method.genericParameterTypes)
-                ?.let { problems += "Install handler must accept parameters: $it" }
+                ?.let { problems += Problem("Install handler must accept parameters: $it") }
         }
         if (installation.required && installation.isDescriptorBased && scope != null && scope.complete && target == null) {
-            problems += "Unable to find specified ui component"
+            problems += Problem(
+                "Unable to find specified ui component",
+                installation.id?.let { TargetHints.missingId(controllers, scope, it, TargetHints.kind(installation.target)) },
+            )
         }
         return problems
     }
@@ -104,9 +112,23 @@ class InvalidInstalledDelegateRule : Rule {
         return Target(found, isChecked = false)
     }
 
+    /**
+     * The subjects the delegates of the target's class have; for a missing `subject`, that one must be given. A class
+     * without delegates may have events, which `@Subscribe` handles.
+     */
+    private fun subjectHint(handlers: ComponentHandlers, targetClass: ClassInfo, subject: String?): String {
+        val subjects = handlers.installPoints(targetClass).map { it.subject }
+        val className = Hints.className(targetClass.name)
+        val alternatives = Hints.alternatives(subject.orEmpty(), subjects, "subjects of `$className`")
+            ?: return "`$className` has no delegates to install; handle its events with `@Subscribe`."
+        return if (subject == null) "Set `subject`. $alternatives" else alternatives
+    }
+
     private sealed interface Point {
         class Found(val method: MethodInfo) : Point
-        object Missing : Point
+
+        /** [targetClass] has no such installation point; null if the target itself isn't found. */
+        class Missing(val targetClass: ClassInfo?) : Point
         /** The class the delegate is installed to isn't known. */
         object Unknown : Point
     }
@@ -129,21 +151,21 @@ class InvalidInstalledDelegateRule : Rule {
             installation.target == DATA_CONTEXT -> context.classes.find(FlowUi.DATA_CONTEXT) ?: return Point.Unknown
             installation.isDescriptorBased -> {
                 if (targetUnknown) return Point.Unknown
-                target ?: return Point.Missing
+                target ?: return Point.Missing(null)
                 if (!target.isChecked) return Point.Unknown
                 handlers.handlerClass(target.element) ?: return Point.Unknown
             }
             installation.id == null && installation.target in CONTROLLER_TARGETS -> classInfo
-            installation.id == null && installation.target in Subscription.DESCRIPTOR_TARGETS -> return Point.Missing
+            installation.id == null && installation.target in Subscription.DESCRIPTOR_TARGETS -> return Point.Missing(null)
             else -> return Point.Unknown
         }
         installation.pathPart?.let { part ->
-            return handlers.pathInstallationPoint(targetClass, part)?.let(Point::Found) ?: Point.Missing
+            return handlers.pathInstallationPoint(targetClass, part)?.let(Point::Found) ?: Point.Missing(null)
         }
         handlers.installationPoint(targetClass, installation.subject)?.let { return Point.Found(it) }
         // Without a subject or @InstallSubject the data context's delegate isn't known
         if (installation.target == DATA_CONTEXT && installation.subject == null) return Point.Unknown
-        return Point.Missing
+        return Point.Missing(targetClass)
     }
 
     private companion object {

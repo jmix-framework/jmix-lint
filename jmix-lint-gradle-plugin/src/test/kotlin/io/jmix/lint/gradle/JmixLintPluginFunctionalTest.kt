@@ -129,6 +129,119 @@ class JmixLintPluginFunctionalTest {
     }
 
     @Test
+    fun `with ignoreFailures, warns about the problems that would fail the build and doesn't fail`() {
+        writeMalformedMenu()
+        projectDir.resolve("build.gradle").appendText("\njmixLint {\n    ignoreFailures = true\n}\n")
+
+        // The warning is below the default ERROR: nothing would fail the build
+        val belowThreshold = runner("jmixLint").build()
+
+        assertEquals(TaskOutcome.SUCCESS, belowThreshold.task(":jmixLint")?.outcome)
+        assertFalse(belowThreshold.output.contains("not failing because ignoreFailures")) { belowThreshold.output }
+
+        projectDir.resolve("build.gradle").appendText(
+            "\njmixLint {\n    failOnSeverity = io.jmix.lint.core.Severity.WARNING\n}\n"
+        )
+        val ignored = runner("jmixLint").build()
+
+        assertEquals(TaskOutcome.SUCCESS, ignored.task(":jmixLint")?.outcome)
+        assertTrue(MALFORMED_MENU_FINDING.containsMatchIn(ignored.output)) { ignored.output }
+        assertTrue(
+            ignored.output.contains(
+                "Jmix Lint found 1 problem(s) with severity WARNING or higher; not failing because ignoreFailures = true"
+            )
+        ) { ignored.output }
+    }
+
+    @Test
+    fun `Gradle properties set the failure settings for one run, before the extension`() {
+        writeMalformedMenu()
+
+        // A warning fails only with WARNING, which the property gives in any case
+        assertEquals(TaskOutcome.SUCCESS, runner("jmixLint").build().task(":jmixLint")?.outcome)
+        val strict = runner("jmixLint", "-PjmixLint.failOnSeverity=warning").buildAndFail()
+        assertTrue(strict.output.contains("Jmix Lint found 1 problem(s) with severity WARNING or higher")) { strict.output }
+
+        projectDir.resolve("build.gradle").appendText(
+            "\njmixLint {\n    failOnSeverity = io.jmix.lint.core.Severity.WARNING\n    ignoreFailures = true\n}\n"
+        )
+        val lenient = runner("jmixLint", "-PjmixLint.failOnSeverity=ERROR").build()
+        assertFalse(lenient.output.contains("problem(s) with severity")) { lenient.output }
+        val notIgnored = runner("jmixLint", "-PjmixLint.ignoreFailures=FALSE").buildAndFail()
+        assertTrue(notIgnored.output.contains("Jmix Lint found 1 problem(s) with severity WARNING or higher")) {
+            notIgnored.output
+        }
+    }
+
+    @Test
+    fun `the failure settings properties work with the configuration cache`() {
+        writeMalformedMenu()
+
+        runner("jmixLint", "--configuration-cache", "-PjmixLint.failOnSeverity=ERROR").build()
+        val strict = runner("jmixLint", "--configuration-cache", "-PjmixLint.failOnSeverity=WARNING").buildAndFail()
+        val again = runner("jmixLint", "--configuration-cache", "-PjmixLint.failOnSeverity=WARNING").buildAndFail()
+
+        assertTrue(strict.output.contains("Jmix Lint found 1 problem(s)")) { strict.output }
+        assertTrue(again.output.contains("Reusing configuration cache.")) { again.output }
+        assertTrue(again.output.contains("Jmix Lint found 1 problem(s)")) { again.output }
+    }
+
+    @Test
+    fun `an invalid value of a failure settings property fails the build and names the valid ones`() {
+        val severity = runner("jmixLint", "-PjmixLint.failOnSeverity=warn").buildAndFail()
+        val ignore = runner("jmixLint", "-PjmixLint.ignoreFailures=yes").buildAndFail()
+
+        assertTrue(
+            severity.output.contains(
+                "Invalid value 'warn' of the Gradle property jmixLint.failOnSeverity: use INFO, WARNING, ERROR"
+            )
+        ) { severity.output }
+        assertTrue(
+            ignore.output.contains("Invalid value 'yes' of the Gradle property jmixLint.ignoreFailures: use true or false")
+        ) { ignore.output }
+    }
+
+    @Test
+    fun `prints at most maxPrintedFindings findings, then how many more there are`() {
+        repeat(52) { index ->
+            projectDir.resolve("src/main/resources/com/company/menu-$index.xml").apply {
+                parentFile.mkdirs()
+                writeText("<menu-config>\n    <item id=\"customers\">\n</menu-config>\n")
+            }
+        }
+        fun printed(result: org.gradle.testkit.runner.BuildResult) = Regex("""\[JmixLintMalformedXml]""").findAll(result.output).count()
+
+        val capped = runner("jmixLint").build()
+
+        assertEquals(50, printed(capped)) { capped.output }
+        assertTrue(
+            capped.output.contains("Jmix Lint: 2 more findings not printed (maxPrintedFindings = 50): 2 JmixLintMalformedXml. See ")
+        ) { capped.output }
+        assertTrue(capped.output.contains("0 errors, 52 warnings, 0 infos")) { capped.output }
+        val json = projectDir.resolve("build/reports/jmix-lint/jmix-lint.json").readText()
+        assertEquals(52, Regex(""""ruleId": "JmixLintMalformedXml"""").findAll(json).count())
+
+        val all = runner("jmixLint", "-PjmixLint.maxPrintedFindings=0").build()
+        assertEquals(52, printed(all))
+        assertFalse(all.output.contains("more findings not printed")) { all.output }
+
+        projectDir.resolve("build.gradle").appendText("\njmixLint {\n    maxPrintedFindings = 3\n}\n")
+        assertEquals(3, printed(runner("jmixLint").build()))
+        assertEquals(1, printed(runner("jmixLint", "-PjmixLint.maxPrintedFindings=1").build()))
+    }
+
+    @Test
+    fun `an invalid maxPrintedFindings property fails the build`() {
+        val negative = runner("jmixLint", "-PjmixLint.maxPrintedFindings=-1").buildAndFail()
+        val text = runner("jmixLint", "-PjmixLint.maxPrintedFindings=all").buildAndFail()
+
+        assertTrue(
+            negative.output.contains("Invalid value '-1' of the Gradle property jmixLint.maxPrintedFindings: use a number, 0 for all")
+        ) { negative.output }
+        assertTrue(text.output.contains("Invalid value 'all' of the Gradle property jmixLint.maxPrintedFindings")) { text.output }
+    }
+
+    @Test
     fun `writes one report per module and names the module`() {
         projectDir.resolve("settings.gradle").writeText("rootProject.name = 'sample'\ninclude 'core'\n")
         projectDir.resolve("build.gradle").writeText("")
@@ -430,6 +543,58 @@ class JmixLintPluginFunctionalTest {
     }
 
     @Test
+    fun `prints and reports the hint of a finding`() {
+        val jakartaPersistence = System.getProperty("jmixLint.jakartaPersistenceVersion")
+        projectDir.resolve("build.gradle").appendText(
+            """
+
+            repositories { mavenCentral() }
+            dependencies { implementation 'jakarta.persistence:jakarta.persistence-api:$jakartaPersistence' }
+            """.trimIndent()
+        )
+        projectDir.resolve("src/main/java/io/jmix/core/metamodel/annotation/JmixEntity.java").apply {
+            parentFile.mkdirs()
+            writeText(
+                "package io.jmix.core.metamodel.annotation;\n\n" +
+                    "@java.lang.annotation.Retention(java.lang.annotation.RetentionPolicy.RUNTIME)\n" +
+                    "public @interface JmixEntity {\n}\n"
+            )
+        }
+        projectDir.resolve("src/main/java/com/company/entity/Customer.java").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                package com.company.entity;
+
+                import io.jmix.core.metamodel.annotation.JmixEntity;
+                import jakarta.persistence.*;
+
+                @JmixEntity
+                @Entity
+                @Table(name = "CUSTOMER", indexes = @Index(name = "IDX_CUSTOMER_NAME", columnList = "NAEM"))
+                public class Customer {
+                    @Id
+                    @Column(name = "ID")
+                    private Long id;
+
+                    @Column(name = "NAME")
+                    private String name;
+                }
+                """.trimIndent()
+            )
+        }
+
+        val result = runner("jmixLint").build()
+
+        val hint = "Did you mean `NAME`? Valid columns of the table: `ID`, `NAME`."
+        assertTrue(result.output.contains("[JmixIndexOfMissingColumn] Index points to a non-existent column: NAEM\n    Hint: $hint")) {
+            result.output
+        }
+        val json = projectDir.resolve("build/reports/jmix-lint/jmix-lint.json").readText()
+        assertTrue(json.contains("\"hint\": \"$hint\"")) { json }
+    }
+
+    @Test
     fun `reports entity problems with their source location`() {
         val jakartaPersistence = System.getProperty("jmixLint.jakartaPersistenceVersion")
         projectDir.resolve("build.gradle").appendText(
@@ -562,12 +727,16 @@ class JmixLintPluginFunctionalTest {
     }
 
     @Test
-    fun `does not register the task without the java plugin`() {
+    fun `does not register the module tasks without the java plugin, nor jmixLintAll in a single project`() {
         projectDir.resolve("build.gradle").writeText("plugins {\n    id 'io.jmix.lint'\n}\n")
 
         val result = runner("tasks", "--all").build()
 
-        assertFalse(result.output.contains("jmixLint"))
+        assertFalse(Regex("""^jmixLint(Analyze|Baseline)? """, RegexOption.MULTILINE).containsMatchIn(result.output)) { result.output }
+        assertFalse(result.output.contains("jmixLintAll")) { result.output }
+        assertFalse(result.output.contains("jmixLintBaselineAll")) { result.output }
+        // Hidden, for a composite that includes this build
+        assertTrue(result.output.contains("jmixLintAnalyzeAll")) { result.output }
     }
 
     /** A finding that needs no library: a menu file with a tag that isn't closed. */

@@ -2,17 +2,32 @@ package io.jmix.lint.gradle
 
 import io.jmix.lint.core.Severity
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.SetProperty
 
 abstract class JmixLintExtension {
 
-    /** Findings at or above this severity fail the build. Default: [Severity.ERROR]. */
+    /**
+     * Findings at or above this severity fail the build. The Gradle property `jmixLint.failOnSeverity` (`INFO`,
+     * `WARNING` or `ERROR`, in any case) takes precedence. Default: [Severity.ERROR].
+     */
     abstract val failOnSeverity: Property<Severity>
 
-    /** Report findings without failing the build. Default: `false`. */
+    /**
+     * Report findings without failing the build; `jmixLint` then warns how many findings are at or above
+     * [failOnSeverity]. The Gradle property `jmixLint.ignoreFailures` (`true` or `false`) takes precedence.
+     * Default: `false`.
+     */
     abstract val ignoreFailures: Property<Boolean>
+
+    /**
+     * The most findings `jmixLint` prints per module, errors first, then a line with how many more there are of each
+     * rule; the reports have all. 0 prints all. The Gradle property `jmixLint.maxPrintedFindings` takes precedence.
+     * Default: 50.
+     */
+    abstract val maxPrintedFindings: Property<Int>
 
     /** IDs of rules that should not run (Jmix Studio inspection short names). */
     abstract val disabledRules: SetProperty<String>
@@ -25,6 +40,23 @@ abstract class JmixLintExtension {
      * Default: the root project's value, when the root project applies the plugin; else empty.
      */
     abstract val dbNameLengths: MapProperty<String, Int>
+
+    /**
+     * The baseline file: `jmixLint` reports the findings it records apart and reports and fails only on the
+     * others, the new ones. `jmixLintBaseline` writes it. The Gradle property `jmixLint.baseline` (a path relative to
+     * the module's directory) takes precedence, e.g. for an agent's own baseline. A file that one of them sets must
+     * exist.
+     *
+     * Default: `jmix-lint-baseline.json` in the module's directory, used if it exists.
+     */
+    abstract val baseline: RegularFileProperty
+
+    /**
+     * The included builds whose modules `jmixLintAll` checks, by name, in the root project of a composite. Each must
+     * apply the plugin to its root project, else Gradle fails with "Task with name 'jmixLintAnalyzeAll' not found in
+     * project ':<build>'". Default: all included builds.
+     */
+    abstract val includedBuilds: SetProperty<String>
 
     /** Default: `build/reports/jmix-lint`. */
     abstract val reportsDir: DirectoryProperty

@@ -1,6 +1,7 @@
 package io.jmix.lint.core.rules.code
 
 import io.jmix.lint.core.Finding
+import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
@@ -32,6 +33,8 @@ class IncorrectCreateEntityRule : Rule {
                     "Entity is created by calling constructor. It is recommended to use DataManager#create(${entity.simpleName}.class)",
                     context.locate(creation),
                     creation.displayName,
+                    hint = "Inject `io.jmix.core.DataManager` and call `create(${Hints.className(entity.name)}.class)` " +
+                        "(`::class.java` in Kotlin), or `io.jmix.core.Metadata#create` where no DataManager is at hand.",
                 )
             }
             .toList()

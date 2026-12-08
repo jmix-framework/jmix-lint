@@ -1,6 +1,7 @@
 package io.jmix.lint.core.rules.view
 
 import io.jmix.lint.core.Finding
+import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
@@ -24,7 +25,15 @@ class IncorrectCreateUiComponentRule : Rule {
             .filterIsInstance<ObjectCreation>()
             .filter { it.className.startsWith("io.jmix.") }
             .filter { creation -> classes.find(creation.className)?.let { classes.extends(it, Vaadin.COMPONENT) } == true }
-            .map { finding(MESSAGE, context.locate(it), it.displayName) }
+            .map { creation ->
+                finding(
+                    MESSAGE,
+                    context.locate(creation),
+                    creation.displayName,
+                    hint = "Inject `io.jmix.flowui.UiComponents` and call " +
+                        "`create(${Hints.className(creation.className)}.class)` (`::class.java` in Kotlin).",
+                )
+            }
             .toList()
     }
 

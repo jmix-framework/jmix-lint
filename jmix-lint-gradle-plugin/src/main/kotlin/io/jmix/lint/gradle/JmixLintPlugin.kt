@@ -1,7 +1,9 @@
 package io.jmix.lint.gradle
 
 import io.jmix.lint.core.Severity
-import io.jmix.lint.core.report.JsonReporter
+import io.jmix.lint.core.baseline.Baseline
+import io.jmix.lint.core.report.ConsoleReporter
+import org.gradle.api.GradleException
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.artifacts.component.ProjectComponentIdentifier
@@ -19,6 +21,7 @@ class JmixLintPlugin : Plugin<Project> {
         val extension = project.extensions.create(EXTENSION_NAME, JmixLintExtension::class.java)
         extension.failOnSeverity.convention(Severity.ERROR)
         extension.ignoreFailures.convention(false)
+        extension.maxPrintedFindings.convention(ConsoleReporter.DEFAULT_MAX_FINDINGS)
         extension.disabledRules.convention(emptySet())
         extension.reportsDir.convention(project.layout.buildDirectory.dir("reports/jmix-lint"))
         extension.runOnCheck.convention(false)
@@ -34,16 +37,25 @@ class JmixLintPlugin : Plugin<Project> {
         project.plugins.withType(JavaPlugin::class.java) {
             registerLintTask(project, extension)
         }
+        if (project == project.rootProject) {
+            registerBuildTasks(project, extension)
+        }
     }
 
     private fun registerLintTask(project: Project, extension: JmixLintExtension) {
         val main = project.extensions.getByType(JavaPluginExtension::class.java)
             .sourceSets.getByName(SourceSet.MAIN_SOURCE_SET_NAME)
         val compileTaskNames = COMPILED_LANGUAGES.map { main.getCompileTaskName(it) }
+        val moduleDir = project.layout.projectDirectory
+        // The Gradle property first, then the extension; both must name an existing file, the default needn't
+        val configuredBaseline = project.providers.gradleProperty(BASELINE_PROPERTY)
+            .map { moduleDir.file(it) }
+            .orElse(extension.baseline)
+        val effectiveBaseline = configuredBaseline.orElse(moduleDir.file(Baseline.FILE_NAME))
 
         // No group: it stays out of the 'tasks' listing. Users run jmixLint.
         val analyzeTask = project.tasks.register(ANALYZE_TASK_NAME, JmixLintAnalyzeTask::class.java) {
-            description = "Runs the Jmix Lint rules and writes the reports. Run $TASK_NAME to see the findings."
+            description = "Runs the Jmix Lint rules. Run $TASK_NAME to see the findings."
 
             // The io.jmix plugin compiles Java, Kotlin and Groovy into this directory. Since Jmix 3.0 it
             // points sourceSets.main.output.classesDirs to an enhanced copy, so depending on the compile
@@ -101,12 +113,21 @@ class JmixLintPlugin : Plugin<Project> {
             disabledRules.set(extension.disabledRules)
             dbNameLengths.set(extension.dbNameLengths)
             projectDirectory.set(project.layout.projectDirectory)
-            modulePath.set(project.path)
-            moduleDirectory.set(
-                project.rootDir.toPath().relativize(project.projectDir.toPath()).toString()
-                    .replace(File.separatorChar, '/')
-            )
-            reportsDir.set(extension.reportsDir)
+            // In a composite, the module's path and directory from the build that includes the others, which the
+            // reports' readers run; the same as in its own build otherwise
+            modulePath.set(project.buildTreePath)
+            moduleDirectory.set(moduleDirectory(project))
+            resultFile.set(project.layout.buildDirectory.file("jmix-lint/analysis.json"))
+        }
+
+        val baselineTask = project.tasks.register(BASELINE_TASK_NAME, JmixLintBaselineTask::class.java) {
+            group = LifecycleBasePlugin.VERIFICATION_GROUP
+            description = "Records the current Jmix Lint findings as the baseline: $TASK_NAME then reports the new ones."
+
+            // The analysis task's output, so this task depends on it
+            analysisResult.set(analyzeTask.flatMap { it.resultFile })
+            baselineFile.set(effectiveBaseline)
+            moduleDirectory.set(analyzeTask.flatMap { it.moduleDirectory })
         }
 
         val lintTask = project.tasks.register(TASK_NAME, JmixLintTask::class.java) {
@@ -114,9 +135,16 @@ class JmixLintPlugin : Plugin<Project> {
             description = "Checks the project with Jmix Studio inspection rules."
 
             // The analysis task's output, so this task depends on it
-            jsonReport.set(analyzeTask.flatMap { it.reportsDir.file(JsonReporter.FILE_NAME) })
-            failOnSeverity.set(extension.failOnSeverity)
-            ignoreFailures.set(extension.ignoreFailures)
+            analysisResult.set(analyzeTask.flatMap { it.resultFile })
+            baselineFile.set(effectiveBaseline)
+            baselineRequired.set(configuredBaseline.map { true }.orElse(false))
+            moduleDirectory.set(analyzeTask.flatMap { it.moduleDirectory })
+            // 'jmixLintBaseline jmixLint' reports against the new baseline
+            mustRunAfter(baselineTask)
+            failOnSeverity.set(failOnSeverity(project, extension))
+            ignoreFailures.set(ignoreFailures(project, extension))
+            maxPrintedFindings.set(maxPrintedFindings(project, extension))
+            reportsDir.set(extension.reportsDir)
         }
 
         project.tasks.named(LifecycleBasePlugin.CHECK_TASK_NAME) {
@@ -124,12 +152,126 @@ class JmixLintPlugin : Plugin<Project> {
         }
     }
 
+    // A Gradle property takes precedence, so that a run can be stricter without changing the build
+
+    private fun failOnSeverity(project: Project, extension: JmixLintExtension) =
+        project.providers.gradleProperty(FAIL_ON_SEVERITY_PROPERTY).map(::parseSeverity).orElse(extension.failOnSeverity)
+
+    private fun ignoreFailures(project: Project, extension: JmixLintExtension) =
+        project.providers.gradleProperty(IGNORE_FAILURES_PROPERTY).map(::parseBoolean).orElse(extension.ignoreFailures)
+
+    private fun maxPrintedFindings(project: Project, extension: JmixLintExtension) =
+        project.providers.gradleProperty(MAX_PRINTED_FINDINGS_PROPERTY).map(::parseCount).orElse(extension.maxPrintedFindings)
+
+    /**
+     * The tasks of a build's root project. [ANALYZE_ALL_TASK_NAME] on every root, hidden, so that a composite finds it
+     * in each included build, whatever its layout. [ALL_TASK_NAME] and [BASELINE_ALL_TASK_NAME] only on a root that
+     * aggregates: with subprojects, or with included builds. The modules are looked up when the task graph is built:
+     * the root is configured before its subprojects apply the plugin.
+     */
+    private fun registerBuildTasks(project: Project, extension: JmixLintExtension) {
+        val gradle = project.gradle
+        extension.includedBuilds.convention(project.provider { gradle.includedBuilds.map { it.name } })
+        val modules = project.provider {
+            project.allprojects.filter { it.plugins.hasPlugin(JmixLintPlugin::class.java) && ANALYZE_TASK_NAME in it.tasks.names }
+        }
+        fun analyzeTask(module: Project) = module.tasks.named(ANALYZE_TASK_NAME, JmixLintAnalyzeTask::class.java).get()
+        fun lintTask(module: Project) = module.tasks.named(TASK_NAME, JmixLintTask::class.java).get()
+
+        val analyzeAllTask = project.tasks.register(ANALYZE_ALL_TASK_NAME, JmixLintAnalyzeAllTask::class.java) {
+            description = "Merges the Jmix Lint results of the build's modules and of the builds it includes."
+            dependsOn(modules.map { all -> all.map { it.tasks.named(ANALYZE_TASK_NAME) } })
+            dependsOn(extension.includedBuilds.map { names -> names.map { gradle.includedBuild(it).task(":$ANALYZE_ALL_TASK_NAME") } })
+            this.modules.set(modules.map { all -> all.map { it.buildTreePath } })
+            analysisFiles.putAll(modules.map { all -> all.associate { it.buildTreePath to analyzeTask(it).resultFile.get().asFile.absolutePath } })
+            moduleDirectories.putAll(modules.map { all -> all.associate { it.buildTreePath to analyzeTask(it).moduleDirectory.get() } })
+            baselineFiles.putAll(modules.map { all ->
+                all.mapNotNull { module -> lintTask(module).baselineFile.orNull?.let { module.buildTreePath to it.asFile.absolutePath } }.toMap()
+            })
+            baselineRequired.putAll(modules.map { all -> all.associate { it.buildTreePath to lintTask(it).baselineRequired.get() } })
+            includedResults.set(extension.includedBuilds.map { names ->
+                names.map { File(gradle.includedBuild(it).projectDir, JmixLintAnalyzeAllTask.RESULT_PATH).absolutePath }
+            })
+            resultFile.set(project.layout.projectDirectory.file(JmixLintAnalyzeAllTask.RESULT_PATH))
+        }
+
+        if (project.subprojects.isEmpty() && gradle.includedBuilds.isEmpty()) return
+
+        val baselineAllTask = project.tasks.register(BASELINE_ALL_TASK_NAME, JmixLintBaselineAllTask::class.java) {
+            group = LifecycleBasePlugin.VERIFICATION_GROUP
+            description = "Records the current Jmix Lint findings of all modules as their baselines, those of included builds too."
+            analysisResult.set(analyzeAllTask.flatMap { it.resultFile })
+        }
+        project.tasks.register(ALL_TASK_NAME, JmixLintAllTask::class.java) {
+            group = LifecycleBasePlugin.VERIFICATION_GROUP
+            description = "Checks all modules, those of included builds too, with Jmix Studio inspection rules, in one report."
+            analysisResult.set(analyzeAllTask.flatMap { it.resultFile })
+            modulePath.set(project.buildTreePath)
+            // 'jmixLintBaselineAll jmixLintAll', or a module's jmixLintBaseline, reports against the new baselines
+            mustRunAfter(baselineAllTask)
+            mustRunAfter(modules.map { all -> all.map { it.tasks.named(BASELINE_TASK_NAME) } })
+            failOnSeverity.set(failOnSeverity(project, extension))
+            ignoreFailures.set(ignoreFailures(project, extension))
+            maxPrintedFindings.set(maxPrintedFindings(project, extension))
+            reportsDir.set(project.layout.buildDirectory.dir(ALL_REPORTS_DIR))
+        }
+    }
+
+    /**
+     * The project's directory relative to the root project of the outermost build: of a composite, the build that
+     * includes the others. A module of an included build is then `addon/core`, not `core`, as seen from where the
+     * composite is run. Reading the outermost build is the cross-build access that Gradle's isolated projects will
+     * forbid; it is only needed in a composite.
+     */
+    private fun moduleDirectory(project: Project): String {
+        var gradle = project.gradle
+        while (true) gradle = gradle.parent ?: break
+        val root = if (gradle === project.gradle) project.rootDir else gradle.rootProject.projectDir
+        return root.toPath().toAbsolutePath().normalize()
+            .relativize(project.projectDir.toPath().toAbsolutePath().normalize())
+            .toString().replace(File.separatorChar, '/')
+    }
+
     companion object {
         const val EXTENSION_NAME = "jmixLint"
         const val TASK_NAME = "jmixLint"
         const val ANALYZE_TASK_NAME = "jmixLintAnalyze"
+        const val BASELINE_TASK_NAME = "jmixLintBaseline"
+        const val ANALYZE_ALL_TASK_NAME = "jmixLintAnalyzeAll"
+        const val ALL_TASK_NAME = "jmixLintAll"
+        const val BASELINE_ALL_TASK_NAME = "jmixLintBaselineAll"
+
+        /** Beside the modules' reports dir, `reports/jmix-lint`: a single-module root writes there too. */
+        const val ALL_REPORTS_DIR = "reports/jmix-lint-all"
+        const val BASELINE_PROPERTY = "jmixLint.baseline"
+        const val FAIL_ON_SEVERITY_PROPERTY = "jmixLint.failOnSeverity"
+        const val IGNORE_FAILURES_PROPERTY = "jmixLint.ignoreFailures"
+        const val MAX_PRINTED_FINDINGS_PROPERTY = "jmixLint.maxPrintedFindings"
 
         private val COMPILED_LANGUAGES = listOf("java", "kotlin", "groovy")
         private val ENHANCE_TASK_NAMES = listOf("enhanceJmixMain")
+
+        /** A severity name in any case, as in `-PjmixLint.failOnSeverity=warning`. */
+        private fun parseSeverity(value: String): Severity =
+            Severity.values().firstOrNull { it.name.equals(value.trim(), ignoreCase = true) }
+                ?: throw GradleException(
+                    "Invalid value '$value' of the Gradle property $FAIL_ON_SEVERITY_PROPERTY: use " +
+                        Severity.values().joinToString(", ") { it.name }
+                )
+
+        /** `true` or `false` in any case; anything else is a mistake, not `false`. */
+        private fun parseBoolean(value: String): Boolean = when (value.trim().lowercase()) {
+            "true" -> true
+            "false" -> false
+            else -> throw GradleException(
+                "Invalid value '$value' of the Gradle property $IGNORE_FAILURES_PROPERTY: use true or false"
+            )
+        }
+
+        /** A number of findings, 0 or more. */
+        private fun parseCount(value: String): Int = value.trim().toIntOrNull()?.takeIf { it >= 0 }
+            ?: throw GradleException(
+                "Invalid value '$value' of the Gradle property $MAX_PRINTED_FINDINGS_PROPERTY: use a number, 0 for all"
+            )
     }
 }

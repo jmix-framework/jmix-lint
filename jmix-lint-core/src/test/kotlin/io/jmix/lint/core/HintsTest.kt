@@ -1,0 +1,55 @@
+package io.jmix.lint.core
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Test
+
+class HintsTest {
+
+    @Test
+    fun `lists up to ten values in full, sorted, with a close one first`() {
+        assertEquals(
+            "Did you mean `validator`? Valid subjects: `itemLabelGenerator`, `validator`.",
+            Hints.alternatives("validators", listOf("validator", "itemLabelGenerator"), "subjects"),
+        )
+        assertEquals("Valid ids: `a1`, `b2`.", Hints.alternatives("zzzz", listOf("b2", "a1", "a1", ""), "ids"))
+    }
+
+    @Test
+    fun `narrows more than ten values to the three nearest, those that overlap first`() {
+        val columns = (1..10).map { "COLUMN_$it" } + "DELIVERY_LAT"
+
+        assertEquals(
+            "Nearest of the 11 columns: `DELIVERY_LAT`, `COLUMN_1`, `COLUMN_2`.",
+            Hints.alternatives("LAT", columns, "columns"),
+        )
+        assertEquals(
+            "Did you mean `COLUMN_7`? Nearest of the 11 columns: `COLUMN_7`, `COLUMN_1`, `COLUMN_2`.",
+            Hints.alternatives("column_7", columns, "columns"),
+        )
+    }
+
+    @Test
+    fun `a value is close within one edit in three characters, letter case aside`() {
+        assertEquals("Did you mean `saveBtn`? Valid ids: `saveBtn`.", Hints.alternatives("SaveBtn", listOf("saveBtn"), "ids"))
+        assertEquals("Did you mean `saveBtn`? Valid ids: `saveBtn`.", Hints.alternatives("svaeBtn", listOf("saveBtn"), "ids"))
+        assertEquals("Valid ids: `saveBtn`.", Hints.alternatives("closeBtn", listOf("saveBtn"), "ids"))
+    }
+
+    @Test
+    fun `no candidates, no hint`() {
+        assertNull(Hints.alternatives("x", emptyList(), "ids"))
+    }
+
+    @Test
+    fun `edit distance counts a transposition as one edit`() {
+        assertEquals(1, Hints.distance("ab", "ba"))
+        assertEquals(3, Hints.distance("kitten", "sitting"))
+        assertEquals(0, Hints.distance("Name", "nAME"))
+    }
+
+    @Test
+    fun `class names as written in source`() {
+        assertEquals("com.vaadin.flow.component.formlayout.FormLayout.FormItem", Hints.className("com.vaadin.flow.component.formlayout.FormLayout\$FormItem"))
+    }
+}

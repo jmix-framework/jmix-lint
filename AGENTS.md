@@ -12,7 +12,7 @@ you fix it.
 | Module | Package | What it is |
 |---|---|---|
 | `jmix-lint-core` | `io.jmix.lint.core` | Analysis engine: rule API, findings, JSON/SARIF reporters, built-in rules. **No Gradle dependencies**, so a CLI or MCP server can reuse it. |
-| `jmix-lint-gradle-plugin` | `io.jmix.lint.gradle` | Gradle plugin `io.jmix.lint`: the `jmixLint` and `jmixLintAnalyze` tasks and the `jmixLint { }` extension. |
+| `jmix-lint-gradle-plugin` | `io.jmix.lint.gradle` | Gradle plugin `io.jmix.lint`: the module tasks `jmixLint`, `jmixLintAnalyze` and `jmixLintBaseline`, the root tasks `jmixLintAll`, `jmixLintAnalyzeAll` and `jmixLintBaselineAll`, and the `jmixLint { }` extension. |
 
 Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.properties](gradle.properties).
 
@@ -63,6 +63,9 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   and so on) have no line numbers and are dropped from enhanced classes only, so a rule about code the
   developer wrote checks `declares(...)` or skips instructions without a line. See "Build integration"
   in the design doc.
+- Messages are Studio's. When a message doesn't say what a fix needs (valid values, full class names,
+  the exact key or file), the finding gets a `hint` instead (`Problem`, `Hints.alternatives`,
+  `TargetHints`); see "Hints" in the design doc. Don't change the message for that.
 - A rule must never fail the whole run. Report findings; let the engine record unexpected exceptions.
 - New rules start with `WARNING` severity; moving to `ERROR` happens in a later release (see "Running
   with `check`" in the design doc). The same applies when a rule starts reporting more cases.
@@ -86,18 +89,20 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   `SourceOutlineTest`, location cases in `SourceLocatorTest` (`locations` fixtures).
 - Jmix, Spring and Vaadin types are stubbed under `src/test/java` with the real names and members;
   JPA and Bean Validation come from their real jars. Add a stub when a rule needs a new type.
-- Report file paths relative to the **root** project, with `/` separators: use
-  `LintContext.relativePath`, which adds the module's directory.
+- Report file paths relative to the **root** project, of the outermost build in a composite, with `/`
+  separators: use `LintContext.relativePath`, which adds the module's directory. Baselines store paths
+  relative to the module's directory instead, so that they match from a composite too.
 
 **Gradle plugin (`jmix-lint-gradle-plugin`)**
 - Tasks must stay **cacheable and configuration-cache compatible**: typed task classes with annotated
   properties, values wired at configuration time, no `Project` access in task actions.
 - Declare **every** file and setting a task reads as an input; otherwise cached or up-to-date
   results go stale.
-- Two tasks: `jmixLintAnalyze` runs the rules and writes the reports (cacheable, prints nothing);
-  `jmixLint` prints the findings from the JSON report and fails the build, on every run. Keep it that
-  way: output printed by a cacheable task is lost when the task is up to date or comes from the build
-  cache. Whatever `jmixLint` shows must be in the JSON report.
+- Two tasks: `jmixLintAnalyze` runs the rules and writes their result (cacheable, prints nothing);
+  `jmixLint` applies the baseline, writes the reports, prints the findings and fails the build, on every
+  run. Keep it that way: output printed by a cacheable task is lost when the task is up to date or comes
+  from the build cache. Whatever `jmixLint` shows must be in the JSON report. `jmixLintBaseline` writes the
+  baseline from the analysis result (see "Baseline" in the design doc).
 - `jmixLintAnalyze` depends on the compile tasks only. Never make it depend on `classes`: that triggers
   entity enhancement.
 - Tasks of other plugins are looked up by name inside a provider, never while a task is being

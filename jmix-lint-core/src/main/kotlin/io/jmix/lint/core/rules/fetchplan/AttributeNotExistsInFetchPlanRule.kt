@@ -77,11 +77,12 @@ class AttributeNotExistsInFetchPlanRule : Rule {
                 val containerId = element.attribute(DATA_CONTAINER)?.takeIf { it.isNotBlank() } ?: continue
                 val container = findContainer(containerId) ?: continue
                 val fetchPlan = fetchPlan(container) ?: continue
+                val owner = PlanOwner(containerId, inline = container.children.any { it.name == FETCH_PLAN })
                 val columns = element.children.firstOrNull { it.name == COLUMNS }
                 if (columns != null) {
-                    columns.children.filterNot(::hasOwnContainer).forEach { column -> visit(column, fetchPlan, checkId = true) }
+                    columns.children.filterNot(::hasOwnContainer).forEach { column -> visit(column, fetchPlan, owner, checkId = true) }
                 } else {
-                    visit(element, fetchPlan, checkId = false)
+                    visit(element, fetchPlan, owner, checkId = false)
                 }
             }
             return findings
@@ -100,16 +101,19 @@ class AttributeNotExistsInFetchPlanRule : Rule {
             return fetchPlans.byName(entity, name).lastOrNull()
         }
 
+        /** The data container whose fetch plan is checked, and whether the plan is its inline `fetchPlan`. */
+        private inner class PlanOwner(val containerId: String, val inline: Boolean)
+
         /** The paths of [root] and of everything inside it, but for what names a data container of its own. */
-        private fun visit(root: XmlElement, fetchPlan: EntityFetchPlans.FetchPlan, checkId: Boolean) {
-            if (checkId) checkPath(root, ID, fetchPlan)
-            checkPath(root, PROPERTY, fetchPlan)
-            root.children.filterNot(::hasOwnContainer).forEach { visit(it, fetchPlan, checkId) }
+        private fun visit(root: XmlElement, fetchPlan: EntityFetchPlans.FetchPlan, owner: PlanOwner, checkId: Boolean) {
+            if (checkId) checkPath(root, ID, fetchPlan, owner)
+            checkPath(root, PROPERTY, fetchPlan, owner)
+            root.children.filterNot(::hasOwnContainer).forEach { visit(it, fetchPlan, owner, checkId) }
         }
 
         private fun hasOwnContainer(element: XmlElement): Boolean = element.attribute(DATA_CONTAINER)?.isNotBlank() == true
 
-        private fun checkPath(element: XmlElement, attribute: String, fetchPlan: EntityFetchPlans.FetchPlan) {
+        private fun checkPath(element: XmlElement, attribute: String, fetchPlan: EntityFetchPlans.FetchPlan, planOwner: PlanOwner) {
             val value = element.attribute(attribute)?.takeIf { it.isNotBlank() } ?: return
             val own = scope.own(element, attribute) ?: return
             val fullPath = value.split('.').dropLastWhile { it.isEmpty() }
@@ -136,7 +140,23 @@ class AttributeNotExistsInFetchPlanRule : Rule {
                     "This attribute is not included into the fetch plan",
                     context.locate(document.file, own, attribute),
                     "${document.file.resourcePath}#${own.attribute(ID) ?: own.name}@${own.line}",
+                    hint = fetchPlanHint(path, fetchPlan, planOwner),
                 )
+            }
+        }
+
+        /**
+         * Which fetch plan to add the path to: the container's inline one, or the one its `fetchPlan` names. A built-in
+         * one (`_base`, `_local`, `_instance_name`) can't be changed: an inline one that extends it takes its place.
+         */
+        private fun fetchPlanHint(path: List<String>, fetchPlan: EntityFetchPlans.FetchPlan, owner: PlanOwner): String {
+            val property = "`${path.joinToString(".")}`"
+            return when {
+                owner.inline -> "Add $property to the inline `fetchPlan` of the data container `${owner.containerId}`."
+                fetchPlan.builtIn ->
+                    "`${fetchPlan.name}` is a built-in fetch plan: give the data container `${owner.containerId}` an inline " +
+                        "`<fetchPlan extends=\"${fetchPlan.name}\">` with $property instead of the `fetchPlan` attribute."
+                else -> "Add $property to the fetch plan `${fetchPlan.name}` of the data container `${owner.containerId}`."
             }
         }
 

@@ -1,37 +1,55 @@
 package io.jmix.lint.gradle
 
-import groovy.json.JsonSlurper
-import io.jmix.lint.core.Finding
-import io.jmix.lint.core.Location
-import io.jmix.lint.core.RuleFailure
 import io.jmix.lint.core.Severity
+import io.jmix.lint.core.baseline.Baseline
+import io.jmix.lint.core.report.ConsoleReporter
+import io.jmix.lint.core.report.JsonReporter
+import io.jmix.lint.core.report.SarifReporter
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
 import java.nio.file.Files
-import java.nio.file.Path
 
 /**
- * Prints the findings of [JmixLintAnalyzeTask] and fails the build when they are severe enough.
+ * Applies the baseline to the result of [JmixLintAnalyzeTask], writes the JSON and SARIF reports, prints the
+ * findings and fails the build when new ones are severe enough.
  *
- * It runs every time. The analysis is cached, and a task that is up to date or comes from the build
- * cache prints nothing: in one task, the findings would show on the first run only, and the following
- * runs would look clean.
+ * It runs every time. The analysis is cached, and a task that is up to date or comes from the build cache prints
+ * nothing: in one task, the findings would show on the first run only, and the following runs would look clean.
+ * The baseline and the failure settings aren't inputs of the analysis, so changing them doesn't repeat it.
  */
 @UntrackedTask(because = "Prints the findings on every run")
 abstract class JmixLintTask : DefaultTask() {
 
-    /** The JSON report written by [JmixLintAnalyzeTask]. */
+    /** The result of [JmixLintAnalyzeTask]. */
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
-    abstract val jsonReport: RegularFileProperty
+    abstract val analysisResult: RegularFileProperty
+
+    /**
+     * The baseline, applied when the file exists. Not an input: [JmixLintBaselineTask] writes it, and this task
+     * only has to run after that one.
+     */
+    @get:Internal
+    abstract val baselineFile: RegularFileProperty
+
+    /** True if [baselineFile] was set rather than the default: then the file must exist. */
+    @get:Internal
+    abstract val baselineRequired: Property<Boolean>
+
+    /** The module's directory, with which the reports' paths start and the baseline's don't. */
+    @get:Input
+    abstract val moduleDirectory: Property<String>
 
     @get:Input
     abstract val failOnSeverity: Property<Severity>
@@ -39,77 +57,59 @@ abstract class JmixLintTask : DefaultTask() {
     @get:Input
     abstract val ignoreFailures: Property<Boolean>
 
+    /** The most findings printed; 0 prints all. */
+    @get:Input
+    abstract val maxPrintedFindings: Property<Int>
+
+    @get:OutputDirectory
+    abstract val reportsDir: DirectoryProperty
+
     @TaskAction
     fun report() {
-        val reportFile = jsonReport.get().asFile.toPath()
-        val report = read(reportFile)
-
-        report.warnings.forEach { logger.warn("Jmix Lint: $it") }
-        report.findings.forEach { logger.lifecycle(format(it)) }
-        report.ruleFailures.forEach { logger.warn("Jmix Lint rule ${it.ruleId} failed: ${it.message}") }
-        val suppressed = if (report.suppressedCount > 0) ", ${report.suppressedCount} suppressed" else ""
-        logger.lifecycle(
-            "Jmix Lint: ${report.ruleCount} rules, ${report.count(Severity.ERROR)} errors, " +
-                "${report.count(Severity.WARNING)} warnings, ${report.count(Severity.INFO)} infos$suppressed. " +
-                "Report: $reportFile"
-        )
-
-        val threshold = failOnSeverity.get()
-        val failing = report.findings.count { it.severity >= threshold }
-        if (failing > 0 && !ignoreFailures.get()) {
+        var result = LintFiles.readResult(analysisResult.get().asFile.toPath())
+        val baseline = baselineFile.orNull?.asFile?.toPath()
+        if (baseline != null && Files.exists(baseline)) {
+            result = Baseline.apply(result, LintFiles.readBaseline(baseline), moduleDirectory.get())
+        } else if (baseline != null && baselineRequired.get()) {
             throw GradleException(
-                "Jmix Lint found $failing problem(s) with severity $threshold or higher. See $reportFile"
+                "Jmix Lint baseline $baseline not found. Create it with jmixLintBaseline, with the same settings."
             )
         }
-    }
 
-    private fun format(finding: Finding): String {
-        val where = finding.location
-            ?.let { listOfNotNull(it.file, it.line, it.column).joinToString(":") }
-            ?: finding.target
-            ?: "<project>"
-        return "$where: ${finding.severity} [${finding.ruleId}] ${finding.message}"
-    }
+        val reportsPath = reportsDir.get().asFile.toPath()
+        Files.createDirectories(reportsPath)
+        val reportFile = reportsPath.resolve(JsonReporter.FILE_NAME)
+        Files.writeString(reportFile, JsonReporter.render(result))
+        Files.writeString(reportsPath.resolve(SarifReporter.FILE_NAME), SarifReporter.render(result))
 
-    private class Report(
-        val ruleCount: Int,
-        val findings: List<Finding>,
-        val ruleFailures: List<RuleFailure>,
-        val suppressedCount: Int,
-        val warnings: List<String>,
-    ) {
-        fun count(severity: Severity): Int = findings.count { it.severity == severity }
-    }
-
-    /**
-     * Reads what `JsonReporter` wrote. Groovy's JSON parser comes with Gradle, so the plugin needs no JSON
-     * library of its own.
-     */
-    private fun read(file: Path): Report {
-        val json = JsonSlurper().parseText(Files.readString(file)) as Map<*, *>
-        return Report(
-            ruleCount = (json["rules"] as? List<*>).orEmpty().size,
-            findings = json.objects("findings").map { finding ->
-                Finding(
-                    ruleId = finding.string("ruleId").orEmpty(),
-                    severity = Severity.valueOf(finding.string("severity") ?: Severity.WARNING.name),
-                    message = finding.string("message").orEmpty(),
-                    location = finding.string("file")?.let { Location(it, finding.int("line"), finding.int("column")) },
-                    target = finding.string("target"),
-                )
-            },
-            ruleFailures = json.objects("ruleFailures").map {
-                RuleFailure(it.string("ruleId").orEmpty(), it.string("message").orEmpty())
-            },
-            suppressedCount = (json["suppressed"] as? List<*>).orEmpty().size,
-            warnings = json.objects("warnings").mapNotNull { it.string("message") },
+        result.warnings.forEach { logger.warn("Jmix Lint: $it") }
+        ConsoleReporter.findingLines(result, maxPrintedFindings.get(), reportFile.toString()).forEach { logger.lifecycle(it) }
+        result.ruleFailures.forEach { logger.warn("Jmix Lint rule ${it.ruleId} failed: ${it.message}") }
+        val baselined = result.baseline?.let { ", ${it.baselined.size} in baseline" }.orEmpty()
+        val suppressed = if (result.suppressed.isNotEmpty()) ", ${result.suppressed.size} suppressed" else ""
+        logger.lifecycle(
+            "Jmix Lint: ${result.rules.size} rules, ${result.count(Severity.ERROR)} errors, " +
+                "${result.count(Severity.WARNING)} warnings, ${result.count(Severity.INFO)} infos$baselined$suppressed. " +
+                "Report: $reportFile"
         )
+        val fixed = result.baseline?.fixed.orEmpty().size
+        if (fixed > 0) {
+            logger.lifecycle(
+                "Jmix Lint: $fixed finding(s) of the baseline $baseline are no longer found. " +
+                    "Run jmixLintBaseline to update it."
+            )
+        }
+
+        val threshold = failOnSeverity.get()
+        val failing = result.findings.count { it.severity >= threshold }
+        if (failing > 0) {
+            val problems = "Jmix Lint found $failing problem(s) with severity $threshold or higher"
+            // Says that failOnSeverity matched, which a successful build otherwise hides
+            if (ignoreFailures.get()) {
+                logger.warn("$problems; not failing because ignoreFailures = true. See $reportFile")
+            } else {
+                throw GradleException("$problems. See $reportFile")
+            }
+        }
     }
-
-    private fun Map<*, *>.objects(key: String): List<Map<*, *>> =
-        (this[key] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
-
-    private fun Map<*, *>.string(key: String): String? = this[key] as? String
-
-    private fun Map<*, *>.int(key: String): Int? = (this[key] as? Number)?.toInt()
 }

@@ -19,6 +19,7 @@
                 <property name="email"/>
             </fetchPlan>
         </collection>
+        <collection id="baseCustomersDc" class="io.jmix.lint.fixtures.planattrs.PaCustomer" fetchPlan="_base"/>
         <collection id="keyedDc" class="io.jmix.lint.fixtures.planattrs.PaKeyed">
             <fetchPlan/>
         </collection>
@@ -60,6 +61,9 @@
         <textField id="noPlanField" dataContainer="noPlanDc" property="email"/>
         <textField id="ordersField" dataContainer="ordersDc" property="total"/>
         <textField id="missingField" dataContainer="missingDc" property="email"/>
+        <!-- A built-in fetch plan doesn't load references -->
+        <textField id="baseNameField" dataContainer="baseCustomersDc" property="name"/>
+        <textField id="baseGroupCodeField" dataContainer="baseCustomersDc" property="group.code"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
         <textField id="keyField" dataContainer="keyedDc" property="id.region"/>
         <textField id="keyNameField" dataContainer="keyedDc" property="name"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
     </layout>

@@ -45,7 +45,8 @@ class UiControllerClassAnnotationsRule : Rule {
         val id = annotation.string("value")
         val scope = controllers.scope(classInfo)
         if (id != null && scope != null && scope.complete && scope.byId(id) == null) {
-            findings += finding(notFound, location, target)
+            val kind = if (annotationType == FlowUi.EDITED_ENTITY_CONTAINER) TargetHints.Kind.DATA_CONTAINER else TargetHints.Kind.COMPONENT
+            findings += finding(notFound, location, target, hint = TargetHints.missingId(controllers, scope, id, kind))
         }
         if (!context.classes.isViewOrFragment(classInfo)) {
             findings += finding("This annotation can be used only in Jmix UI controllers", location, target)

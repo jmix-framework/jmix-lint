@@ -16,7 +16,24 @@ object SarifReporter {
     private const val SCHEMA = "https://json.schemastore.org/sarif-2.1.0.json"
     private const val SRC_ROOT = "%SRCROOT%"
 
-    fun render(result: LintResult): String {
+    // SARIF's baselineState values
+    private const val NEW = "new"
+    private const val UNCHANGED = "unchanged"
+
+    fun render(result: LintResult): String = document(listOf(run(result)))
+
+    /** One report of the results of several modules: a run for each, with the module in its `properties`. */
+    fun renderAll(results: List<LintResult>): String = document(results.map(::run))
+
+    private fun document(runs: List<Map<String, Any?>>): String = Json.write(
+        linkedMapOf<String, Any?>(
+            "\$schema" to SCHEMA,
+            "version" to "2.1.0",
+            "runs" to runs,
+        )
+    )
+
+    private fun run(result: LintResult): Map<String, Any?> {
         val ruleIndexes = result.rules.withIndex().associate { (index, rule) -> rule.id to index }
         val driver = linkedMapOf<String, Any?>(
             "name" to JmixLint.NAME,
@@ -46,25 +63,32 @@ object SarifReporter {
         val run = linkedMapOf<String, Any?>(
             "tool" to mapOf("driver" to driver),
             "invocations" to listOf(invocation),
-            "results" to result.findings.map { sarifResult(it, ruleIndexes[it.ruleId]) } +
-                result.suppressed.map { sarifResult(it.finding, ruleIndexes[it.finding.ruleId], it.suppression) },
+            // With a baseline, each finding it compared says whether it is new
+            "results" to result.findings.map { sarifResult(it, ruleIndexes[it.ruleId], baselineState(result, NEW)) } +
+                result.baseline?.baselined.orEmpty().map { sarifResult(it, ruleIndexes[it.ruleId], UNCHANGED) } +
+                result.suppressed.map {
+                    sarifResult(it.finding, ruleIndexes[it.finding.ruleId], suppression = it.suppression)
+                },
             "properties" to mapOf("module" to result.module),
         )
-        return Json.write(
-            linkedMapOf<String, Any?>(
-                "\$schema" to SCHEMA,
-                "version" to "2.1.0",
-                "runs" to listOf(run),
-            )
-        )
+        return run
     }
 
-    private fun sarifResult(finding: Finding, ruleIndex: Int?, suppression: Suppression? = null): Map<String, Any?> = linkedMapOf(
+    private fun baselineState(result: LintResult, state: String): String? = state.takeIf { result.baseline != null }
+
+    private fun sarifResult(
+        finding: Finding,
+        ruleIndex: Int?,
+        baselineState: String? = null,
+        suppression: Suppression? = null,
+    ): Map<String, Any?> = linkedMapOf(
         "ruleId" to finding.ruleId,
         "ruleIndex" to ruleIndex,
         "level" to finding.severity.sarifLevel,
         "message" to mapOf("text" to finding.message),
         "locations" to sarifLocation(finding)?.let { listOf(it) },
+        "baselineState" to baselineState,
+        "properties" to finding.hint?.let { mapOf("hint" to it) },
         "suppressions" to suppression?.let { listOf(linkedMapOf("kind" to it.kind, "justification" to it.marker)) },
     )
 

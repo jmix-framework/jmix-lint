@@ -56,9 +56,14 @@ internal class ViewControllers(private val context: LintContext) {
      * included). Not known for a container of key-value items, or an entity that isn't found.
      */
     fun isMissingGridPart(scope: DescriptorScope, component: XmlElement, part: String): Boolean =
-        DescriptorElements.isMissingGridPart(component, part) {
-            gridEntity(scope, component)?.let { entity -> context.classes.allAttributes(entity).map { it.name }.toSet() }
-        }
+        DescriptorElements.isMissingGridPart(component, part) { gridProperties(scope, component) }
+
+    /** [DescriptorElements.partNames] of a component of [scope], with the properties of a grid's entity. */
+    fun partNames(scope: DescriptorScope, component: XmlElement): List<String> =
+        DescriptorElements.partNames(component) { gridProperties(scope, component) }
+
+    private fun gridProperties(scope: DescriptorScope, grid: XmlElement): Set<String>? =
+        gridEntity(scope, grid)?.let { entity -> context.classes.allAttributes(entity).map { it.name }.toSet() }
 
     private val entities by lazy { EntityLookup(context.classes) }
 
@@ -121,6 +126,29 @@ internal object DescriptorElements {
     fun ancestors(element: XmlElement): Sequence<XmlElement> = generateSequence(element.parent) { it.parent }
 
     /** The action with the id in the `actions` of the component, as an id such as `dataGrid.create` names it. */
+    /**
+     * The names that a path such as `dataGrid.part` may give the component's parts by, those that
+     * [isMissingGridPart] finds: the ids of its actions, the keys of its columns ([componentPart]) and the ids of the
+     * elements inside it. For a grid whose `columns` have `includeAll`, also the [entityProperties] that `exclude`
+     * doesn't name, and not a declared `column` without a `property`.
+     */
+    fun partNames(component: XmlElement, entityProperties: () -> Set<String>? = { null }): List<String> {
+        val actions = component.children.filter { it.name == ACTIONS }.flatMap { it.children }.mapNotNull { it.attribute(ID) }
+        val columnsElement = component.children.firstOrNull { it.name == COLUMNS }
+        val includeAll = columnsElement?.attribute(INCLUDE_ALL).toBoolean()
+        val declared = columnsElement?.children.orEmpty()
+            .filterNot { includeAll && it.name == COLUMN && it.attribute(PROPERTY).isNullOrBlank() }
+            .mapNotNull(::columnKey)
+        val included = if (includeAll && isFlowElement(component) && component.name in GRIDS) {
+            val excluded = columnsElement?.attribute(EXCLUDE).orEmpty().split(',').map { it.trim() }.toSet()
+            entityProperties().orEmpty().filter { it !in excluded }
+        } else {
+            emptyList()
+        }
+        val inside = component.descendants().mapNotNull { it.attribute(ID) }.toList()
+        return (actions + declared + included + inside).filter { it.isNotBlank() }.distinct()
+    }
+
     fun componentAction(component: XmlElement, actionId: String): XmlElement? =
         component.children.firstOrNull { it.name == ACTIONS }?.children
             ?.firstOrNull { it.name == ACTION && it.attribute(ID) == actionId }

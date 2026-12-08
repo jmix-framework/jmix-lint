@@ -38,17 +38,26 @@ class DataModelLocalizedMessageMissingRule : Rule {
         // Without an application or Jmix module class, the module has no main message bundle to look in
         val configured = context.classes.projectClasses.any { it.hasAnnotation(Spring.SPRING_BOOT_APPLICATION, Jmix.JMIX_MODULE) }
         if (!configured) return emptyList()
-        val keys = context.moduleMessages().bundles
+        val bundles = context.moduleMessages().bundles
+        val keys = bundles
             .flatMap { it.files.values }
             .flatMap { context.resources.properties(it).keys }
             .toSet()
+        // The main bundle comes first; Studio adds the messages of the data model there
+        val files = bundles.firstOrNull()?.files.orEmpty().entries.sortedBy { it.key }
+            .map { "`${context.relativePath(it.value.path)}`" }
         return context.classes.projectClasses
             // Studio checks the top-level classes of each file
             .filter { '$' !in it.name && (it.isJmixEntity || (it.isEnum && context.classes.implements(it, Jmix.ENUM_CLASS))) }
-            .flatMap { check(context, it, keys) }
+            .flatMap { check(context, it, keys, files) }
     }
 
-    private fun check(context: LintContext, classInfo: ClassInfo, keys: Set<String>): List<Finding> {
+    /** Where the key goes: each file of the module's main message bundle. */
+    private fun hint(key: String, files: List<String>): String =
+        if (files.isEmpty()) "Add the key `$key` to the module's main message bundle (`messages.properties`)."
+        else "Add the key `$key` to ${files.joinToString(", ")}."
+
+    private fun check(context: LintContext, classInfo: ClassInfo, keys: Set<String>, files: List<String>): List<Finding> {
         val kind = if (classInfo.isEnum) "enum" else "entity"
         val prefix = classInfo.packageName.let { if (it.isEmpty()) "" else "$it/" } + classInfo.simpleName
         val findings = mutableListOf<Finding>()
@@ -57,6 +66,7 @@ class DataModelLocalizedMessageMissingRule : Rule {
                 "Localized message not found for $kind class \"${classInfo.simpleName}\"",
                 context.locate(classInfo),
                 classInfo.displayName,
+                hint = hint(prefix, files),
             )
         }
         for ((name, member) in attributes(context, classInfo)) {
@@ -65,6 +75,7 @@ class DataModelLocalizedMessageMissingRule : Rule {
                 "Localized message not found for $kind attribute \"$name\"",
                 context.locate(member),
                 "${classInfo.displayName}.$name",
+                hint = hint("$prefix.$name", files),
             )
         }
         return findings

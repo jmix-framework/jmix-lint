@@ -1,7 +1,9 @@
 package io.jmix.lint.core.rules.view
 
 import io.jmix.lint.core.Finding
+import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
+import io.jmix.lint.core.Problem
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
 import io.jmix.lint.core.bytecode.FieldInfo
@@ -63,8 +65,8 @@ class ScreenControllerInjectsRule : Rule {
             .flatMap { controller ->
                 val scope = controllers.scope(controller) ?: return@flatMap emptyList()
                 controller.fields.mapNotNull { field ->
-                    problem(context, controllers, library, scope, field) { messageBundleByViewComponent }?.let { message ->
-                        finding(message, context.locate(field), field.displayName)
+                    problem(context, controllers, library, scope, field) { messageBundleByViewComponent }?.let { problem ->
+                        finding(problem.message, context.locate(field), field.displayName, hint = problem.hint)
                     }
                 }
             }
@@ -77,7 +79,7 @@ class ScreenControllerInjectsRule : Rule {
         scope: DescriptorScope,
         field: FieldInfo,
         messageBundleByViewComponent: () -> Boolean,
-    ): String? {
+    ): Problem? {
         val viewComponent = field.annotation(FlowUi.VIEW_COMPONENT)
         val autowired = field.annotation(Spring.AUTOWIRED)
         val id = when {
@@ -90,13 +92,15 @@ class ScreenControllerInjectsRule : Rule {
             ?.takeUnless { '.' in id && controllers.isMissingGridPart(scope, it, id.substringAfter('.')) }
         if (element == null) {
             val required = autowired?.boolean(REQUIRED) ?: true
-            if (required && scope.complete && isCheckedType(context, field.typeName)) return "Component cannot be found in view descriptor"
+            if (required && scope.complete && isCheckedType(context, field.typeName)) {
+                return Problem("Component cannot be found in view descriptor", TargetHints.missingId(controllers, scope, id, kind(context, field.typeName)))
+            }
             if (field.typeName != MESSAGE_BUNDLE) return null
             return when {
                 messageBundleByViewComponent() && autowired != null && viewComponent == null -> "$MESSAGE_BUNDLE_ANNOTATION@${FlowUi.VIEW_COMPONENT}"
                 !messageBundleByViewComponent() && autowired == null && viewComponent != null -> "$MESSAGE_BUNDLE_ANNOTATION@${Spring.AUTOWIRED}"
                 else -> null
-            }
+            }?.let { Problem(it) }
         }
         // Jmix puts elements into @ViewComponent fields only: an @Autowired field of another class, such as
         // Notifications, is a Spring bean whatever its name
@@ -104,7 +108,17 @@ class ScreenControllerInjectsRule : Rule {
         val injected = if ('.' in id) DescriptorElements.componentPart(element, id.substringAfter('.')) else element
         injected?.let { wrongType(context, library, field, it) }?.let { return it }
         val lazyTab = DescriptorElements.enclosingLazyTab(element) ?: return null
-        return "Component cannot be injected because it is located inside of lazy tab \"${tabName(lazyTab)}\""
+        return Problem("Component cannot be injected because it is located inside of lazy tab \"${tabName(lazyTab)}\"")
+    }
+
+    /** What the id of a field of the class names: a data container, a data loader, else a component or an action. */
+    private fun kind(context: LintContext, typeName: String): TargetHints.Kind {
+        val type = context.classes.find(typeName) ?: return TargetHints.Kind.COMPONENT
+        return when {
+            context.classes.isSubtype(type, INSTANCE_CONTAINER) -> TargetHints.Kind.DATA_CONTAINER
+            context.classes.isSubtype(type, DATA_LOADER) -> TargetHints.Kind.DATA_LOADER
+            else -> TargetHints.Kind.COMPONENT
+        }
     }
 
     /**
@@ -135,14 +149,18 @@ class ScreenControllerInjectsRule : Rule {
     }
 
     /** Why the field can't hold the object Jmix creates for the element; null if it can, or that isn't known. */
-    private fun wrongType(context: LintContext, library: ComponentLibrary, field: FieldInfo, element: XmlElement): String? {
+    private fun wrongType(context: LintContext, library: ComponentLibrary, field: FieldInfo, element: XmlElement): Problem? {
         val classes = context.classes
         val injected = library.injectionClass(element) ?: return null
         val fieldClass = classes.find(field.typeName) ?: return null
         if (classes.isSubtype(injected, fieldClass.name)) return null
         // A custom action, which can be of any subclass of BaseAction
         if (injected.name == StudioMeta.BASE_ACTION && classes.isSubtype(fieldClass, StudioMeta.BASE_ACTION)) return null
-        return "Injected type is incorrect (should be ${injected.simpleName})"
+        val name = Hints.className(injected.name)
+        return Problem(
+            "Injected type is incorrect (should be ${injected.simpleName})",
+            "Jmix creates a `$name` for the element: declare the field as `$name` or one of its supertypes.",
+        )
     }
 
     /**

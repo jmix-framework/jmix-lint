@@ -8,6 +8,7 @@ import io.jmix.lint.core.RuleInfo
 import io.jmix.lint.core.Severity
 import io.jmix.lint.core.suppression.Suppression
 import io.jmix.lint.core.suppression.SuppressedFinding
+import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -49,6 +50,73 @@ class ReportersTest {
         assertContains(json, "\"marker\": \"//noinspection JmixTestRule\"")
         assertContains(json, "\"kind\": \"inSource\"")
         assertContains(json, "\"message\": \"Unknown rule id 'JmixTypo' in disabledRules\"")
+    }
+
+    @Test
+    fun `reports carry the hint of a finding`() {
+        val hinted = LintResult(
+            rules = result.rules,
+            findings = listOf(Finding("JmixTestRule", Severity.WARNING, "Not found", Location("A.java", 1, 1), hint = "Did you mean `b`?")),
+            ruleFailures = emptyList(),
+        )
+
+        assertContains(JsonReporter.render(hinted), "\"message\": \"Not found\",\n      \"hint\": \"Did you mean `b`?\"")
+        assertContains(SarifReporter.render(hinted), "\"properties\": {\n            \"hint\": \"Did you mean `b`?\"")
+        assertTrue("hint" !in JsonReporter.render(result))
+    }
+
+    @Test
+    fun `console prints errors first, at most the given number, then how many more of each rule`() {
+        fun finding(ruleId: String, severity: Severity, file: String, line: Int, hint: String? = null) =
+            Finding(ruleId, severity, "m", Location(file, line, 1), hint = hint)
+        val result = LintResult(
+            emptyList(),
+            listOf(
+                finding("JmixZ", Severity.WARNING, "A.java", 1, hint = "h"),
+                finding("JmixB", Severity.ERROR, "B.java", 5),
+                finding("JmixZ", Severity.WARNING, "C.java", 2),
+                finding("JmixC", Severity.INFO, "A.java", 3),
+                finding("JmixZ", Severity.WARNING, "D.java", 4),
+            ),
+            emptyList(),
+        )
+
+        assertEquals(
+            listOf(
+                "B.java:5:1: ERROR [JmixB] m",
+                "A.java:1:1: WARNING [JmixZ] m",
+                "    Hint: h",
+                "Jmix Lint: 3 more findings not printed (maxPrintedFindings = 2): 2 JmixZ, 1 JmixC. See report.json",
+            ),
+            ConsoleReporter.findingLines(result, 2, "report.json"),
+        )
+        // 0 prints all, as does a number at least as large; the hint is a line of its own
+        assertEquals(6, ConsoleReporter.findingLines(result, 0, "report.json").size)
+        assertEquals(ConsoleReporter.findingLines(result, 0, "report.json"), ConsoleReporter.findingLines(result, 5, "report.json"))
+        assertEquals("C.java:2:1: WARNING [JmixZ] m", ConsoleReporter.findingLines(result, 0, "report.json")[3])
+    }
+
+    @Test
+    fun `combined reports of several modules`() {
+        val rule = RuleInfo("JmixTestRule", "Test rule", "Reports test problems")
+        fun finding(file: String, line: Int) = Finding("JmixTestRule", Severity.WARNING, "m", Location(file, line, 1))
+        val web = LintResult(listOf(rule), listOf(finding("web/A.java", 1)), listOf(RuleFailure("JmixTestRule", "boom")), ":web")
+        val core = io.jmix.lint.core.baseline.Baseline.apply(
+            LintResult(listOf(rule), listOf(finding("core/B.java", 7), finding("core/A.java", 2)), emptyList(), ":core"),
+            listOf(io.jmix.lint.core.baseline.BaselineEntry("JmixTestRule", "core/B.java", "m", null, 7)),
+        )
+
+        val json = JsonReporter.renderAll(listOf(web, core), ":")
+        val sarif = SarifReporter.renderAll(listOf(web, core))
+
+        assertContains(json, "\"modules\": [\n    {\n      \"module\": \":web\",\n      \"errors\": 0,\n      \"warnings\": 1,")
+        assertContains(json, "\"warnings\": 2,\n    \"infos\": 0,\n    \"suppressed\": 0,\n    \"baselined\": 1,\n    \"fixed\": 0\n")
+        // By file across the modules: core/A.java before web/A.java
+        assertTrue(json.indexOf("\"file\": \"core/A.java\"") < json.indexOf("\"file\": \"web/A.java\"")) { json }
+        assertContains(json, "\"module\": \":web\",\n      \"ruleId\": \"JmixTestRule\",\n      \"message\": \"boom\"")
+        assertContains(json, "\"rules\": [\n    \"JmixTestRule\"\n  ]")
+        assertEquals(2, Regex("\"driver\"").findAll(sarif).count())
+        assertEquals(listOf("core/A.java", "web/A.java"), CombinedResults.merge(listOf(web, core), ":").findings.map { it.location?.file })
     }
 
     @Test

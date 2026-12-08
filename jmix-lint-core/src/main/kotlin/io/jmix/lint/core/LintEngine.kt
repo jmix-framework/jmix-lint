@@ -1,5 +1,6 @@
 package io.jmix.lint.core
 
+import io.jmix.lint.core.baseline.BaselineResult
 import io.jmix.lint.core.suppression.InSourceSuppressions
 import io.jmix.lint.core.suppression.SuppressedFinding
 
@@ -14,6 +15,8 @@ data class RuleFailure(
  * never fail the build
  * @property warnings problems with the configuration, such as an unknown rule id in `disabledRules`
  * @property module Gradle path of the checked module, e.g. `:core`
+ * @property baseline how the findings compare with a baseline, if one was applied ([io.jmix.lint.core.baseline.Baseline]);
+ * [findings] are then the new ones
  */
 data class LintResult(
     val rules: List<RuleInfo>,
@@ -22,6 +25,7 @@ data class LintResult(
     val module: String = ":",
     val suppressed: List<SuppressedFinding> = emptyList(),
     val warnings: List<String> = emptyList(),
+    val baseline: BaselineResult? = null,
 ) {
     fun count(severity: Severity): Int = findings.count { it.severity == severity }
 

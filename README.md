@@ -17,10 +17,12 @@ plugins {
 
 jmixLint {
     failOnSeverity = io.jmix.lint.core.Severity.ERROR // default
-    ignoreFailures = false                            // default
+    ignoreFailures = false                            // default; true only warns, never fails
     disabledRules = ['JmixEntityIdMissing']           // an unknown id is reported as a warning
     runOnCheck = false                                // default; true runs jmixLint with check/build
+    maxPrintedFindings = 50                           // default; findings printed per module, 0 prints all
     dbNameLengths = [main: 63, legacy: 30]            // longest table, index and column names per data store
+    baseline = file('jmix-lint-baseline.json')        // default, used if it exists; see "Baseline"
 }
 ```
 
@@ -32,7 +34,17 @@ and `UNLIMITED` = 0. Subprojects use the root project's value unless they set th
 ./gradlew jmixLint
 ```
 
-In a multi-module build, add `--continue` so that every module is checked even if one fails.
+In a multi-module build, add `--continue` so that every module is checked even if one fails, or run
+`jmixLintAll` (below).
+
+For one run, the Gradle properties `jmixLint.failOnSeverity` (`INFO`, `WARNING` or `ERROR`, in any case),
+`jmixLint.ignoreFailures` (`true` or `false`) and `jmixLint.maxPrintedFindings` (a number, 0 for all) take
+precedence over the settings in `jmixLint { }`. This lets an
+agent fail on warnings without changing the build:
+
+```bash
+./gradlew jmixLint -PjmixLint.failOnSeverity=WARNING
+```
 
 Each module writes its reports to `<module>/build/reports/jmix-lint/`, with file paths relative to the
 root project:
@@ -40,7 +52,82 @@ root project:
 - `jmix-lint.json` — simple format for agents and scripts
 - `jmix-lint.sarif` — SARIF 2.1.0 for CI and code-scanning tools
 
+`jmixLint` prints at most `maxPrintedFindings` findings per module, errors first, then a line with how many
+more there are of each rule; the summary line, the failure and the reports count all of them.
+
+Messages are the same as Studio's. Where a message doesn't say what a fix needs, the finding has a hint: the
+valid values ("Did you mean `validator`?"), full class names, or the exact message key and files. The console
+prints it under the finding, and the JSON report has it as `hint`:
+
+```
+src/main/java/com/company/view/UserDetailView.java:104:18: WARNING [JmixInvalidInstalledDelegate] Unable to find installation point for delegate
+    Hint: Did you mean `validator`? Valid subjects of `io.jmix.flowui.component.textfield.JmixPasswordField`: `statusChangeHandler`, `validator`.
+```
+
 `jmixLint` reads the compiled classes **before** entity enhancement and never triggers it.
+
+## Baseline
+
+To check a project that already has findings and fail only on new ones, record the current findings in a
+baseline and commit it:
+
+```bash
+./gradlew jmixLintBaseline
+```
+
+It writes each module's findings, suppressed ones aside, to `jmix-lint-baseline.json` in the module's
+directory. From then on, `jmixLint` prints and fails only on findings the baseline doesn't record, the new
+ones. The JSON report lists them under `findings` and the others under `baselined`; the summary line says how
+many are in the baseline. A finding stays matched when lines are added or removed above it; one whose message
+changed, or of a field, method or file that was renamed, is new. Run `jmixLintBaseline` again to update the
+file, and after upgrading Jmix Lint, whose messages may change; `jmixLint` says when findings of the baseline
+are no longer found.
+
+Another file can be set with `baseline` in `jmixLint { }`, or for one run with the Gradle property
+`jmixLint.baseline`, a path relative to the module's directory. A file set either way must exist. This lets an
+agent record its own baseline when it starts a task, without touching the project's one, and then see only the
+problems it adds:
+
+```bash
+./gradlew jmixLintBaseline -PjmixLint.baseline=build/agent-baseline.json
+# ... changes ...
+./gradlew jmixLint -PjmixLint.baseline=build/agent-baseline.json -PjmixLint.failOnSeverity=WARNING --continue
+```
+
+## Multi-module builds and composite projects
+
+Applied to a root project with subprojects or included builds, the plugin adds `jmixLintAll`: it checks every
+module that applies the plugin, those of included builds too, and writes one report,
+`build/reports/jmix-lint-all/jmix-lint.json` (and `.sarif`), with each finding's module. It prints one list,
+within one `maxPrintedFindings`, and fails once, by the root's settings. A module's findings don't keep it from
+reporting the others, so `--continue` isn't needed. `jmixLintBaselineAll` records every module's baseline.
+
+```bash
+./gradlew jmixLintAll
+```
+
+In a composite project (Studio's composite projects join builds with `includeBuild`), declare the plugin in
+every build: the root that includes the others, and each included build's root project. Paths in reports are
+relative to the directory you run Gradle in, and modules are named by their path in the composite
+(`:alpha:alpha`).
+
+```groovy
+// build.gradle of the composite's root
+plugins {
+    id 'io.jmix.lint' version '...'
+}
+
+ext.jmixCompositeProjectRoot = true
+
+jmixLint {
+    failOnSeverity = io.jmix.lint.core.Severity.WARNING  // for jmixLintAll run here
+    includedBuilds = ['alpha', 'omega']                  // default: all
+}
+```
+
+An included build without the plugin fails the run with "Task with name 'jmixLintAnalyzeAll' not found in
+project ':<build>'": apply the plugin to its root project, or leave it out of `includedBuilds`. Use one plugin
+version in all builds of a composite.
 
 ## Suppressing findings
 

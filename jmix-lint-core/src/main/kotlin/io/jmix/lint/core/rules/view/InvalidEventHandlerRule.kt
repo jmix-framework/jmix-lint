@@ -2,6 +2,7 @@ package io.jmix.lint.core.rules.view
 
 import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
+import io.jmix.lint.core.Problem
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
 import io.jmix.lint.core.bytecode.ClassInfo
@@ -47,23 +48,23 @@ class InvalidEventHandlerRule : Rule {
         subscription: Subscription,
     ): List<Finding> {
         val location by lazy { context.locate(method) }
-        val problems = mutableListOf<String>()
+        val problems = mutableListOf<Problem>()
         if (!context.classes.isHandlerHolder(classInfo)) {
-            problems += "Event Handler must be located only inside UI controller"
+            problems += Problem("Event Handler must be located only inside UI controller")
         }
         if (method.returnTypeName != "void") {
-            problems += "Event Handler must have void return type"
+            problems += Problem("Event Handler must have void return type")
         }
         val parameters = method.parameterTypeNames
         when (if (parameters.size == 1) ComponentHandlers.isEventClass(context.classes, parameters[0]) else false) {
-            false -> problems += INVALID_PARAMETERS
+            false -> problems += Problem(INVALID_PARAMETERS)
             true -> {
-                eventTypeProblem(controllers, handlers, classInfo, method, subscription)?.let { problems += it }
+                eventTypeProblem(controllers, handlers, classInfo, method, subscription)?.let { problems += Problem(it) }
                 targetProblem(controllers, classInfo, subscription)?.let { problems += it }
             }
             null -> {}
         }
-        return problems.map { finding(it, location, method.displayName) }
+        return problems.map { finding(it.message, location, method.displayName, hint = it.hint) }
     }
 
     /**
@@ -95,15 +96,20 @@ class InvalidEventHandlerRule : Rule {
      * target is looked up in the descriptor and in those it extends; a part a grid doesn't have, as in
      * `dataGrid.missing`, is missing too ([ViewControllers.isMissingGridPart]).
      */
-    private fun targetProblem(controllers: ViewControllers, classInfo: ClassInfo, subscription: Subscription): String? {
+    private fun targetProblem(controllers: ViewControllers, classInfo: ClassInfo, subscription: Subscription): Problem? {
         if (!subscription.required || !subscription.isDescriptorBased) return null
         val scope = controllers.scope(classInfo) ?: return null
         val id = subscription.id?.substringBefore(".@") ?: return null
         val isPath = subscription.target == Subscription.COMPONENT && '.' in id
         val element = scope.findTarget(id, subscription.target)
             ?.takeUnless { isPath && controllers.isMissingGridPart(scope, it, id.substringAfter('.')) }
-            ?: return "Unable to find specified ui component".takeIf { scope.complete }
-        return "Handlers for component inside lazy tab are not available".takeIf { DescriptorElements.enclosingLazyTab(element) != null }
+            ?: return if (scope.complete) {
+                Problem("Unable to find specified ui component", TargetHints.missingId(controllers, scope, id, TargetHints.kind(subscription.target)))
+            } else {
+                null
+            }
+        return Problem("Handlers for component inside lazy tab are not available")
+            .takeIf { DescriptorElements.enclosingLazyTab(element) != null }
     }
 
     private companion object {

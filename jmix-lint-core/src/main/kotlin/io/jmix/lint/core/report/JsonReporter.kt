@@ -20,6 +20,9 @@ object JsonReporter {
                 "warnings" to result.count(Severity.WARNING),
                 "infos" to result.count(Severity.INFO),
                 "suppressed" to result.suppressed.size,
+                // Only when a baseline was applied: findings are then the new ones
+                "baselined" to result.baseline?.baselined?.size,
+                "fixed" to result.baseline?.fixed?.size,
             ),
             "rules" to result.rules.map { it.id },
             "findings" to result.findings.map { finding(it, result.module) },
@@ -28,6 +31,7 @@ object JsonReporter {
                     put("suppression", linkedMapOf("kind" to suppressed.suppression.kind, "marker" to suppressed.suppression.marker))
                 }
             },
+            "baselined" to result.baseline?.baselined?.map { finding(it, result.module) },
             "ruleFailures" to result.ruleFailures.map { failure ->
                 linkedMapOf("ruleId" to failure.ruleId, "message" to failure.message)
             },
@@ -35,11 +39,57 @@ object JsonReporter {
         )
     )
 
+    /**
+     * One report of the results of several modules, as `jmixLintAll` writes it at the root of a build or a composite:
+     * the keys of [render], each finding with its module, plus `modules` with the counts of each. [module] is the
+     * root's path.
+     */
+    fun renderAll(results: List<LintResult>, module: String): String {
+        val withBaseline = results.any { it.baseline != null }
+        val all = CombinedResults.merge(results, module)
+        return Json.write(
+            linkedMapOf<String, Any?>(
+                "tool" to linkedMapOf("name" to JmixLint.NAME, "version" to JmixLint.version),
+                "module" to module,
+                "modules" to results.map { result -> linkedMapOf<String, Any?>("module" to result.module) + counts(result) },
+                "summary" to counts(all).apply {
+                    if (withBaseline) {
+                        put("baselined", results.sumOf { it.baseline?.baselined?.size ?: 0 })
+                        put("fixed", results.sumOf { it.baseline?.fixed?.size ?: 0 })
+                    }
+                },
+                "rules" to all.rules.map { it.id },
+                "findings" to CombinedResults.byPosition(results.flatMap { result -> result.findings.map { result.module to it } })
+                    .map { (module, finding) -> finding(finding, module) },
+                "suppressed" to results.flatMap { result ->
+                    result.suppressed.map { suppressed ->
+                        finding(suppressed.finding, result.module).apply {
+                            put("suppression", linkedMapOf("kind" to suppressed.suppression.kind, "marker" to suppressed.suppression.marker))
+                        }
+                    }
+                },
+                "baselined" to if (withBaseline) results.flatMap { result -> result.baseline?.baselined.orEmpty().map { finding(it, result.module) } } else null,
+                "ruleFailures" to results.flatMap { result ->
+                    result.ruleFailures.map { linkedMapOf("module" to result.module, "ruleId" to it.ruleId, "message" to it.message) }
+                },
+                "warnings" to results.flatMap { result -> result.warnings.map { linkedMapOf("module" to result.module, "message" to it) } },
+            )
+        )
+    }
+
+    private fun counts(result: LintResult): LinkedHashMap<String, Any?> = linkedMapOf(
+        "errors" to result.count(Severity.ERROR),
+        "warnings" to result.count(Severity.WARNING),
+        "infos" to result.count(Severity.INFO),
+        "suppressed" to result.suppressed.size,
+    )
+
     private fun finding(finding: Finding, module: String): LinkedHashMap<String, Any?> = linkedMapOf(
         "module" to module,
         "ruleId" to finding.ruleId,
         "severity" to finding.severity.name,
         "message" to finding.message,
+        "hint" to finding.hint,
         "file" to finding.location?.file,
         "line" to finding.location?.line,
         "column" to finding.location?.column,

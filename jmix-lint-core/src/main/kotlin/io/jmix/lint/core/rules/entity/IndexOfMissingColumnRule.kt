@@ -1,6 +1,7 @@
 package io.jmix.lint.core.rules.entity
 
 import io.jmix.lint.core.Finding
+import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
@@ -29,22 +30,27 @@ class IndexOfMissingColumnRule : Rule {
             .filter { it.isJmixEntity }
             .flatMap { entity ->
                 val table = entity.annotation(*Jpa.TABLE) ?: return@flatMap emptyList()
-                val columns by lazy {
-                    (context.classes.columnNames(entity) + listOfNotNull(context.classes.discriminatorColumn(entity)))
-                        .map { it.lowercase() }
-                        .toSet()
+                val columnNames by lazy {
+                    context.classes.columnNames(entity) + listOfNotNull(context.classes.discriminatorColumn(entity))
                 }
+                val columns by lazy { columnNames.map { it.lowercase() }.toSet() }
+                fun hint(column: String) = Hints.alternatives(trimQuotes(column), columnNames.map(::trimQuotes), "columns of the table")
                 fun isMissing(column: String) = column.isNotEmpty() && trimQuotes(column).lowercase() !in columns
                 val indexFindings = table.annotations("indexes").mapNotNull { index ->
                     val columnList = index.string("columnList") ?: return@mapNotNull null
                     val missing = columnList.split(',').map(::withoutOrder).firstOrNull(::isMissing)
                         ?: return@mapNotNull null
-                    finding(message(missing), context.locateString(entity, columnList), "${entity.displayName}@index:$columnList")
+                    finding(
+                        message(missing),
+                        context.locateString(entity, columnList),
+                        "${entity.displayName}@index:$columnList",
+                        hint = hint(missing),
+                    )
                 }
                 val constraintFindings = table.annotations("uniqueConstraints").mapNotNull { constraint ->
                     val missing = constraint.strings("columnNames").map { it.trim() }.firstOrNull(::isMissing)
                         ?: return@mapNotNull null
-                    finding(message(missing), context.locateString(entity, missing), "${entity.displayName}@unique:$missing")
+                    finding(message(missing), context.locateString(entity, missing), "${entity.displayName}@unique:$missing", hint = hint(missing))
                 }
                 indexFindings + constraintFindings
             }

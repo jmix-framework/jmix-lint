@@ -153,14 +153,25 @@ Javassist, or the enhancer would silently run on ours.
 
 ## The `jmixLint` and `jmixLintAnalyze` tasks
 
-Decided (2026-11-13): the work is split into two tasks.
+Decided (2026-11-13): the work is split into two tasks. Changed (2026-12-08): the reports are written by
+`jmixLint`, after it applies the baseline (see "Baseline").
 
-- **`jmixLintAnalyze`** runs the rules and writes the reports. It is cacheable. It doesn't print the
-  findings and doesn't fail on them. It has no group, so `gradle tasks` doesn't list it.
-- **`jmixLint`** is what users and agents run. It depends on `jmixLintAnalyze`, reads the JSON report,
-  prints the findings and the summary, and fails the build when a finding is at or above `failOnSeverity`
-  (default `ERROR`), unless `ignoreFailures = true`. It is an `@UntrackedTask`: it runs every time and
-  takes milliseconds.
+- **`jmixLintAnalyze`** runs the rules and writes their result to `build/jmix-lint/analysis.json`, in the
+  format of the JSON report. It is cacheable. It doesn't print the findings and doesn't fail on them. It has
+  no group, so `gradle tasks` doesn't list it.
+- **`jmixLint`** is what users and agents run. It depends on `jmixLintAnalyze`, reads its result, applies
+  the baseline, writes the JSON and SARIF reports, prints the findings and the summary, and fails the build
+  when a finding is at or above `failOnSeverity` (default `ERROR`), unless `ignoreFailures = true`; then it
+  warns how many findings would have failed it, which the successful build would otherwise hide. It is an
+  `@UntrackedTask`: it runs every time and takes milliseconds.
+
+Decided (2026-12-08): the Gradle properties `jmixLint.failOnSeverity` and `jmixLint.ignoreFailures` take
+precedence over the extension, so that one run, such as an agent's, can fail on warnings without changing the
+build file. All rules report warnings for now, so the default (`ERROR`) never fails. The exit code is the
+simplest signal for an agent. Severity names are accepted in any case; any other value fails the build and
+names the valid ones, rather than falling back to the default. Gradle properties are configuration-cache
+inputs, so changing them gives another cache entry. Not chosen: a task option (`--fail-on-severity`), which
+applies only to tasks named on the command line, not to `jmixLint` run by `check`.
 
 Why two: a task that is up to date or comes from the build cache doesn't run its action, so it prints
 nothing. As one cacheable task, `jmixLint` showed the findings on the first run only; every run after
@@ -168,12 +179,14 @@ that said `BUILD SUCCESSFUL` and looked clean, although the reports still held t
 also means that:
 
 - a run that fails on findings doesn't repeat the analysis next time (a failed task is never up to date);
-- `failOnSeverity` and `ignoreFailures` aren't inputs of the analysis, so changing them doesn't rerun it;
+- `failOnSeverity`, `ignoreFailures` and the baseline aren't inputs of the analysis, so changing them doesn't
+  rerun it;
 - a combined report at the root, if it comes (see "Multi-module builds"), can consume the modules' analysis
   output.
 
-`jmixLint` reads the report with Groovy's `JsonSlurper`, which comes with Gradle, so the plugin still
-bundles no JSON library. Checked on Gradle 8.14.3 (Groovy 3) and 9.8.2 (Groovy 4).
+`jmixLint` reads the analysis result and the baseline with Groovy's `JsonSlurper` (`LintFiles`), which comes
+with Gradle, so the plugin still bundles no JSON library. Checked on Gradle 8.14.3 (Groovy 3) and 9.8.2
+(Groovy 4).
 
 Not chosen: making the single task never up to date (it gives up caching, and the analysis gets slower
 as rules are added), telling users to read the JSON report (the console is where people and agents look
@@ -200,7 +213,7 @@ Gradle 8 and 9).
   frontend preparation on every lint, and rules are meant for hand-written resources anyway. Source
   dirs are kept as they are: anything generating sources runs before the compile tasks the analysis
   depends on.
-- Outputs: `build/reports/jmix-lint/jmix-lint.json` and `jmix-lint.sarif`.
+- Output: `build/jmix-lint/analysis.json`. `jmixLint` writes the reports to `build/reports/jmix-lint/`.
 
 ## Source sets
 
@@ -225,9 +238,9 @@ Decided (2026-11-11): **one task and one report per module**, with paths that ma
   parallel. Its reports go to `<module>/build/reports/jmix-lint/`.
 - File paths in reports and console output are relative to the **root project**, and every finding
   carries the module's Gradle path (`"module": ":core"`). SARIF has the module in the run's
-  `properties`.
-- Agents run `./gradlew jmixLint --continue` (without `--continue`, the first failing module hides
-  the others) and read `**/build/reports/jmix-lint/jmix-lint.json`.
+  `properties`. In a composite, both are those of the build tree (see "Composite projects").
+- `./gradlew jmixLint --continue` runs every module's task (without `--continue`, the first failing module
+  hides the others). For one report, run `jmixLintAll` (see "One report for all modules").
 
 Decided (2026-12-01): **project-wide rules compare the module with its compile classpath**, as Studio
 compares a file with its module's resolve scope: the module, the modules it depends on and the libraries.
@@ -246,13 +259,66 @@ compares a file with its module's resolve scope: the module, the modules it depe
   the project, and look for the entity that `@ReplaceEntity` names among them; this dates from Studio's
   single-module projects, and its `feature/jmix-lint` branch searches the module's scope there too
   (2026-12-01).
-- The combined report at the root and the project-wide rules on merged module summaries, planned on
-  2026-11-11, aren't built. They would find more than Studio (modules that don't depend on each other).
-  A combined report for its own sake (one SARIF file for the build) can still come later: modules would
-  publish their reports as outgoing variants and the root would resolve them, like Gradle's
-  `test-report-aggregation` plugin.
-- Composite projects (several builds joined with `includeBuild`) are out of scope for now: each
-  included build runs its own `jmixLint`.
+- Project-wide rules on merged module summaries, planned on 2026-11-11, aren't built. They would find more
+  than Studio (modules that don't depend on each other).
+
+Decided (2026-12-08): **one report for all modules** of a build and of the builds it includes, at its root,
+for agents that would otherwise have to find every module's report; and **composite projects** (several
+builds joined with `includeBuild`, as Studio's composite projects are) are in scope.
+
+### Paths and module names in a composite
+
+- A module's directory, with which the reports' paths start, is relative to the root project of the
+  **outermost** build: in a composite, the build that includes the others, where agents run Gradle. A module
+  `core` of the included build `addon` reports `addon/core/src/...`, not `core/src/...`. The plugin finds the
+  outermost build through `Gradle.getParent()`; this cross-build access is what Gradle's isolated projects
+  will forbid, so that mode would need another way.
+- The module is its path in the build tree (`Project.getBuildTreePath()`, `:addon:core`): in its own build,
+  `:core`, as before.
+- Checked from its own build (`cd addon && ./gradlew ...`), the same module reports `core/src/...`, as seen
+  from there. **Baselines therefore record paths relative to the module's directory**
+  (`Baseline.render`/`apply` with the module directory), so that one baseline matches from both.
+
+### One report for all modules
+
+On a build's root project, the plugin registers:
+
+- **`jmixLintAnalyzeAll`** on every root, without a group: merges the analysis results of the build's modules
+  that apply the plugin, and the same task's result of each included build (`includedBuilds`, by default all),
+  with each module's directory and baseline settings, into `build/jmix-lint/analysis-all.json` (relative to
+  the root project's directory, not to the build directory, so that the including build knows where to read
+  it). A composite depends on `:jmixLintAnalyzeAll` of each included build, whatever its layout: one module or
+  several. Results written by another version of the plugin fail the run: the format is that of the version.
+- **`jmixLintAll`** and **`jmixLintBaselineAll`** only on a root that aggregates: with subprojects, or with
+  included builds. A single-module build keeps `jmixLint`. `jmixLintAll` applies each module's baseline,
+  prints one list within one `maxPrintedFindings`, writes `build/reports/jmix-lint-all/jmix-lint.json` and
+  `.sarif` (the JSON report's keys, plus `modules` with each module's counts, and the module of each finding,
+  rule failure and warning; SARIF has a run for each module), and fails once, with the root's
+  `failOnSeverity`, `ignoreFailures` and `maxPrintedFindings` (or their Gradle properties). Its own directory:
+  a root that is also a module writes `build/reports/jmix-lint` with `jmixLint`. `jmixLintBaselineAll`
+  writes every module's baseline from the merged analysis.
+- **It depends only on the analyses**, which don't fail on findings, so a module's findings never keep it from
+  reporting the others, and `--continue` isn't needed. A module that doesn't compile stops it: compile first.
+- Not chosen: a root `jmixLint` that runs the modules' tasks and prints a summary (with `--continue`, Gradle
+  skips a task whose dependency failed, and in a composite nothing would print the included builds' findings);
+  the root task under the modules' name, which made the modules' tasks go quiet when it runs; Gradle's
+  variant-aware sharing (`test-report-aggregation`), which needs every module's coordinates in the root.
+
+### Composite projects
+
+- **Every build declares the plugin** in its build files: the including root, and each included build's root
+  project, which then has `jmixLintAnalyzeAll`. A build without it fails the composite's run with Gradle's
+  own "Task with name 'jmixLintAnalyzeAll' not found in project ':app'": the including build can't see an
+  included build's tasks before the task graph is built. `jmixLint { includedBuilds = [...] }` leaves builds
+  out.
+- **One plugin version** in the composite: the root reads the included builds' results.
+- Gradle properties (`-PjmixLint.baseline`, `failOnSeverity` and so on) reach the included builds.
+- What the analysis checks stays with each module (`disabledRules`, `dbNameLengths`, `baseline`), so a module
+  gives the same findings from the composite and from its own build; what a run decides (`failOnSeverity`,
+  `ignoreFailures`, `maxPrintedFindings`) is the root's.
+- **Checked (2026-12-08)** on a copy of the Studio composite `comp311` (`alpha`, an add-on with `alpha` and
+  `alpha-starter`; `omega`, an application), with a planted finding in each: `./gradlew jmixLintAll` at the
+  composite's root reports both with paths from there, in one report.
 
 ## Running with `check`
 
@@ -277,12 +343,67 @@ by default):
 - A change that makes an existing `ERROR` rule report more problems follows the same path: report the
   new cases as `WARNING` first.
 
-Later:
+A baseline (see "Baseline", 2026-12-08) lets a large project enable `runOnCheck` and fail only on new
+problems. Findings of newly added rules still count as new, so the rollout policy stays.
 
-- A baseline file (as in detekt or Android Lint) that records existing findings, so a large project can
-  enable `runOnCheck` and fail only on new problems. Findings of newly added rules still count as new,
-  so the rollout policy stays.
-- Reconsider the default once the rule set is stable and its false-positive rate is known.
+Later: reconsider the default once the rule set is stable and its false-positive rate is known.
+
+## Baseline
+
+Decided (2026-12-08): a baseline file records a module's findings at one point; `jmixLint` then reports
+and fails only on the findings added since. It serves two uses with one mechanism: a team commits one to
+check an existing project (as with detekt's or Android Lint's), and an agent records one when it starts a
+task, to see only the problems it adds. Weak models can't reliably compare two reports themselves.
+
+- **`jmixLintBaseline`** (verification group, `@UntrackedTask`) reads the analysis result and writes every
+  finding of the module, suppressed ones aside, to the baseline file (`Baseline.render`): `format`, `tool`,
+  `module`, and per finding its rule, file (relative to the module's directory, see "Paths and module names in
+  a composite"), line, target and message, sorted by file and line. `jmixLintBaselineAll` does it for every
+  module (see "One report for all modules").
+- **Where.** Default: `jmix-lint-baseline.json` in the module's directory, used if it exists. `baseline` in
+  `jmixLint { }` sets another file; the Gradle property `jmixLint.baseline` (relative to the module's
+  directory) takes precedence, so an agent's baseline doesn't overwrite the team's. A file set either way must
+  exist: a missing one fails `jmixLint` rather than silently reporting every finding as new (an agent's
+  baseline under `build/` is gone after `clean`).
+- **Applied in `jmixLint`, not in the analysis.** The baseline isn't a cache input, so changing it doesn't
+  repeat the analysis, and `jmixLintBaseline` reuses the analysis instead of running the rules again. Neither
+  task declares the file as an input or output: `jmixLintBaseline` writes it in the module's directory,
+  which other tasks may read, and `jmixLint` only has to run after it (`mustRunAfter`), so that
+  `jmixLintBaseline jmixLint` uses the new file. Not chosen: the baseline as an input of `jmixLintAnalyze`,
+  which kept the reports there but needed a second analysis to write the baseline and repeated the analysis
+  when it changed.
+- **Matching** (`Baseline.apply`). A finding matches an entry with the same rule, file, message and target.
+  Lines aren't part of the key: they move with every edit. Nor are the parts of a target that change when code
+  elsewhere in the file is edited (`Baseline.stableTarget`): the lines by which XML elements and lambdas are
+  named (`menu.xml#icon@6`; 51 of the 191 findings of the planted `jmix-crm` copy), and the numbers compilers
+  give lambdas in the order they are written (javac's `lambda$setup$0` and `lambda$setup$1f1cf46b$2`, Kotlin's
+  `setup$lambda$0` and `setup$lambda-0`). The method a lambda is written in stays. Among findings and entries
+  with the same key, those with the same target, then the nearest lines, are paired first. A finding beyond the
+  number of entries with its key is new, an entry beyond the number of findings is fixed. Which of them is new
+  can't be told by rule, file, message, target and line (a second `new Client()` above the first in one method:
+  the one nearer to the recorded line is paired, which can be the added one), so the findings reported as new
+  then say so in their hint. A finding whose message changed, of a field or method that was renamed, or in a
+  moved or renamed file, is new. So is one whose message a new version of Jmix Lint words differently:
+  `jmixLintBaseline` is run again after an upgrade. Severity isn't compared: a rule that becomes `ERROR` under
+  the rollout policy doesn't make accepted findings new.
+- **Not chosen:** matching by rule, file and message first, whatever the target, and then by target with any
+  message (review item 47, 2026-12-08). The entries of a message took as many findings with it as they could,
+  so an added finding of another field took the entry of a field whose finding had changed its message, and
+  was reported as baselined. Matching by the target kept findings whose message a new version rewords, which
+  recording the baseline again does too, without that risk.
+- **Reports.** `findings` are the new ones; the JSON report lists the baselined ones under `baselined`, like
+  `suppressed`, and the summary counts `baselined` and `fixed` (both only when a baseline was applied).
+  SARIF keeps every result and marks it with `baselineState` `new` or `unchanged`. The console prints the new
+  findings, `N in baseline` in the summary line, and a line when findings of the baseline are no longer
+  found. Fixed findings never fail the build.
+- **Checked (2026-12-08)** on the planted `jmix-crm` copy: a baseline of its 191 findings, then three lines
+  added at the top of all 56 files with findings (189 findings moved): 0 new. One more `new Client()` in a
+  method next to the planted one: exactly that finding new, though its message is the same as the planted
+  one's (the targets differ). With the target in the key (item 47), the baseline recorded before it still
+  matches all 191. Its two cases: a field whose descriptor element got another type, and a field added with an
+  id the descriptor lacks, gave both findings as new and the old entry as fixed; a second `new Client()` above
+  the planted one, with three lines added at the top of the file, gave one new finding, at the planted line,
+  with the note in its hint.
 
 ## Rules
 
@@ -304,7 +425,8 @@ Later:
 
 How a rule is built:
 
-- Logic and messages are copied from the Studio inspection, minus the "Jmix: " prefix. The Studio
+- Logic and messages are copied from the Studio inspection, minus the "Jmix: " prefix; what a message
+  doesn't say goes into a hint (see "Hints"). The Studio
   sources (`intellij/inspection/`) and `JmixBundle.properties` are the reference, as they are now in the
   `jmix-studio-branch` working tree, changes not committed yet included. "Known differences from Studio"
   below compares with that state.
@@ -601,13 +723,13 @@ Design-time security roles (resource role interfaces and their policy annotation
 - Policy annotations are read from the role's own methods: written once, or repeated, which the
   compiler puts in the `...Container` annotation. Only Flow UI's (`io.jmix.securityflowui`) are read:
   Classic UI's `@ScreenPolicy` and `io.jmix.securityui.role.annotation.MenuPolicy` are out of scope.
-- `JmixDesignTimeRoleScreenPolicy` looks the menu items up in the menu configuration files of the
-  module, and in those of the Jmix modules on the compile classpath (add-ons such as
-  `jmix-security-flowui` or `jmix-reports-flowui`, and the modules of the build it depends on), which
-  their `module.properties` name in `jmix.ui.menu-config`. Studio reads the same files through `CommonMenuLoader`. A menu id that isn't
-  found is skipped, as in Studio. A view granted by class (`@ViewPolicy(viewClasses)`) counts by the
-  id Jmix infers for it (`ViewDescriptorUtils.getInferredViewId`): the `value` of its `@ViewController`,
-  else its `id`, else the class name after the last dot (`Outer$Inner` for a nested class).
+- `JmixDesignTimeRoleScreenPolicy` looks the menu items up in the menu configuration files of the module, and
+  in those of the Jmix modules on the compile classpath (add-ons such as `jmix-security-flowui` or
+  `jmix-reports-flowui`, and the modules of the build it depends on), which their `module.properties` name in
+  `jmix.ui.menu-config`. Studio reads the same files through `CommonMenuLoader`. A menu id that isn't found is
+  skipped, as in Studio. A view granted by class (`@ViewPolicy(viewClasses)`) counts by the id Jmix infers for
+  it (`ViewDescriptorUtils.getInferredViewId`): the `value` of its `@ViewController`, else its `id`, else the
+  class name after the last dot (`Outer$Inner` for a nested class).
 - `JmixReassignmentInjectVariable` and these two rules follow Studio as changed on its
   `feature/jmix-lint` branch (2026-11-26 and 2026-11-27). Studio releases before that:
   - count only the `javax` versions of `@Inject`, `@Named` and `@Resource` as injection, so they miss
@@ -1181,13 +1303,14 @@ Known differences from Studio:
   The checks that need the descriptor's controller, the load delegate of an empty loader and the detail
   view of a detail action, skip a descriptor whose controller isn't found in the module; Studio reports
   there.
-- `JmixFlowViewDescriptor` checks the elements of the namespaces Studio does (`FlowNameSpaces.descriptorNamespaces`:
-  the view, fragment and main view namespaces and those of the add-ons, such as maps and Vaadin board).
-  Inside a drop-down button, user menu, map or generic filter, Studio composes ids with those of their
-  owners from its component library and compares the whole subtree; jmix-lint compares siblings only,
-  which have the same owner, so it can report fewer duplicates there, never more. Studio checks form
-  layouts only in Jmix 2.1 and later; jmix-lint doesn't tell the versions apart there, and the attributes
-  it checks (`labelsPosition`, `autoResponsive` and those that depend on it) don't exist before.
+- `JmixFlowViewDescriptor` checks the elements of the namespaces Studio does
+  (`FlowNameSpaces.descriptorNamespaces`: the view, fragment and main view namespaces and those of the
+  add-ons, such as maps and Vaadin board). Inside a drop-down button, user menu, map or generic filter, Studio
+  composes ids with those of their owners from its component library and compares the whole subtree; jmix-lint
+  compares siblings only, which have the same owner, so it can report fewer duplicates there, never more.
+  Studio checks form layouts only in Jmix 2.1 and later; jmix-lint doesn't tell the versions apart there, and
+  the attributes it checks (`labelsPosition`, `autoResponsive` and those that depend on it) don't exist
+  before.
 - `JmixTooManyComponentRenderersInGrid` tells local variables apart by method and name, not by the variable:
   in Kotlin, the implicit `it` of two inline lambdas in one function (`grid1.also { it... }`,
   `grid2.also { it... }`) is one grid to it. Studio resolves each `it` to its own lambda's parameter. Which
@@ -1213,6 +1336,43 @@ Known differences from Studio:
 
 All Studio inspections that are candidates, with effort and migration notes, are listed in
 [INSPECTIONS.md](INSPECTIONS.md).
+
+## Hints
+
+Decided (2026-12-08): a finding may carry a `hint` (`Finding.hint`): what a fix needs that Studio's message
+doesn't say. In the IDE, quick fixes, completion and navigation give that; an agent reading a report has only
+the text, and a weaker model can't guess the valid subject of a delegate or the full name of a class.
+
+- **The message stays Studio's**, so both tools say the same and baselines, which compare messages, don't
+  change when a hint is added or improved. Hints are Jmix Lint only. Not chosen: longer messages in both
+  tools (longer IDE tooltips for what quick fixes already do) or in Jmix Lint only (messages that differ from
+  Studio's).
+- **Where.** The console prints it on an indented `Hint:` line under the finding, the JSON report has
+  `hint` next to `message`, SARIF has it in the result's `properties`. A baseline doesn't record it.
+- **Valid values** (`Hints.alternatives`): up to 10 are listed in full, sorted; more are narrowed to the 3
+  nearest and their number: first those that contain the value or that it contains (`LAT` and
+  `DELIVERY_LAT`), then by edit distance with transpositions, letter case aside. "Did you mean" comes first
+  when one is within one edit in three characters. Class names are written as in source (`Outer.Inner`).
+- **Which rules** (2026-12-08), all with data they already have:
+  - `JmixInvalidInstalledDelegate`: the subjects of the target's class (a class without delegates: use
+    `@Subscribe`), or for a missing target the ids below;
+  - `JmixInvalidEventHandler`, `JmixScreenControllerInjects`, `JmixUiControllerClassAnnotations`: the ids of
+    the merged descriptor of the kind the target or field needs (components, data containers, data loaders),
+    or for a path such as `grid.part` the parts of the component (`TargetHints`), those that
+    `isMissingGridPart` finds: with `includeAll`, the properties of the grid's entity that `exclude` doesn't
+    name, and not a declared `column` without a `property`; for a wrong injected type, the full class Jmix
+    creates;
+  - `JmixDataModelLocalizedMessageMissing`: the key and the files of the main message bundle;
+  - `JmixAttributeNotExistsInFetchPlan`: the path and the fetch plan to add it to (inline, or by name) of
+    which data container; for a built-in fetch plan (`_base`, `_local`, `_instance_name`), which can't be
+    changed, an inline `fetchPlan` that extends it;
+  - `JmixPropertyFilterOperation`: the operations of the property;
+  - `JmixDesignTimeRoleAbsentScreenInspection`, `JmixUnknownPropertyDatatype`, `JmixIndexOfMissingColumn`: the
+    existing menu items, view ids, datatype ids and columns;
+  - `JmixIncorrectCreateEntity`, `JmixIncorrectCreateGuiComponent`: the bean to inject and the full class
+    to create.
+- **Checked (2026-12-08)**: messages and findings of the planted `jmix-crm` copy unchanged (191), 63 of them
+  with a hint; in `test-lint`, `@Install(subject = "validators")` gives "Did you mean `validator`?".
 
 ## Source files
 
@@ -1295,16 +1455,40 @@ Known differences from IntelliJ:
 
 ## Output and agent usage
 
-- Console: a summary line plus one line per finding (`file:line:column: SEVERITY [RuleId] message`),
+- Console: a summary line plus one line per finding (`file:line:column: SEVERITY [RuleId] message`,
+  then `    Hint: ...` if it has one; see "Printed findings"),
   printed by `jmixLint` on every run, also when the analysis is up to date or comes from the build
   cache. Configuration warnings come first; the summary line ends with ", N suppressed" if any are.
-- JSON: small, stable format for agents (`module`; `summary` with counts per severity and
-  `suppressed`; `findings[]` with module, rule ID, severity, message, file, line, column, target;
-  `suppressed[]`, the same plus `suppression`; `ruleFailures[]`; `warnings[]`). Paths are relative to
-  the root project; lines and columns start at 1.
-- SARIF 2.1.0: for CI and code-scanning tools. Suppressed findings are results with `suppressions`.
+- JSON: small, stable format for agents (`module`; `summary` with counts per severity and `suppressed`, and
+  `baselined` and `fixed` with a baseline; `findings[]` with module, rule ID, severity, message, hint (if
+  any), file, line, column, target; `suppressed[]`, the same plus `suppression`; `baselined[]` with a
+  baseline; `ruleFailures[]`; `warnings[]`). With a baseline, `findings[]` and the counts per severity are the
+  new findings only. Paths are relative to the root project; lines and columns start at 1.
+- SARIF 2.1.0: for CI and code-scanning tools. Suppressed findings are results with `suppressions`; with a
+  baseline, results have `baselineState` `new` or `unchanged`; a hint is in the result's `properties`.
 - Agents run `./gradlew jmixLint --continue` and read every module's JSON report. If compilation
-  fails, they fix that first: bytecode rules need compiled classes.
+  fails, they fix that first: bytecode rules need compiled classes. To see only the problems they add,
+  they record a baseline of their own first (`jmixLintBaseline -PjmixLint.baseline=...`, see "Baseline");
+  `-PjmixLint.failOnSeverity=WARNING` makes the exit code tell whether new findings remain.
+
+## Printed findings
+
+Decided (2026-12-08), from the open question of 2026-11 on a cap: `jmixLint` prints at most
+`maxPrintedFindings` findings per module (default 50; 0 prints all; the Gradle property
+`jmixLint.maxPrintedFindings` takes precedence, as for `failOnSeverity`). A project with hundreds of findings
+otherwise floods the console, and an agent's context, on every run: the planted `jmix-crm` copy printed 191
+findings and 63 hints, now 50 findings and a line for the rest (78 lines in all).
+
+- **Order** (`ConsoleReporter`): errors first, then warnings and infos, each by file and line, so that a cap
+  never hides an error behind warnings. A hint is printed under its finding and doesn't count.
+- **The rest** is one line with how many more there are of each rule, most first, and the report's path:
+  `Jmix Lint: 141 more findings not printed (maxPrintedFindings = 50): 25 JmixFlowViewDescriptor, ...`. An agent
+  knows what it didn't see without reading the JSON report.
+- **Not capped:** the summary line, the failure decision, the reports and the baseline. With a baseline,
+  only new findings are printed, so the cap mostly matters on a first run.
+- **Format:** one line per finding in the compiler's format, which IDE consoles link and CI problem matchers
+  parse. Not chosen: grouping findings under their file's path, which repeats the path less but isn't
+  recognised by them; findings of a file are adjacent anyway.
 
 ## Open questions
 
@@ -1316,8 +1500,3 @@ Known differences from IntelliJ:
 - **Kotlin classes without `io.jmix`.** The plugin relies on `io.jmix` redirecting Kotlin output into
   the Java classes dir. Modules without it would need the Kotlin output dir as well.
 - **Distribution:** Gradle Plugin Portal or the Jmix repository; versioning against Jmix releases.
-- **A cap on printed findings.** `jmixLint` now prints every finding on every run. A project with
-  hundreds of warnings floods the console each time, and an agent's context with it. Proposal: print
-  the first N findings (for example 50), then "and M more, see the report"; the summary line and the
-  reports stay complete. To decide: whether to cap at all, the default, and whether it is configurable
-  in `jmixLint { }`. To be revisited.

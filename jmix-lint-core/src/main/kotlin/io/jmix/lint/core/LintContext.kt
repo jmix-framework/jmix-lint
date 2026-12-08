@@ -31,9 +31,10 @@ import java.nio.file.Path
  * [projectClasspathModules] tells which module each belongs to. [projectResources] are the resource directories
  * of those modules, which the compile classpath doesn't have.
  *
- * @property module Gradle path of the module, e.g. `:core`; `:` for the root project
- * @property moduleDir the module's directory relative to the root project, with `/` separators;
- * empty for the root project
+ * @property module Gradle path of the module in the build tree, e.g. `:core`, or `:addon:core` in a composite that
+ * includes the build `addon`; `:` for the root project
+ * @property moduleDir the module's directory relative to the root project of the outermost build (of a composite,
+ * the build that includes the others), with `/` separators; empty for that root project
  */
 class LintContext(
     val projectDir: Path,

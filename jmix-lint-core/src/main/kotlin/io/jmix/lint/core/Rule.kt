@@ -22,4 +22,5 @@ fun Rule.finding(
     location: Location? = null,
     target: String? = null,
     severity: Severity = info.defaultSeverity,
-): Finding = Finding(info.id, severity, message, location, target)
+    hint: String? = null,
+): Finding = Finding(info.id, severity, message, location, target, hint)

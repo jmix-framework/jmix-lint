@@ -1,6 +1,7 @@
 package io.jmix.lint.core.rules.entity
 
 import io.jmix.lint.core.Finding
+import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
@@ -35,6 +36,7 @@ class UnknownPropertyDatatypeRule : Rule {
                 "Datatype '$id' not found",
                 context.locateAnnotation(member, Jmix.PROPERTY_DATATYPE, 0, VALUE),
                 "${member.displayName}@PropertyDatatype",
+                hint = Hints.alternatives(id, known, "datatype ids"),
             )
         }
     }

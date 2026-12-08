@@ -1,6 +1,7 @@
 package io.jmix.lint.core.rules.view
 
 import io.jmix.lint.core.Finding
+import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
@@ -78,6 +79,7 @@ class PropertyFilterOperationRule : Rule {
             "Non-appropriate operation type \"$operation\" for the property \"$property\"",
             context.locate(document.file, own, OPERATION),
             "${document.file.resourcePath}#$property@${own.line}",
+            hint = Hints.alternatives(operation, operations, "operations for `$property`") ?: "No operation fits `$property`.",
         )
     }
 
