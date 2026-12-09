@@ -94,7 +94,7 @@ class JmixLintPluginFunctionalTest {
     fun `prints the findings on every run, also when the analysis is up to date or comes from the build cache`() {
         projectDir.resolve("settings.gradle")
             .appendText("buildCache { local { directory = new File(rootDir, 'build-cache') } }\n")
-        writeMalformedMenu()
+        writeMenuWithWarning()
 
         val first = runner("jmixLint", "--build-cache").build()
         val second = runner("jmixLint", "--build-cache").build()
@@ -106,14 +106,14 @@ class JmixLintPluginFunctionalTest {
         assertEquals(TaskOutcome.FROM_CACHE, third.task(":jmixLintAnalyze")?.outcome)
         for (result in listOf(first, second, third)) {
             assertEquals(TaskOutcome.SUCCESS, result.task(":jmixLint")?.outcome)
-            assertTrue(MALFORMED_MENU_FINDING.containsMatchIn(result.output)) { result.output }
+            assertTrue(MENU_WARNING.containsMatchIn(result.output)) { result.output }
             assertTrue(result.output.contains("0 errors, 1 warnings, 0 infos. Report: "))
         }
     }
 
     @Test
     fun `a failing run fails again without repeating the analysis`() {
-        writeMalformedMenu()
+        writeMenuWithWarning()
         projectDir.resolve("build.gradle").appendText(
             "\njmixLint {\n    failOnSeverity = io.jmix.lint.core.Severity.WARNING\n}\n"
         )
@@ -124,13 +124,13 @@ class JmixLintPluginFunctionalTest {
         assertEquals(TaskOutcome.SUCCESS, first.task(":jmixLintAnalyze")?.outcome)
         assertEquals(TaskOutcome.UP_TO_DATE, second.task(":jmixLintAnalyze")?.outcome)
         assertEquals(TaskOutcome.FAILED, second.task(":jmixLint")?.outcome)
-        assertTrue(second.output.contains("[JmixLintMalformedXml]"))
+        assertTrue(second.output.contains("[JmixMenuItemIcon]"))
         assertTrue(second.output.contains("Jmix Lint found 1 problem(s) with severity WARNING or higher"))
     }
 
     @Test
     fun `with ignoreFailures, warns about the problems that would fail the build and doesn't fail`() {
-        writeMalformedMenu()
+        writeMenuWithWarning()
         projectDir.resolve("build.gradle").appendText("\njmixLint {\n    ignoreFailures = true\n}\n")
 
         // The warning is below the default ERROR: nothing would fail the build
@@ -145,7 +145,7 @@ class JmixLintPluginFunctionalTest {
         val ignored = runner("jmixLint").build()
 
         assertEquals(TaskOutcome.SUCCESS, ignored.task(":jmixLint")?.outcome)
-        assertTrue(MALFORMED_MENU_FINDING.containsMatchIn(ignored.output)) { ignored.output }
+        assertTrue(MENU_WARNING.containsMatchIn(ignored.output)) { ignored.output }
         assertTrue(
             ignored.output.contains(
                 "Jmix Lint found 1 problem(s) with severity WARNING or higher; not failing because ignoreFailures = true"
@@ -155,7 +155,7 @@ class JmixLintPluginFunctionalTest {
 
     @Test
     fun `Gradle properties set the failure settings for one run, before the extension`() {
-        writeMalformedMenu()
+        writeMenuWithWarning()
 
         // A warning fails only with WARNING, which the property gives in any case
         assertEquals(TaskOutcome.SUCCESS, runner("jmixLint").build().task(":jmixLint")?.outcome)
@@ -175,7 +175,7 @@ class JmixLintPluginFunctionalTest {
 
     @Test
     fun `the failure settings properties work with the configuration cache`() {
-        writeMalformedMenu()
+        writeMenuWithWarning()
 
         runner("jmixLint", "--configuration-cache", "-PjmixLint.failOnSeverity=ERROR").build()
         val strict = runner("jmixLint", "--configuration-cache", "-PjmixLint.failOnSeverity=WARNING").buildAndFail()
@@ -206,20 +206,20 @@ class JmixLintPluginFunctionalTest {
         repeat(52) { index ->
             projectDir.resolve("src/main/resources/com/company/menu-$index.xml").apply {
                 parentFile.mkdirs()
-                writeText("<menu-config>\n    <item id=\"customers\">\n</menu-config>\n")
+                writeText("<menu-config xmlns=\"http://jmix.io/schema/flowui/menu\">\n    <item id=\"customers\">\n        <icon><svgIcon icon=\"\"/></icon>\n    </item>\n</menu-config>\n")
             }
         }
-        fun printed(result: org.gradle.testkit.runner.BuildResult) = Regex("""\[JmixLintMalformedXml]""").findAll(result.output).count()
+        fun printed(result: org.gradle.testkit.runner.BuildResult) = Regex("""\[JmixMenuItemIcon]""").findAll(result.output).count()
 
         val capped = runner("jmixLint").build()
 
         assertEquals(50, printed(capped)) { capped.output }
         assertTrue(
-            capped.output.contains("Jmix Lint: 2 more findings not printed (maxPrintedFindings = 50): 2 JmixLintMalformedXml. See ")
+            capped.output.contains("Jmix Lint: 2 more findings not printed (maxPrintedFindings = 50): 2 JmixMenuItemIcon. See ")
         ) { capped.output }
         assertTrue(capped.output.contains("0 errors, 52 warnings, 0 infos")) { capped.output }
         val json = projectDir.resolve("build/reports/jmix-lint/jmix-lint.json").readText()
-        assertEquals(52, Regex(""""ruleId": "JmixLintMalformedXml"""").findAll(json).count())
+        assertEquals(52, Regex(""""ruleId": "JmixMenuItemIcon"""").findAll(json).count())
 
         val all = runner("jmixLint", "-PjmixLint.maxPrintedFindings=0").build()
         assertEquals(52, printed(all))
@@ -525,6 +525,8 @@ class JmixLintPluginFunctionalTest {
                 @Entity
                 @Table(name = "COMPANY_PURCHASE_ORDER_ARCHIVES")
                 public class Order {
+                    @jakarta.persistence.Id
+                    private Long id;
                 }
                 """.trimIndent()
             )
@@ -632,13 +634,15 @@ class JmixLintPluginFunctionalTest {
             )
         }
 
-        val warnings = runner("jmixLint").build()
+        // EclipseLink can't start without the id: an error, which fails the build by default
+        val errors = runner("jmixLint").buildAndFail()
 
         assertTrue(
-            warnings.output.contains(
-                "src/main/java/com/company/entity/Customer.java:9:14: WARNING [JmixEntityIdMissing] Entity has no id attribute"
+            errors.output.contains(
+                "src/main/java/com/company/entity/Customer.java:9:14: ERROR [JmixEntityIdMissing] Entity has no id attribute"
             )
-        )
+        ) { errors.output }
+        assertTrue(errors.output.contains("Jmix Lint found 1 problem(s) with severity ERROR or higher")) { errors.output }
         val json = projectDir.resolve("build/reports/jmix-lint/jmix-lint.json").readText()
         assertTrue(json.contains("\"ruleId\": \"JmixEntityIdMissing\""))
         assertTrue(json.contains("\"line\": 9"))
@@ -660,8 +664,8 @@ class JmixLintPluginFunctionalTest {
                 """
                 <menu-config xmlns="http://jmix.io/schema/flowui/menu">
                     <!--suppress JmixDuplicatedMenuItem -->
-                    <item id="customers"/>
-                    <item id="customers"/>
+                    <menu id="customers"/>
+                    <menu id="customers"/>
                 </menu-config>
                 """.trimIndent() + "\n"
             )
@@ -739,16 +743,16 @@ class JmixLintPluginFunctionalTest {
         assertTrue(result.output.contains("jmixLintAnalyzeAll")) { result.output }
     }
 
-    /** A finding that needs no library: a menu file with a tag that isn't closed. */
+    /** A warning that needs no library: a menu item with an empty icon. */
     private companion object {
         /** The parser reports the column where it found the error. */
-        val MALFORMED_MENU_FINDING = Regex("""src/main/resources/com/company/menu\.xml:3:\d+: WARNING \[JmixLintMalformedXml]""")
+        val MENU_WARNING = Regex("""src/main/resources/com/company/menu\.xml:3:\d+: WARNING \[JmixMenuItemIcon]""")
     }
 
-    private fun writeMalformedMenu() {
+    private fun writeMenuWithWarning() {
         projectDir.resolve("src/main/resources/com/company/menu.xml").apply {
             parentFile.mkdirs()
-            writeText("<menu-config>\n    <item id=\"customers\">\n</menu-config>\n")
+            writeText("<menu-config xmlns=\"http://jmix.io/schema/flowui/menu\">\n    <item id=\"customers\">\n        <icon><svgIcon icon=\"\"/></icon>\n    </item>\n</menu-config>\n")
         }
     }
 

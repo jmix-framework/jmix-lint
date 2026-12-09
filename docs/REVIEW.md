@@ -27,14 +27,15 @@ review of 2026-12-04 (of Studio's `feature/jmix-lint` branch as a whole: its ele
 read against Jmix's sources); and the note on included builds without the plugin from the review of
 2026-12-08 (the uncommitted batch of that day: hints on findings, the baseline, the cap on printed findings, the
 Gradle properties that take precedence over the extension, and `jmixLintAll` for multi-module builds and
-composite projects). The items that were fixed (class lookup, task wiring, malformed XML, duplicate
-findings, `saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and columns,
-Kotlin data-class entities, `transient` fields, listeners in final classes; from the second review, items 9 to
-14 on the data model rules; from the third, items 15 to 21 and its smaller observations on the code and role
-rules and on Studio; from the fourth, item 22 and its smaller observations on the fetch plan rules; from the
-fifth, items 23 and 24 and two of its smaller observations on the Flow UI view rules; from the sixth, items 25
-to 28 and its smaller observations on the rules about method bodies and lambdas; from the seventh, items 29
-and 30 and three of its smaller observations on the classpath rules; from the eighth, item 31 and its smaller
+composite projects).
+The items that were fixed (class lookup, task wiring, malformed XML, duplicate findings,
+`saveWithoutReload()`, silent up-to-date runs, suppressions, declaration positions and columns, Kotlin
+data-class entities, `transient` fields, listeners in final classes; from the second review, items 9 to 14 on
+the data model rules; from the third, items 15 to 21 and its smaller observations on the code and role rules
+and on Studio; from the fourth, item 22 and its smaller observations on the fetch plan rules; from the fifth,
+items 23 and 24 and two of its smaller observations on the Flow UI view rules; from the sixth, items 25 to 28
+and its smaller observations on the rules about method bodies and lambdas; from the seventh, items 29 and 30
+and three of its smaller observations on the classpath rules; from the eighth, item 31 and its smaller
 observations on the three rules; from the ninth, item 32 on the elements of a descriptor that extends another;
 from the tenth, item 33 on a descriptor whose parent isn't found; from the eleventh, item 34 and its smaller
 observations on the component library; from the twelfth, items 35 and 36 on actions that replace standard ones
@@ -49,10 +50,12 @@ tabs, and its smaller observations on `ext:index`, abstract actions, the Jmix ve
 `ORIGINAL_ITEM`, the lazy tab of a custom action and the nits, items 41 and 45 on the class of a repeated
 `fragment` or `component` and on the cost of the merged descriptor, item 40 on renaming a field injected with
 an element of a descriptor its view's descriptor extends, and its smaller observations on the parts of a grid
-with `includeAll` and the columns of a `JOINED` subclass's table; from the eighteenth, item 46 on the type of an
-`editorActionsColumn`; and from the nineteenth, item 8 on a cap on printed findings, item 47 on the matching of
+with `includeAll` and the columns of a `JOINED` subclass's table; from the eighteenth, item 46 on the type of
+an `editorActionsColumn`; from the nineteenth, item 8 on a cap on printed findings, item 47 on the matching of
 the baseline, and its smaller observations on the hints of grids with `includeAll` and of built-in fetch plans
-and on the docs) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their
+and on the docs; and from the twentieth, item 48 on the fetch plans of add-ons and the attributes Jmix always
+loads, and its notes on the severities of a duplicated entity name, of `@LookupComponent` and of a component
+that isn't found) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their
 numbers when others are deleted.
 
 State of the code these notes describe: for items 6 and 7, commit `cf8b4ab` plus the split into
@@ -74,9 +77,9 @@ points, and Studio's `feature/jmix-lint` at `7f4f95f975` plus its uncommitted ch
 structure checks, commit `b0151da` plus the uncommitted batch, and Studio's `feature/jmix-lint` at
 `a7d6bc8c86` plus its uncommitted changes; for the notes of 2026-12-04, the same commits plus the uncommitted
 changes of that day in both; for the notes noticed while fixing them, jmix-lint's commit `a5b2e4f` and
-Studio's `c64cc29ded`, each plus its uncommitted changes of 2026-12-07; for the notes of
-2026-12-08, commit `b32907a` plus the uncommitted batch of that day. Delete an item when it is fixed, and move
-anything decided into DESIGN.md.
+Studio's `c64cc29ded`, each plus its uncommitted changes of 2026-12-07; for the notes of 2026-12-08, commit
+`b32907a` plus the uncommitted batch of that day. Delete an item when it is fixed, and move anything decided into
+DESIGN.md.
 
 Each item says how it was checked:
 

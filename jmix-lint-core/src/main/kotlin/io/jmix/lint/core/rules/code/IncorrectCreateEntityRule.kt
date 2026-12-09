@@ -5,6 +5,7 @@ import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ObjectCreation
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.Jmix
@@ -17,6 +18,7 @@ class IncorrectCreateEntityRule : Rule {
         name = "Persistent entity creation",
         description = "Reports entities created by calling their constructor. Entities should be created with " +
             "DataManager#create() or Metadata#create(), which initialize them for Jmix.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {

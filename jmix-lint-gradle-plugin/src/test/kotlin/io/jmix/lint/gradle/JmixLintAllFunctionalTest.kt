@@ -37,7 +37,7 @@ class JmixLintAllFunctionalTest {
         assertNull(result.task(":core:jmixLint"))
         val json = projectDir.resolve("build/reports/jmix-lint-all/jmix-lint.json").readText()
         assertTrue(json.contains("\"modules\": [\n    {\n      \"module\": \":core\",\n      \"errors\": 0,\n      \"warnings\": 1,")) { json }
-        assertTrue(json.contains("\"module\": \":web\",\n      \"ruleId\": \"JmixLintMalformedXml\"")) { json }
+        assertTrue(json.contains("\"module\": \":web\",\n      \"ruleId\": \"JmixMenuItemIcon\"")) { json }
         val sarif = projectDir.resolve("build/reports/jmix-lint-all/jmix-lint.sarif").readText()
         // A run for each module
         assertEquals(2, Regex("\"driver\"").findAll(sarif).count()) { sarif }
@@ -92,9 +92,9 @@ class JmixLintAllFunctionalTest {
 
         val result = runner(projectDir, "jmixLintAll").withPluginClasspath().build()
 
-        assertEquals(1, Regex("""\[JmixLintMalformedXml]""").findAll(result.output).count()) { result.output }
+        assertEquals(1, Regex("""\[JmixMenuItemIcon]""").findAll(result.output).count()) { result.output }
         assertTrue(
-            result.output.contains("Jmix Lint: 1 more findings not printed (maxPrintedFindings = 1): 1 JmixLintMalformedXml.")
+            result.output.contains("Jmix Lint: 1 more findings not printed (maxPrintedFindings = 1): 1 JmixMenuItemIcon.")
         ) { result.output }
     }
 
@@ -185,7 +185,7 @@ class JmixLintAllFunctionalTest {
                 parentFile.mkdirs()
                 writeText("plugins {\n    id 'java'\n    id 'io.jmix.lint'\n}\n")
             }
-            writeMalformedMenu(projectDir.resolve(name))
+            writeMenuWithWarning(projectDir.resolve(name))
         }
     }
 
@@ -209,19 +209,19 @@ class JmixLintAllFunctionalTest {
             parentFile.mkdirs()
             writeText("plugins {\n    id 'java'\n    id 'io.jmix.lint'\n}\n")
         }
-        writeMalformedMenu(addon.resolve("core"))
+        writeMenuWithWarning(addon.resolve("core"))
 
         val app = projectDir.resolve("app")
         settings(app, "app", "")
         app.resolve("build.gradle").writeText("plugins {\n    id 'java'\n    id 'io.jmix.lint' version '$version'\n}\n")
-        writeMalformedMenu(app)
+        writeMenuWithWarning(app)
     }
 
-    /** A menu file with a tag that isn't closed: a finding that needs no library. */
-    private fun writeMalformedMenu(moduleDir: File) {
+    /** A menu item with an empty icon: a warning that needs no library. */
+    private fun writeMenuWithWarning(moduleDir: File) {
         moduleDir.resolve("src/main/resources/com/company/menu.xml").apply {
             parentFile.mkdirs()
-            writeText("<menu-config>\n    <item id=\"customers\">\n</menu-config>\n")
+            writeText("<menu-config xmlns=\"http://jmix.io/schema/flowui/menu\">\n    <item id=\"customers\">\n        <icon><svgIcon icon=\"\"/></icon>\n    </item>\n</menu-config>\n")
         }
     }
 

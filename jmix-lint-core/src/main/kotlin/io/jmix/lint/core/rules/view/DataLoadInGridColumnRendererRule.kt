@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.Descriptors
 import io.jmix.lint.core.bytecode.MethodCall
 import io.jmix.lint.core.bytecode.StackValue
@@ -27,6 +28,7 @@ class DataLoadInGridColumnRendererRule : Rule {
         name = "Data loading in grid column renderer",
         description = "Reports DataManager loads and JmixDataRepository reads inside lambdas passed to grid " +
             "column renderers: the renderer runs for every visible row.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {

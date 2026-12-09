@@ -1,5 +1,6 @@
 package io.jmix.lint.fixtures.idmissing;
 
+import io.jmix.core.entity.annotation.JmixGeneratedValue;
 import io.jmix.core.entity.annotation.JmixId;
 import io.jmix.core.metamodel.annotation.JmixEntity;
 import jakarta.persistence.Column;
@@ -44,6 +45,16 @@ class AddressWithoutId {
 @JmixEntity
 class DtoWithoutId { // expect: JmixEntityIdMissing
     private String name;
+}
+
+// The id that the hint of the entities without one names
+@JmixEntity
+@Entity
+class OwnIdEntity {
+    @JmixGeneratedValue
+    @Id
+    @Column(name = "ID", nullable = false)
+    private UUID id;
 }
 
 @JmixEntity

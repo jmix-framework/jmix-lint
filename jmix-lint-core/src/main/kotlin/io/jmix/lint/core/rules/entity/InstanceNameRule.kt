@@ -9,6 +9,7 @@ import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.bytecode.ProjectClasses
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.Jmix
+import io.jmix.lint.core.jmix.allAttributes
 import io.jmix.lint.core.jmix.isJmixEntity
 import io.jmix.lint.core.jmix.isJpaEntity
 import io.jmix.lint.core.jmix.isMappedSuperclass
@@ -37,7 +38,23 @@ class InstanceNameRule : Rule {
                 val needsInstanceName = replaced.isJpaEntity || (replaced.isJmixEntity && !replaced.isMappedSuperclass)
                 needsInstanceName && !hasInstanceName(classes, entity) && !hasInstanceName(classes, replaced)
             }
-            .map { finding("Missing InstanceName annotation", context.locate(it), it.displayName) }
+            .map { finding("Missing InstanceName annotation", context.locate(it), it.displayName, hint = hint(classes, it)) }
+    }
+
+    /** The String attributes that may name an instance, those named so first. */
+    private fun hint(classes: ProjectClasses, entity: ClassInfo): String {
+        val candidates = classes.allAttributes(entity)
+            .filter { it.typeName == "java.lang.String" && !it.isId }
+            .map { it.name }
+            .distinct()
+            .sortedBy { name -> NAMING.indexOf(name).let { if (it < 0) NAMING.size else it } }
+        val annotate = "Annotate the attribute that names an instance with @InstanceName, or a method with " +
+            "@InstanceName and @DependsOnProperties."
+        return if (candidates.isEmpty()) annotate else "$annotate String attributes: ${candidates.take(5).joinToString(", ") { "`$it`" }}."
+    }
+
+    private companion object {
+        val NAMING = listOf("name", "title", "code", "number", "caption", "label", "email", "login", "username")
     }
 
     private fun hasInstanceName(classes: ProjectClasses, entity: ClassInfo): Boolean =

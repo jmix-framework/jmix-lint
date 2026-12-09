@@ -17,6 +17,8 @@ import io.jmix.lint.core.rules.xml.MalformedXmlRule
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
 
 class ResourceRulesTest {
 
@@ -24,7 +26,14 @@ class ResourceRulesTest {
     fun `duplicated menu items`() {
         val messages = assertMatchesExpectations(DuplicatedMenuItemRule(), "menu").map { it.message }.toSet()
 
-        assertEquals(setOf("Menu already contains menu item Order.list", "Menu already contains menu item customers"), messages)
+        assertEquals(
+            setOf(
+                "Menu already contains menu item Order.list",
+                "Menu already contains menu item customers",
+                "Menu already contains menu item reports",
+            ),
+            messages,
+        )
     }
 
     @Test
@@ -117,6 +126,34 @@ class ResourceRulesTest {
         val messages = assertMatchesExpectations(AttributeNotExistsInFetchPlanRule(), "planattrs").map { it.message }.toSet()
 
         assertEquals(setOf("This attribute is not included into the fetch plan"), messages)
+    }
+
+    @Test
+    fun `fetch plans of add-ons on the classpath`(@TempDir dir: Path) {
+        val addon = mapOf(
+            "io/jmix/lintaddon/module.properties" to "jmix.core.fetch-plans-config = io/jmix/lintaddon/fetch-plans.xml\n",
+            "io/jmix/lintaddon/fetch-plans.xml" to """
+                <fetchPlans xmlns="http://jmix.io/schema/core/fetch-plans">
+                    <fetchPlan entity="px_Customer" name="customer-addon" extends="_instance_name">
+                        <property name="email"/>
+                        <property name="group" fetchPlan="group-addon"/>
+                    </fetchPlan>
+                    <fetchPlan class="io.jmix.lint.fixtures.planaddonlib.PxGroup" name="group-addon" extends="_instance_name"/>
+                </fetchPlans>
+            """.trimIndent(),
+        )
+
+        val findings = RuleFixtures.assertMatchesExpectationsOnClasspath(
+            AttributeNotExistsInFetchPlanRule(), "planaddon", emptyList(), listOf("planaddonlib"), dir, libraryFiles = addon,
+        )
+
+        assertEquals(
+            "`customer-addon` is a fetch plan of an add-on or of another module: give the data container `customerDc` an " +
+                "inline `<fetchPlan extends=\"customer-addon\">` with `phone` instead of the `fetchPlan` attribute.",
+            findings.single { it.location?.line == 29 }.hint,
+        )
+        // Without the add-on its fetch plans aren't known, and nothing loaded through them is reported
+        assertTrue(RuleFixtures.run(AttributeNotExistsInFetchPlanRule(), "planaddon").isEmpty())
     }
 
     @Test

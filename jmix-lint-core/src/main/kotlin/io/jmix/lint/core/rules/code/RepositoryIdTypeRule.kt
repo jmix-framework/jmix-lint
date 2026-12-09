@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.Jmix
@@ -19,6 +20,7 @@ class RepositoryIdTypeRule : Rule {
         name = "Data repository ID type does not match entity ID type",
         description = "Reports data repositories whose identifier type argument differs from the type of the " +
             "entity's ID attribute, e.g. JmixDataRepository<Customer, String> for an entity with a UUID id.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {

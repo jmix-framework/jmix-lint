@@ -5,6 +5,7 @@ import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.FlowUi
 import io.jmix.lint.core.jmix.PolicyAnnotation
@@ -36,6 +37,7 @@ class DesignTimeRoleAbsentScreenRule : Rule {
         name = "Role policy refers to a missing view",
         description = "Reports @MenuPolicy and @ViewPolicy of a resource role that name a menu item or a view that " +
             "the module, the modules it depends on and its add-ons don't have.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {

@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.resource.XmlElement
 import io.jmix.lint.core.rules.fetchplan.FetchPlanConfigs.FETCH_PLAN
@@ -17,6 +18,7 @@ class DuplicateFetchPlanPropertyRule : Rule {
         name = "Duplicate fetch plan property",
         description = "Reports properties declared more than once in the same fetch plan or nested property of a " +
             "fetch plan configuration file.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> =

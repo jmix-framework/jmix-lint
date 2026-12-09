@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.resource.XmlElement
 
@@ -14,6 +15,7 @@ class DuplicatedMenuItemRule : Rule {
         name = "Duplicated menu item",
         description = "Reports menu items that appear more than once in a menu configuration: the same id, the " +
             "same view, or the same bean method.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> =
@@ -24,15 +26,29 @@ class DuplicatedMenuItemRule : Rule {
                 .groupBy({ it.first }, { it.second })
                 .filterValues { it.size > 1 }
                 .flatMap { (identifier, items) ->
+                    val merged = items.all { it.name == MENU } && items.map(::idPath).distinct().size == 1
                     items.map { item ->
+                        val others = items.filter { it !== item }.joinToString(", ") { it.line.toString() }
                         finding(
                             "Menu already contains menu item $identifier",
                             context.locate(document.file, item, PROBLEM_ATTRIBUTES.firstOrNull(item::hasAttribute)),
                             "${document.file.resourcePath}#$identifier",
+                            // Jmix merges menus with one path of ids; the menu component rejects other items with
+                            // one id: "Menu item with id ... already exists", when the main view opens
+                            if (merged) Severity.WARNING else Severity.ERROR,
+                            if (merged) {
+                                "Jmix merges it with the menu at line $others: declare its items in one of them."
+                            } else {
+                                "Also at line $others. An item's id is its `id`, else its `view`, else `bean#beanMethod`."
+                            },
                         )
                     }
                 }
         }
+
+    /** The ids of the menus around the element, as Jmix merges menus by them (`MenuConfig.getItemIdPath`). */
+    private fun idPath(element: XmlElement): List<String?> =
+        generateSequence(element.parent) { it.parent }.filter { it.name == MENU }.map { it.attribute("id") }.toList()
 
     /** What Studio identifies an item by. Items without an identifier aren't compared. */
     private fun identifier(item: XmlElement): String? {
@@ -43,7 +59,8 @@ class DuplicatedMenuItemRule : Rule {
     }
 
     private companion object {
-        val ITEM_ELEMENTS = setOf("menu", "item")
+        const val MENU = "menu"
+        val ITEM_ELEMENTS = setOf(MENU, "item")
         val PROBLEM_ATTRIBUTES = listOf("id", "view", "class", "bean", "beanMethod")
     }
 }

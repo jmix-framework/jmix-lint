@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 
 class MenuItemIconRule : Rule {
@@ -13,6 +14,7 @@ class MenuItemIconRule : Rule {
         name = "Menu item icon",
         description = "Reports an <icon> element of a menu item that doesn't have exactly one child icon, or whose " +
             "child icon has an empty icon attribute.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> =
@@ -28,10 +30,12 @@ class MenuItemIconRule : Rule {
                             context.locate(document.file, icon),
                             target,
                         )
+                        // Jmix loads no icon then; an <icon> without one child throws
                         child.hasAttribute(ICON) && child.attribute(ICON).isNullOrBlank() -> finding(
                             "Icon attribute can not be empty",
                             context.locate(document.file, child, ICON),
                             target,
+                            Severity.WARNING,
                         )
                         else -> null
                     }

@@ -17,6 +17,14 @@ class NamelessEntity { // expect: JmixInstanceName
 
     @Column(name = "CODE")
     private String code;
+
+    // Listed after code: name first
+    @Column(name = "NAME")
+    private String name;
+
+    // Not a String: not listed
+    @Column(name = "AMOUNT")
+    private Integer amount;
 }
 
 @JmixEntity

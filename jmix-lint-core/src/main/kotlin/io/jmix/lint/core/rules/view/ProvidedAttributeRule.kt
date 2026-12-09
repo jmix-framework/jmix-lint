@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 
 /**
@@ -20,6 +21,7 @@ class ProvidedAttributeRule : Rule {
         name = "Incorrect \"provided\" attribute of data containers and loaders",
         description = "Reports provided=\"true\" on a data container or loader in a Flow UI view or main " +
             "view descriptor: only a fragment's data components can be provided.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> =

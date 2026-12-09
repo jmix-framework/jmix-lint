@@ -31,7 +31,13 @@ class OrderCopyView extends View<Span> { // expect: JmixFlowViewController
 
 @Route("customers")
 @ViewController("Customer.list")
-class CustomerListView extends View<Span> {
+class CustomerListView extends View<Span> { // expect: JmixFlowViewController
+}
+
+// Replaces the view, as an application replaces a view of an add-on: the same id and route
+@Route("customers")
+@ViewController("Customer.list")
+class CustomerListViewReplacement extends CustomerListView { // expect: JmixFlowViewController
 }
 
 @Route("no-controller-annotation")

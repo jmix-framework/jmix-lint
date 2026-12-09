@@ -11,7 +11,18 @@ import java.nio.file.Path
  * module (see [io.jmix.lint.core.bytecode.ClasspathIndex.IndexedClass]). [entry] is the classpath entry, null for
  * the module's own.
  */
-class ScopeClass(val info: ClassInfo, val isOwn: Boolean, val inProjectModule: Boolean, val entry: Path?, val module: String? = null)
+class ScopeClass(val info: ClassInfo, val isOwn: Boolean, val inProjectModule: Boolean, val entry: Path?, val module: String? = null) {
+
+    /** The class and where it comes from, for hints: `com.company.Customer` (module `:core`), (`addon.jar`). */
+    val described: String
+        get() = "`${info.displayName}`" + when {
+            isOwn -> ""
+            // Gradle names a module "project :core"
+            module != null -> " (module `${module.removePrefix("project ")}`)"
+            entry != null -> " (`${entry.fileName}`)"
+            else -> ""
+        }
+}
 
 /**
  * The classes annotated with [annotation] in the module and on its compile classpath, the module's own first, then

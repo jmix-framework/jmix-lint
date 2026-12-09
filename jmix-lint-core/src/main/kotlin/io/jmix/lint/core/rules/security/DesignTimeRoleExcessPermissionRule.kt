@@ -22,7 +22,7 @@ class DesignTimeRoleExcessPermissionRule : Rule {
         description = "Reports a policy annotation of a resource role that lists \"*\" together with other " +
             "values: @MenuPolicy, @ViewPolicy, @SpecificPolicy and " +
             "@EntityAttributePolicy attributes.",
-        defaultSeverity = Severity.WARNING,
+        defaultSeverity = Severity.INFO,
     )
 
     override fun check(context: LintContext): List<Finding> =

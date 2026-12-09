@@ -20,8 +20,8 @@ Source: the inspection registrations in the Studio repo (`jmix-studio.xml`, `jmi
 
 - **ID** is the Studio short name. jmix-lint uses it as the rule ID.
 - **Migration** starts with the effort and the inputs the rule needs.
-- Where Studio reports at `ERROR` level, the table says so. jmix-lint still ships every new rule as
-  `WARNING` first (DESIGN.md, "Running with `check`").
+- Severities are jmix-lint's own, by what a finding does at runtime (DESIGN.md, "Severity"), not Studio's
+  levels.
 
 Effort:
 

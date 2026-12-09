@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<fetchPlans xmlns="http://jmix.io/schema/core/fetch-plans">
+    <!-- Redefines the add-on's fetch plan, as Jmix deploys a fetch plan that extends its own name -->
+    <fetchPlan class="io.jmix.lint.fixtures.planaddonlib.PxGroup" name="group-addon" extends="group-addon">
+        <property name="rank"/>
+    </fetchPlan>
+</fetchPlans>

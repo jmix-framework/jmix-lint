@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.Security
 import io.jmix.lint.core.jmix.isResourceRole
@@ -38,6 +39,7 @@ class DesignTimeRoleDuplicatedCodeRule : DesignTimeRoleDuplicatedAttributeRule("
         name = "Duplicated resource role code",
         description = "Reports a resource role whose code another resource role of the module, the modules it " +
             "depends on or its add-ons also has.",
+        defaultSeverity = Severity.ERROR,
     )
 }
 
@@ -47,5 +49,6 @@ class DesignTimeRoleDuplicatedNameRule : DesignTimeRoleDuplicatedAttributeRule("
         name = "Duplicated resource role name",
         description = "Reports a resource role whose name another resource role of the module, the modules it " +
             "depends on or its add-ons also has.",
+        defaultSeverity = Severity.WARNING,
     )
 }

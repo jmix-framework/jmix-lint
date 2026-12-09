@@ -30,7 +30,7 @@ class JmixLintBaselineFunctionalTest {
             }
             """.trimIndent()
         )
-        writeMalformed("menu.xml")
+        writeMenuWithWarning("menu.xml")
     }
 
     @Test
@@ -39,23 +39,23 @@ class JmixLintBaselineFunctionalTest {
 
         assertTrue(baseline.output.contains("Jmix Lint baseline: 1 findings written to")) { baseline.output }
         val file = projectDir.resolve("jmix-lint-baseline.json").readText()
-        assertTrue(file.contains("\"ruleId\": \"JmixLintMalformedXml\""))
+        assertTrue(file.contains("\"ruleId\": \"JmixMenuItemIcon\""))
         assertTrue(file.contains("\"file\": \"src/main/resources/com/company/menu.xml\""))
 
         val clean = runner("jmixLint").build()
 
         // The baseline isn't an input of the analysis
         assertEquals(TaskOutcome.UP_TO_DATE, clean.task(":jmixLintAnalyze")?.outcome)
-        assertFalse(clean.output.contains("[JmixLintMalformedXml]")) { clean.output }
+        assertFalse(clean.output.contains("[JmixMenuItemIcon]")) { clean.output }
         assertTrue(clean.output.contains("0 errors, 0 warnings, 0 infos, 1 in baseline. Report: ")) { clean.output }
         val json = projectDir.resolve("build/reports/jmix-lint/jmix-lint.json").readText()
         assertTrue(json.contains("\"findings\": []"))
         assertTrue(json.contains("\"baselined\": 1,\n    \"fixed\": 0\n"))
-        assertTrue(json.contains("\"baselined\": [\n    {\n      \"module\": \":\",\n      \"ruleId\": \"JmixLintMalformedXml\""))
+        assertTrue(json.contains("\"baselined\": [\n    {\n      \"module\": \":\",\n      \"ruleId\": \"JmixMenuItemIcon\""))
         val sarif = projectDir.resolve("build/reports/jmix-lint/jmix-lint.sarif").readText()
         assertTrue(sarif.contains("\"baselineState\": \"unchanged\""))
 
-        writeMalformed("other-menu.xml")
+        writeMenuWithWarning("other-menu.xml")
         val failure = runner("jmixLint").buildAndFail()
 
         assertTrue(failure.output.contains("other-menu.xml:3:")) { failure.output }
@@ -89,7 +89,7 @@ class JmixLintBaselineFunctionalTest {
         val result = runner("jmixLint", "-PjmixLint.baseline=build/agent-baseline.json").build()
         assertTrue(result.output.contains("1 in baseline")) { result.output }
         // Without the property, the default file, which doesn't exist: no baseline
-        assertTrue(runner("jmixLint").buildAndFail().output.contains("[JmixLintMalformedXml]"))
+        assertTrue(runner("jmixLint").buildAndFail().output.contains("[JmixMenuItemIcon]"))
     }
 
     @Test
@@ -156,7 +156,7 @@ class JmixLintBaselineFunctionalTest {
         }
         coreDir.resolve("src/main/resources/com/company/menu.xml").apply {
             parentFile.mkdirs()
-            writeText(MALFORMED)
+            writeText(MENU_WITH_WARNING)
         }
 
         runner("jmixLintBaseline").build()
@@ -169,10 +169,10 @@ class JmixLintBaselineFunctionalTest {
         assertTrue(result.output.contains("1 in baseline")) { result.output }
     }
 
-    private fun writeMalformed(name: String) {
+    private fun writeMenuWithWarning(name: String) {
         projectDir.resolve("src/main/resources/com/company/$name").apply {
             parentFile.mkdirs()
-            writeText(MALFORMED)
+            writeText(MENU_WITH_WARNING)
         }
     }
 
@@ -183,7 +183,7 @@ class JmixLintBaselineFunctionalTest {
         .forwardOutput()
 
     private companion object {
-        /** A menu file with a tag that isn't closed: a finding that needs no library */
-        const val MALFORMED = "<menu-config>\n    <item id=\"customers\">\n</menu-config>\n"
+        /** A menu item with an empty icon: a warning that needs no library */
+        const val MENU_WITH_WARNING = "<menu-config xmlns=\"http://jmix.io/schema/flowui/menu\">\n    <item id=\"customers\">\n        <icon><svgIcon icon=\"\"/></icon>\n    </item>\n</menu-config>\n"
     }
 }

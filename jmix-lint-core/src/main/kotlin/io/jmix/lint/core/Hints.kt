@@ -1,7 +1,10 @@
 package io.jmix.lint.core
 
-/** What a rule reports: a message, as Studio's inspection gives it, and a hint ([Finding.hint]). */
-internal data class Problem(val message: String, val hint: String? = null)
+/**
+ * What a rule reports: a message, as Studio's inspection gives it, a hint ([Finding.hint]) and a severity, when it
+ * isn't the rule's default one.
+ */
+internal data class Problem(val message: String, val hint: String? = null, val severity: Severity? = null)
 
 /**
  * Builds the hints of findings ([Finding.hint]): what a fix needs that Studio's message doesn't say, such as the

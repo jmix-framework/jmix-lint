@@ -27,7 +27,7 @@ class DesignTimeReportsRule : Rule {
             "depends on or its add-ons has, one root @BandDef declared first, band names " +
             "and parents, streaming bands, at least one @TemplateDef with unique codes and one default, unique " +
             "input parameter aliases, and public, non-abstract delegate methods without parameters.",
-        defaultSeverity = Severity.WARNING,
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> {

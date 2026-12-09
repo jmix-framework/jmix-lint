@@ -18,7 +18,7 @@ class DesignTimeRoleEntityAttributePolicyRule : Rule {
         name = "Invalid entity attribute policy in a resource role",
         description = "Reports an attribute that @EntityAttributePolicy annotations of a resource role give both " +
             "VIEW and MODIFY access for the same entity class.",
-        defaultSeverity = Severity.WARNING,
+        defaultSeverity = Severity.INFO,
     )
 
     override fun check(context: LintContext): List<Finding> =
@@ -35,6 +35,7 @@ class DesignTimeRoleEntityAttributePolicyRule : Rule {
                         "Attribute $attribute cannot be VIEW and MODIFY at the same time.",
                         context.locateAnnotation(anchor.method, anchor.typeName, anchor.index),
                         "${role.displayName}@$entityClass.$attribute",
+                        hint = "MODIFY includes VIEW: remove `$attribute` from the VIEW policy.",
                     )
                 }
             }

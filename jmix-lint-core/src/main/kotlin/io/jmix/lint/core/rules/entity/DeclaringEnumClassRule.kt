@@ -5,6 +5,7 @@ import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
 import io.jmix.lint.core.Severity
+import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.Jmix
 import io.jmix.lint.core.jmix.Jpa
@@ -22,6 +23,17 @@ class DeclaringEnumClassRule : Rule {
         defaultSeverity = Severity.WARNING,
     )
 
+    /** The field and its accessors as Jmix Studio generates them for an enum attribute. */
+    private fun hint(fieldName: String, enumClass: ClassInfo, idType: String?): String {
+        val enumName = enumClass.simpleName
+        val property = fieldName.replaceFirstChar(Char::uppercaseChar)
+        val type = idType?.substringAfterLast('.') ?: "String"
+        val fromId = enumClass.methods.any { it.name == "fromId" && it.isStatic }
+        return "Declare the field as `$type $fieldName`, and convert it in the accessors: `$enumName get$property()` " +
+            (if (fromId) "returns `$enumName.fromId($fieldName)`" else "converts the id to the constant") +
+            ", `set$property($enumName $fieldName)` stores `$fieldName == null ? null : $fieldName.getId()`."
+    }
+
     override fun check(context: LintContext): List<Finding> {
         val classes = context.classes
         return classes.projectClasses
@@ -35,7 +47,7 @@ class DeclaringEnumClassRule : Rule {
                 val idType = enumClass.interfaceTypeArguments(Jmix.ENUM_CLASS).firstOrNull()
                 val message = "Persistent enum attributes inherited from EnumClass must be declared using identifier type" +
                     (idType?.let { " ($it)" } ?: "")
-                finding(message, context.locate(field), field.displayName)
+                finding(message, context.locate(field), field.displayName, hint = hint(field.name, enumClass, idType))
             }
     }
 }

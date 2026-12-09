@@ -2,18 +2,37 @@ package io.jmix.lint.core.rules
 
 import io.jmix.lint.core.Finding
 import io.jmix.lint.core.Rule
+import io.jmix.lint.core.rules.code.ExperimentalElementUsageRule
 import io.jmix.lint.core.rules.code.IncorrectCreateEntityRule
+import io.jmix.lint.core.rules.code.InternalElementUsageRule
+import io.jmix.lint.core.rules.entity.DeclaringEnumClassRule
+import io.jmix.lint.core.rules.entity.DuplicatedVersionAnnotationRule
+import io.jmix.lint.core.rules.entity.EntityColumnNameRule
+import io.jmix.lint.core.rules.entity.EntityFieldWithoutAnnotationRule
+import io.jmix.lint.core.rules.entity.EntityIdMissingRule
+import io.jmix.lint.core.rules.entity.FetchEntityAttributeRule
 import io.jmix.lint.core.rules.entity.IndexOfMissingColumnRule
+import io.jmix.lint.core.rules.entity.InstanceNameRule
+import io.jmix.lint.core.rules.entity.LombokDataRule
+import io.jmix.lint.core.rules.entity.MandatoryAttributeUnlinkPolicyRule
+import io.jmix.lint.core.rules.entity.ReservedEntityAnnotationNameRule
+import io.jmix.lint.core.rules.entity.UniqueEntityNameRule
+import io.jmix.lint.core.rules.entity.UniqueTableNameRule
 import io.jmix.lint.core.rules.entity.UnknownPropertyDatatypeRule
 import io.jmix.lint.core.rules.fetchplan.AttributeNotExistsInFetchPlanRule
+import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanNameRule
+import io.jmix.lint.core.rules.menu.DuplicatedMenuItemRule
 import io.jmix.lint.core.rules.messages.DataModelLocalizedMessageMissingRule
 import io.jmix.lint.core.rules.security.DesignTimeRoleAbsentScreenRule
+import io.jmix.lint.core.rules.security.DesignTimeRoleEntityAttributePolicyRule
+import io.jmix.lint.core.rules.security.DesignTimeRoleScreenPolicyRule
 import io.jmix.lint.core.rules.view.IncorrectCreateUiComponentRule
 import io.jmix.lint.core.rules.view.InvalidEventHandlerRule
 import io.jmix.lint.core.rules.view.InvalidInstalledDelegateRule
 import io.jmix.lint.core.rules.view.PropertyFilterOperationRule
 import io.jmix.lint.core.rules.view.ScreenControllerInjectsRule
 import io.jmix.lint.core.rules.view.UiControllerClassAnnotationsRule
+import io.jmix.lint.core.rules.view.ViewDescriptorRule
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -171,8 +190,140 @@ class RuleHintsTest {
 
         assertEquals("Valid datatype ids: `ca_percent`, `cpl_money`.", hints(UnknownPropertyDatatypeRule())["Datatype 'ca_unknown' not found"])
         val roles = hints(DesignTimeRoleAbsentScreenRule())
-        assertTrue(roles["Menu item ca_nothing does not exist."]!!.startsWith("Nearest of the 30 menu items: ")) { roles.toString() }
+        assertTrue(roles["Menu item ca_nothing does not exist."]!!.startsWith("Nearest of the 35 menu items: ")) { roles.toString() }
         assertTrue(roles["View ca_Missing.list does not exist."]!!.startsWith("Valid view ids: `CaInferredView`, ")) { roles.toString() }
+    }
+
+    @Test
+    fun `entities name the other element and the declaration to use`() {
+        val versions = targetHints(DuplicatedVersionAnnotationRule(), "version")
+        assertEquals("`io.jmix.lint.fixtures.version.TwoVersions#version` has @Version too: keep one of them.", versions["io.jmix.lint.fixtures.version.TwoVersions#secondVersion"])
+        assertEquals("`io.jmix.lint.fixtures.version.VersionedBase#version` has @Version too: keep one of them.", versions["io.jmix.lint.fixtures.version.VersionedChild#ownVersion"])
+
+        assertEquals(
+            "`caption` has this column too. Give one of them another column, or make it read-only with " +
+                "`insertable = false, updatable = false`.",
+            targetHints(EntityColumnNameRule(), "columnname")["io.jmix.lint.fixtures.columnname.Document#title"],
+        )
+
+        val reserved = targetHints(ReservedEntityAnnotationNameRule(), "reserved")
+        assertEquals("Use the prefix that other names of the module have: `IM_ORDER`.", reserved["io.jmix.lint.fixtures.reserved.OrderTable"])
+        assertEquals("Use the prefix that other names of the module have: `IM_USER`.", reserved["io.jmix.lint.fixtures.reserved.Customer"])
+        assertEquals("Use the prefix that other names of the module have: `im_Select`.", reserved["io.jmix.lint.fixtures.reserved.SelectEntity"])
+
+        val ids = targetHints(EntityIdMissingRule(), "idmissing")
+        assertEquals("Declare an id as `io.jmix.lint.fixtures.idmissing.DtoWithJmixId` does: `@JmixId UUID id`.", ids["io.jmix.lint.fixtures.idmissing.DtoWithoutId"])
+        // The entity of the same kind nearest to it
+        assertEquals(
+            "Declare an id as `io.jmix.lint.fixtures.idmissing.OwnIdEntity` does: `@JmixGeneratedValue @Id @Column(name = \"ID\") UUID id`.",
+            ids["io.jmix.lint.fixtures.idmissing.NoIdEntity"],
+        )
+
+        val fetch = targetHints(FetchEntityAttributeRule(), "fetch")
+        assertEquals("Remove `fetch = FetchType.LAZY`.", fetch["io.jmix.lint.fixtures.fetch.FetchOrder#note"])
+        assertEquals(
+            "Declare `@ManyToOne(fetch = FetchType.LAZY)` and load the reference with a fetch plan that includes it.",
+            fetch["io.jmix.lint.fixtures.fetch.FetchOrder#customer"],
+        )
+
+        assertTrue(targetHints(LombokDataRule(), "lombok").values.single()!!.startsWith("Use @Getter and @Setter instead."))
+        assertTrue(
+            targetHints(DeclaringEnumClassRule(), "enumclass")["io.jmix.lint.fixtures.enumclass.EnumOrder#status"]!!
+                .startsWith("Declare the field as `String status`, and convert it in the accessors: `OrderStatus getStatus()`")
+        )
+
+        val fields = targetHints(EntityFieldWithoutAnnotationRule(), "fieldannotation")
+        assertEquals(
+            "Add `@Column(name = \"VALIDATED_ONLY\")` to store it, or JPA's `@Transient` if it must not be stored.",
+            fields["io.jmix.lint.fixtures.fieldannotation.PlainFieldEntity#validatedOnly"],
+        )
+
+        assertTrue(
+            targetHints(InstanceNameRule(), "instancename")["io.jmix.lint.fixtures.instancename.NamelessEntity"]!!.endsWith("String attributes: `name`, `code`.")
+        )
+        assertEquals(
+            "Use DeletePolicy.DENY to keep the referenced entity while it is referred to, or DeletePolicy.CASCADE to delete the " +
+                "referring ones with it; or make the reference optional.",
+            targetHints(MandatoryAttributeUnlinkPolicyRule(), "unlink")["io.jmix.lint.fixtures.unlink.UnlinkOrder#customer"],
+        )
+    }
+
+    @Test
+    fun `entity and table names name the other entity and where it comes from`() {
+        fun hints(rule: Rule) =
+            RuleFixtures.assertMatchesExpectationsOnClasspath(rule, "cpapp", listOf("cpmodule", "cpweb"), listOf("cplib"), tempDir)
+                .associate { it.target to it.hint }
+
+        val names = hints(UniqueEntityNameRule())
+        assertEquals("`io.jmix.lint.fixtures.cpapp.CaKtProduct` has the name `cpl_Product` too.", names["io.jmix.lint.fixtures.cpapp.CaProduct@JmixEntity:cpl_Product"])
+        assertTrue(names["io.jmix.lint.fixtures.cpapp.CaOrder@Entity:cpm_Order"]!!.startsWith("`io.jmix.lint.fixtures.cpmodule.CmOrder` (module `")) { names.toString() }
+        val tables = hints(UniqueTableNameRule())
+        assertEquals(
+            "`io.jmix.lint.fixtures.cplib.ClProduct` (`library.jar`) is mapped to the table `CPL_PRODUCT` too.",
+            tables["io.jmix.lint.fixtures.cpapp.CaProduct@Table"],
+        )
+        // The other entity's spelling of the table
+        assertEquals(
+            "`io.jmix.lint.fixtures.cpapp.CaKtProduct` is mapped to the table `CPM_ORDER` too.",
+            tables["io.jmix.lint.fixtures.cpapp.CaLowerOrder@Table"],
+        )
+    }
+
+    @Test
+    fun `configuration files name the other element`() {
+        val fetchPlans = targetHints(DuplicateFetchPlanNameRule(), "fetchplans")
+        assertEquals(
+            "Jmix ignores this one and uses the fetch plan at line 3: merge them, or rename this one.",
+            fetchPlans["io/jmix/lint/fixtures/fetchplans/fetch-plans.xml#customer-full@13"],
+        )
+        assertEquals("Jmix uses this one and ignores the fetch plan at line 13.", fetchPlans["io/jmix/lint/fixtures/fetchplans/fetch-plans.xml#customer-full@3"])
+
+        val menu = RuleFixtures.run(DuplicatedMenuItemRule(), "menu").map { it.hint }
+        assertTrue("Also at line 8. An item's id is its `id`, else its `view`, else `bean#beanMethod`." in menu) { menu.toString() }
+        assertTrue("Jmix merges it with the menu at line 40: declare its items in one of them." in menu) { menu.toString() }
+    }
+
+    @Test
+    fun `roles and API usages name what to change`() {
+        assertEquals(
+            "Add `\"rl_Order.list\"` to `viewIds` of @ViewPolicy, or the menu item is hidden from users of the role.",
+            targetHints(DesignTimeRoleScreenPolicyRule(), "roles")["io.jmix.lint.fixtures.roles.MenuRole@menu:rl_orders"],
+        )
+        assertEquals(
+            "MODIFY includes VIEW: remove `name` from the VIEW policy.",
+            targetHints(DesignTimeRoleEntityAttributePolicyRule(), "roles")["io.jmix.lint.fixtures.roles.SalesRole@io.jmix.lint.fixtures.roles.RoleCustomer.name"],
+        )
+
+        val internal = targetHints(InternalElementUsageRule(frameworkPackage = "io.jmix.core"), "apiusage")
+        assertEquals("`io.jmix.lint.fixtures.apiusage.api.InternalMarker` is marked @Internal.", internal["io.jmix.lint.fixtures.apiusage.Usages@class:io.jmix.lint.fixtures.apiusage.api.InternalMarker"])
+        assertEquals(
+            "`io.jmix.lint.fixtures.apiusage.impl.ImplHelper` is in the package `io.jmix.lint.fixtures.apiusage.impl`, which is marked @Internal.",
+            internal["io.jmix.lint.fixtures.apiusage.Usages@helper:io.jmix.lint.fixtures.apiusage.impl.ImplHelper"],
+        )
+        assertEquals(
+            "`io.jmix.lint.fixtures.apiusage.api.ExperimentalService` is marked @Experimental.",
+            targetHints(ExperimentalElementUsageRule(frameworkPackage = "io.jmix.core"), "apiusage")["io.jmix.lint.fixtures.apiusage.Usages@experimental:io.jmix.lint.fixtures.apiusage.api.ExperimentalService"],
+        )
+    }
+
+    @Test
+    fun `views name the events of the target, the other element and the fetch plan to change`() {
+        assertEquals(
+            "Valid events of `io.jmix.flowui.kit.component.button.JmixButton`: `com.vaadin.flow.component.ClickEvent`.",
+            hints(InvalidEventHandlerRule(), "flowevents")["onUpdateStockButtonClickWrong"],
+        )
+
+        val descriptors = targetHints(ViewDescriptorRule(), "flowviews")
+        fun at(element: String) = descriptors["io/jmix/lint/fixtures/flowviews/$element"]
+        assertEquals("`<collection>` at line 4 has this id too.", at("fv-order-list-view.xml#ordersDc@12"))
+        assertTrue(at("fv-components-view.xml#genericFilter@34")!!.startsWith("Nearest of the 36 component ids: `nameFilter`, ")) { descriptors.toString() }
+        assertEquals("Add `customer` to the inline `fetchPlan` of the data container `orderDc`.", at("fv-order-detail-view.xml#customerDc@12"))
+        assertEquals("`_base` is a built-in fetch plan: give the data container `namedOrderDc` an inline `<fetchPlan extends=\"_base\">` with `lines` instead of the `fetchPlan` attribute.", at("fv-order-detail-view.xml#namedLinesDc@35"))
+        assertEquals("Give the data container `unplannedOrderDc` a fetch plan that includes `lines`.", at("fv-order-detail-view.xml#unplannedLinesDc@16"))
+        assertEquals(
+            "`<button>` in the descriptor this one extends has this id too.",
+            targetHints(ViewDescriptorRule(), "viewextends")["io/jmix/lint/fixtures/viewextends/ve-merge-view.xml#firstBtn@31"],
+        )
     }
 
     @Test
@@ -181,6 +332,10 @@ class RuleHintsTest {
 
         assertNull(returning.hint)
     }
+
+    /** The hints by the target. */
+    private fun targetHints(rule: Rule, fixture: String): Map<String?, String?> =
+        RuleFixtures.run(rule, fixture).associate { it.target to it.hint }
 
     /** The hints by the method or field name of the target. */
     private fun hints(rule: Rule, fixture: String): Map<String, String> =

@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.FlowUi
@@ -22,6 +23,7 @@ class UiControllerClassAnnotationsRule : Rule {
         name = "UI Controller class annotations problems",
         description = "Reports @EditedEntityContainer and @LookupComponent naming an id that isn't in the " +
             "view descriptor, or used outside a Flow UI view or fragment class.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> {
@@ -49,7 +51,8 @@ class UiControllerClassAnnotationsRule : Rule {
             findings += finding(notFound, location, target, hint = TargetHints.missingId(controllers, scope, id, kind))
         }
         if (!context.classes.isViewOrFragment(classInfo)) {
-            findings += finding("This annotation can be used only in Jmix UI controllers", location, target)
+            // Jmix reads these annotations of views and fragments only
+            findings += finding("This annotation can be used only in Jmix UI controllers", location, target, Severity.WARNING)
         }
         return findings
     }

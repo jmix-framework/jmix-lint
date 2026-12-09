@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.rules.fetchplan.FetchPlanConfigs.CLASS
 import io.jmix.lint.core.rules.fetchplan.FetchPlanConfigs.ENTITY
@@ -15,6 +16,7 @@ class FetchPlanClassAttributeRule : Rule {
         name = "Required \"class\" attribute of the fetch plan",
         description = "Reports a fetch plan in a fetch plan configuration file that has neither a class nor an " +
             "entity attribute.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> =

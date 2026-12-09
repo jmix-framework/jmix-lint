@@ -4,7 +4,9 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
+import io.jmix.lint.core.jmix.inferredViewId
 import io.jmix.lint.core.bytecode.GenericType
 import io.jmix.lint.core.jmix.FlowUi
 import io.jmix.lint.core.jmix.Vaadin
@@ -29,6 +31,7 @@ class ViewControllerRule : Rule {
         description = "Reports view controllers whose @Route value is already used by another view of the " +
             "module, the modules it depends on or its add-ons, and fragment controllers whose content type isn't " +
             "the component of the descriptor's content.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> = duplicatedRoutes(context) + fragmentContentTypes(context)
@@ -46,10 +49,14 @@ class ViewControllerRule : Rule {
             .flatMap { (route, controllers) ->
                 controllers.filter { it.isOwn }.map { controller ->
                     val other = controllers.first { it.info.name != controller.info.name }
+                    // Jmix registers the route of one of them: the other view can't be navigated to. A view with the
+                    // id of the other replaces it, as an application replaces a view of an add-on.
+                    val replaces = controller.info.inferredViewId != null && controller.info.inferredViewId == other.info.inferredViewId
                     finding(
                         "Duplicated @Route value \"$route\". See ${other.info.displayName}",
                         context.locate(controller.info),
                         controller.info.displayName,
+                        if (replaces) Severity.WARNING else Severity.ERROR,
                     )
                 }
             }

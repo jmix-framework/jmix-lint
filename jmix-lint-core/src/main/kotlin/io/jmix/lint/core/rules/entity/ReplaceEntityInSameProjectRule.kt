@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.Jmix
 import io.jmix.lint.core.jmix.Spring
@@ -25,6 +26,7 @@ class ReplaceEntityInSameProjectRule : Rule {
         description = "Reports @ReplaceEntity naming an entity of an application module of the project (the module " +
             "itself or a module of the build it depends on, with a @SpringBootApplication class); it is meant for " +
             "add-on entities.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {

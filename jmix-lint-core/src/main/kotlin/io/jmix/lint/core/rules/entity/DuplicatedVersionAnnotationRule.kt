@@ -28,10 +28,17 @@ class DuplicatedVersionAnnotationRule : Rule {
                 val own = entity.members.filter { it.hasAnnotation(*Jpa.VERSION) }
                 val all = context.classes.allMembers(entity).filter { it.hasAnnotation(*Jpa.VERSION) }
                 when {
-                    own.size > 1 -> own.drop(1)
-                    all.size > 1 && own.isNotEmpty() -> own.take(1)
+                    own.size > 1 -> own.drop(1).map { it to own.first() }
+                    all.size > 1 && own.isNotEmpty() -> listOf(own.first() to all.first { it !in own })
                     else -> emptyList()
                 }
             }
-            .map { finding("Entity can have only one @Version annotation", context.locate(it), it.displayName) }
+            .map { (member, other) ->
+                finding(
+                    "Entity can have only one @Version annotation",
+                    context.locate(member),
+                    member.displayName,
+                    hint = "`${other.displayName}` has @Version too: keep one of them.",
+                )
+            }
 }

@@ -45,10 +45,12 @@ class DesignTimeRoleScreenPolicyRule : Rule {
                 val viewId = item.viewId ?: menuId
                 if (viewId in viewIds) return@mapNotNull null
                 val anchor = viewAnnotations.firstOrNull { it.method.declaringClass.name == role.name } ?: menuAnnotations.first()
+                // Jmix shows a menu item only if the user may open its view
                 finding(
                     "View $menuId contained in @MenuPolicy must be in @ViewPolicy.",
                     context.locateAnnotation(anchor.method, anchor.typeName, anchor.index),
                     "${role.displayName}@menu:$menuId",
+                    hint = "Add `\"$viewId\"` to `viewIds` of @ViewPolicy, or the menu item is hidden from users of the role.",
                 )
             }
         }

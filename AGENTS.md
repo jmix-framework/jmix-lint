@@ -67,8 +67,10 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
   the exact key or file), the finding gets a `hint` instead (`Problem`, `Hints.alternatives`,
   `TargetHints`); see "Hints" in the design doc. Don't change the message for that.
 - A rule must never fail the whole run. Report findings; let the engine record unexpected exceptions.
-- New rules start with `WARNING` severity; moving to `ERROR` happens in a later release (see "Running
-  with `check`" in the design doc). The same applies when a rule starts reporting more cases.
+- Severity says what the finding does at runtime (see "Severity" in the design doc): `ERROR` only where
+  Jmix's source shows that it throws, with a fixture; `WARNING` where the application works wrongly or that
+  isn't sure; `INFO` where nothing changes. A rule that checks several things passes `severity` per finding
+  (`Problem.severity`), and `RuleInfo.defaultSeverity` is the worst. `SeveritiesTest` lists every rule.
 - Every rule needs tests with **both Java and Kotlin** fixtures when it reads user code. Kotlin
   compiles differently (final methods, lambdas, inlined `forEach`, `object` fields), so check both.
 - Port only inspections that find Jmix-specific defects; generic Java style checks are out of scope.

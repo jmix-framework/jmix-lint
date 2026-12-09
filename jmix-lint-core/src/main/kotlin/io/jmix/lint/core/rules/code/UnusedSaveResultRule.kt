@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.MethodCall
 import io.jmix.lint.core.bytecode.ProjectClasses
 import io.jmix.lint.core.finding
@@ -17,6 +18,7 @@ class UnusedSaveResultRule : Rule {
         description = "Reports calls to DataManager.save() whose result is discarded. save() reloads the saved " +
             "entity and returns it; when the result isn't used, saveWithoutReload() avoids the reload. Not " +
             "reported for Jmix versions before 2.6, which don't have that method.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {

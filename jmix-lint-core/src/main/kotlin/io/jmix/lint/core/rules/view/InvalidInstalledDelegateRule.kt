@@ -6,6 +6,7 @@ import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Problem
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.bytecode.MethodInfo
 import io.jmix.lint.core.finding
@@ -37,6 +38,7 @@ class InvalidInstalledDelegateRule : Rule {
         description = "Reports @Install methods outside Flow UI views and fragments, those whose installation point " +
             "the target doesn't have or whose parameters don't fit the delegate, and those whose required target " +
             "the view descriptor doesn't have.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> {
@@ -46,7 +48,7 @@ class InvalidInstalledDelegateRule : Rule {
             classInfo.methods.flatMap { method ->
                 val annotation = method.annotation(FlowUi.INSTALL) ?: return@flatMap emptyList()
                 problems(context, controllers, handlers, classInfo, method, Installation(annotation))
-                    .map { finding(it.message, context.locate(method), method.displayName, hint = it.hint) }
+                    .map { finding(it.message, context.locate(method), method.displayName, it.severity ?: info.defaultSeverity, it.hint) }
             }
         }
     }
@@ -61,7 +63,8 @@ class InvalidInstalledDelegateRule : Rule {
     ): List<Problem> {
         val problems = mutableListOf<Problem>()
         if (!context.classes.isHandlerHolder(classInfo)) {
-            problems += Problem("Delegate can be installed only inside UI controller")
+            // Jmix looks for @Install methods in views and fragments only: this one is never installed
+            problems += Problem("Delegate can be installed only inside UI controller", severity = Severity.WARNING)
         }
         val scope = if (installation.isDescriptorBased) controllers.scope(classInfo) else null
         // Studio doesn't report what it can't look up: a target of a descriptor that isn't found, or extends one that isn't

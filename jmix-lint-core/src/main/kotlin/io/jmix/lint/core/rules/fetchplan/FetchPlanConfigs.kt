@@ -22,6 +22,15 @@ internal object FetchPlanConfigs {
 
     fun of(context: LintContext): List<XmlDocument> = context.resources.xmlDocuments(ROOT)
 
+    /**
+     * Root elements of the fetch plan configuration files of the add-ons and of the modules of the build that the
+     * module depends on, which name them in `jmix.core.fetch-plans-config` of their `module.properties`, as Jmix's
+     * `FetchPlanRepositoryImpl` reads them. The module's fetch plans may extend them; nothing is reported in them.
+     */
+    fun ofLibraries(context: LintContext): List<XmlElement> = context.moduleConfigs.files(CONFIG_PROPERTY, ROOT)
+
+    private const val CONFIG_PROPERTY = "jmix.core.fetch-plans-config"
+
     /** All `<fetchPlan>` elements of the file. */
     fun fetchPlans(document: XmlDocument): List<XmlElement> =
         (sequenceOf(document.root) + document.root.descendants()).filter { it.name == FETCH_PLAN }.toList()

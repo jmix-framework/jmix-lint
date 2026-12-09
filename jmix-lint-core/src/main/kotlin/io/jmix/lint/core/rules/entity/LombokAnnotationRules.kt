@@ -25,9 +25,12 @@ abstract class LombokEntityAnnotationRule(private val annotationName: String, pr
                 val outline = context.sources.outline(file)?.takeIf { it.language == SourceLanguage.JAVA } ?: return@mapNotNull null
                 val declaration = context.sources.declaration(entity) ?: return@mapNotNull null
                 val annotation = declaration.annotations.firstOrNull { outline.refersTo(it, annotationName) } ?: return@mapNotNull null
-                finding(message, context.locate(entity, annotation.line, annotation.column), entity.displayName)
+                finding(message, context.locate(entity, annotation.line, annotation.column), entity.displayName, hint = HINT)
             }
 }
+
+private const val HINT = "Use @Getter and @Setter instead. Jmix's entity enhancing adds equals() and hashCode() that " +
+    "compare instances by their id."
 
 class LombokDataRule : LombokEntityAnnotationRule(
     Lombok.DATA,

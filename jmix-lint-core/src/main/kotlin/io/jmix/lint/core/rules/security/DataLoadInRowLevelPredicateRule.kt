@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.bytecode.Instruction
 import io.jmix.lint.core.bytecode.MethodCall
@@ -25,6 +26,7 @@ class DataLoadInRowLevelPredicateRule : Rule {
         name = "Data load in row-level predicate policy",
         description = "Reports DataManager loads and JmixDataRepository reads inside @PredicateRowLevelPolicy " +
             "methods of row-level roles: the predicate runs for every row.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {

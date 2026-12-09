@@ -5,6 +5,7 @@ import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.COLLECTION_TYPES
@@ -34,6 +35,7 @@ class PropertyFilterOperationRule : Rule {
         name = "Non-appropriate operation type for the property",
         description = "Reports propertyFilter components in Flow UI descriptors whose operation doesn't fit the " +
             "type of the property.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> {

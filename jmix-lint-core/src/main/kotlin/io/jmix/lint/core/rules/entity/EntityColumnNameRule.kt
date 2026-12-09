@@ -21,7 +21,7 @@ class EntityColumnNameRule : Rule {
             "and read-only copies with insertable and updatable false aside), a writable column with the name of the entity's discriminator column, and a column name " +
             "longer than the database of the entity's data store accepts (jmixLint { dbNameLengths }, 63 by " +
             "default). Only names given in @Column(name) of the class's own fields are checked.",
-        defaultSeverity = Severity.WARNING,
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> =
@@ -43,19 +43,26 @@ class EntityColumnNameRule : Rule {
                 val limit = dataStore?.let(context::dbNameLengthLimit)
                 val fieldFindings = columns.flatMap { column ->
                     listOfNotNull(
+                        // EclipseLink: "Multiple writable mappings exist for the field", when the application starts
                         finding(
                             "Attribute with the column name ${column.name} not unique for class $className",
                             context.locate(column.field), column.field.displayName,
+                            Severity.ERROR,
+                            hint = "`" + columns.filter { it !== column && !it.isReadOnly && it.name == column.name }
+                                .joinToString("`, `") { it.field.name } + "` has this column too. Give one of them " +
+                                "another column, or make it read-only with `insertable = false, updatable = false`.",
                         ).takeIf {
                             !column.isReadOnly && (writableCounts[column.name] ?: 0) > 1 && column.name !in elementCollectionNames
                         },
                         finding(
                             "Attribute with the column name ${column.name} equals discriminator column name for class $className",
                             context.locate(column.field), column.field.displayName,
+                            Severity.WARNING,
                         ).takeIf { !column.isReadOnly && column.name == discriminatorName },
                         finding(
                             nameLengthMessage("column", column.name, limit ?: 0, dataStore.orEmpty()),
                             context.locate(column.field), column.field.displayName,
+                            Severity.WARNING,
                         ).takeIf { limit != null && column.name.length > limit },
                     )
                 }
@@ -67,6 +74,7 @@ class EntityColumnNameRule : Rule {
                         finding(
                             "Discriminator column name equals one or more attribute with the column name $name for class $className",
                             context.locateString(entity, name), "$className@discriminator",
+                            Severity.WARNING,
                         )
                     }
                 fieldFindings + listOfNotNull(discriminatorFinding)

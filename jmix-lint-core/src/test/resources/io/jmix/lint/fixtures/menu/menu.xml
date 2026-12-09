@@ -33,4 +33,11 @@
     <menu id="administration">
         <item id="customers" view="Customer.lookup"/> <!-- expect: JmixDuplicatedMenuItem -->
     </menu>
+    <!-- Jmix merges menus with one path of ids -->
+    <menu id="reports"> <!-- expect: JmixDuplicatedMenuItem -->
+        <item id="salesReport" view="SalesReport.view"/>
+    </menu>
+    <menu id="reports"> <!-- expect: JmixDuplicatedMenuItem -->
+        <item id="stockReport" view="StockReport.view"/>
+    </menu>
 </menu-config>

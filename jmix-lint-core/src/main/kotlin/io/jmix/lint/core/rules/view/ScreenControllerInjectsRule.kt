@@ -6,6 +6,7 @@ import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Problem
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.FieldInfo
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.FlowUi
@@ -54,6 +55,7 @@ class ScreenControllerInjectsRule : Rule {
         description = "Reports a component, action, data container or data loader injected into a Flow UI view or " +
             "fragment that its descriptor doesn't have or puts in a lazy tab, or into a field of a type that can't " +
             "hold it, and a MessageBundle injected with an annotation the Jmix version doesn't use for it.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> {
@@ -66,7 +68,7 @@ class ScreenControllerInjectsRule : Rule {
                 val scope = controllers.scope(controller) ?: return@flatMap emptyList()
                 controller.fields.mapNotNull { field ->
                     problem(context, controllers, library, scope, field) { messageBundleByViewComponent }?.let { problem ->
-                        finding(problem.message, context.locate(field), field.displayName, hint = problem.hint)
+                        finding(problem.message, context.locate(field), field.displayName, problem.severity ?: info.defaultSeverity, problem.hint)
                     }
                 }
             }
@@ -100,7 +102,7 @@ class ScreenControllerInjectsRule : Rule {
                 messageBundleByViewComponent() && autowired != null && viewComponent == null -> "$MESSAGE_BUNDLE_ANNOTATION@${FlowUi.VIEW_COMPONENT}"
                 !messageBundleByViewComponent() && autowired == null && viewComponent != null -> "$MESSAGE_BUNDLE_ANNOTATION@${Spring.AUTOWIRED}"
                 else -> null
-            }?.let { Problem(it) }
+            }?.let { Problem(it, severity = Severity.WARNING) }
         }
         // Jmix puts elements into @ViewComponent fields only: an @Autowired field of another class, such as
         // Notifications, is a Spring bean whatever its name

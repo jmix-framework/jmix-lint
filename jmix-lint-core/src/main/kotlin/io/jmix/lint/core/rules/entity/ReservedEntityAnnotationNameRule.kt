@@ -20,27 +20,43 @@ class ReservedEntityAnnotationNameRule : Rule {
         defaultSeverity = Severity.WARNING,
     )
 
-    override fun check(context: LintContext): List<Finding> =
-        context.classes.projectClasses.flatMap { entity ->
+    override fun check(context: LintContext): List<Finding> {
+        val tablePrefix by lazy { commonPrefix(context.classes.projectClasses.mapNotNull { it.annotation(*Jpa.TABLE)?.string("name") }) }
+        val entityPrefix by lazy { commonPrefix(context.classes.projectClasses.mapNotNull { it.annotation(*Jpa.ENTITY)?.string("name") }) }
+        return context.classes.projectClasses.flatMap { entity ->
             listOfNotNull(
-                problem(context, entity, Jpa.TABLE, ReservedWords.SQL) {
+                problem(context, entity, Jpa.TABLE, ReservedWords.SQL, { tablePrefix }, "_") {
                     "SQL reserved word \"$it\" cannot be used as a table name"
                 },
-                problem(context, entity, Jpa.ENTITY, ReservedWords.JPQL) {
+                problem(context, entity, Jpa.ENTITY, ReservedWords.JPQL, { entityPrefix }, "_") {
                     "JPQL reserved word \"$it\" cannot be used as an entity name"
                 },
             )
         }
+    }
+
+    /** The prefix most names have, as Studio prefixes them with the project's (`CRM_ORDER`, `crm_Order`). */
+    private fun commonPrefix(names: List<String>): String? =
+        names.filter { '_' in it }.map { it.substringBefore('_') }.filter { it.isNotEmpty() }
+            .groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
 
     private fun problem(
         context: LintContext,
         entity: ClassInfo,
         annotationNames: Array<String>,
         reserved: Set<String>,
+        prefix: () -> String?,
+        separator: String,
         message: (String) -> String,
     ): Finding? {
         val name = entity.annotation(*annotationNames)?.string("name") ?: return null
         if (name.uppercase() !in reserved) return null
-        return finding(message(name), context.locateString(entity, name), entity.displayName)
+        val hint = prefix()?.let {
+            // Table names are upper case, as Studio writes them
+            val prefixed = if (it == it.uppercase()) name.uppercase() else name
+            "Use the prefix that other names of the module have: `$it$separator$prefixed`."
+        }
+            ?: "Rename it, for example with a prefix, as Jmix Studio names tables and entities: `CRM_ORDER`, `crm_Order`."
+        return finding(message(name), context.locateString(entity, name), entity.displayName, hint = hint)
     }
 }

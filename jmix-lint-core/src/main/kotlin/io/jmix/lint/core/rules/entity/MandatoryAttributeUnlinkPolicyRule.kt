@@ -21,7 +21,7 @@ class MandatoryAttributeUnlinkPolicyRule : Rule {
         description = "Reports a mandatory to-one reference (@NotNull, nullable = false or optional = false) " +
             "with the UNLINK delete policy. Unlinking sets it to null, which violates the not-null " +
             "constraint of its column.",
-        defaultSeverity = Severity.WARNING,
+        defaultSeverity = Severity.ERROR,
     )
 
     /** In the order Studio reports them. */
@@ -38,7 +38,17 @@ class MandatoryAttributeUnlinkPolicyRule : Rule {
         context.classes.projectClasses
             .filter { it.isJmixEntity }
             .flatMap { it.members }
-            .flatMap { member -> problems(member).map { finding(it, context.locate(member), member.displayName) } }
+            .flatMap { member ->
+                problems(member).map { finding(it, context.locate(member), member.displayName, severity(member), HINT) }
+            }
+
+    /**
+     * [Severity.ERROR] when the mapping makes the column NOT NULL (`nullable = false`, `optional = false`): the
+     * database rejects the unlinking when the referenced entity is deleted. With only `@NotNull` the column may allow
+     * null.
+     */
+    private fun severity(member: MemberInfo): Severity =
+        if (mandatoryMarkers.drop(2).any { it.isPresentOn(member) }) Severity.ERROR else Severity.WARNING
 
     private fun problems(member: MemberInfo): List<String> {
         val unlinkAnnotations = listOf(Jmix.ON_DELETE, Jmix.ON_DELETE_INVERSE)
@@ -56,6 +66,11 @@ class MandatoryAttributeUnlinkPolicyRule : Rule {
     private fun isOwnedToOneReference(member: MemberInfo): Boolean {
         val relation = member.annotation(*Jpa.MANY_TO_ONE, *Jpa.ONE_TO_ONE) ?: return false
         return relation.string(Jpa.MAPPED_BY).isNullOrBlank()
+    }
+
+    private companion object {
+        const val HINT = "Use DeletePolicy.DENY to keep the referenced entity while it is referred to, or " +
+            "DeletePolicy.CASCADE to delete the referring ones with it; or make the reference optional."
     }
 
     private class Marker(private val annotation: String, private val attribute: String? = null) {

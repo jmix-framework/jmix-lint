@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.Jpa
 import io.jmix.lint.core.jmix.dataStoreName
@@ -25,6 +26,7 @@ class UniqueTableNameRule : Rule {
         name = "Entity table name not unique",
         description = "Reports a @Table name that another entity of the same data store, in the module, the " +
             "modules it depends on or its libraries, has as its table.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {
@@ -35,15 +37,16 @@ class UniqueTableNameRule : Rule {
             val annotation = entity.info.annotation(*Jpa.TABLE) ?: return@mapNotNull null
             val table = annotation.string(NAME)?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val dataStore = entity.info.dataStoreName
-            val duplicated = tables.any { (other, otherTable) ->
+            val (other, otherTable) = tables.firstOrNull { (other, otherTable) ->
                 other.name != entity.info.name && other.dataStoreName == dataStore && sameTable(table, otherTable) &&
                     !classes.extends(other, entity.info.name) && !classes.extends(entity.info, other.name)
-            }
-            if (!duplicated) return@mapNotNull null
+            } ?: return@mapNotNull null
+            val described = entities.first { it.info === other }.described
             finding(
                 "Entity with the same table name already exists",
                 context.locateAnnotation(entity.info, annotation.typeName, 0, NAME),
                 "${entity.info.displayName}@Table",
+                hint = "$described is mapped to the table `$otherTable` too.",
             )
         }
     }

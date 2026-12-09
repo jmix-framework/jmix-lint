@@ -33,7 +33,7 @@
                 <column property="id"/>
                 <column property="name"/>
                 <column property="email"/>
-                <column property="version"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+                <column property="version"/>
                 <column id="createdBy"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
                 <column property="group.title"/>
                 <column property="group.code"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
@@ -66,5 +66,16 @@
         <textField id="baseGroupCodeField" dataContainer="baseCustomersDc" property="group.code"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
         <textField id="keyField" dataContainer="keyedDc" property="id.region"/>
         <textField id="keyNameField" dataContainer="keyedDc" property="name"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+        <!-- Loaded whatever the fetch plan: the version (above), the soft-delete attributes, the generated UUID of an
+             entity whose id isn't a UUID -->
+        <textField id="groupDeletedDateField" dataContainer="customersDc" property="group.deletedDate"/>
+        <textField id="groupDeletedByField" dataContainer="customersDc" property="group.deletedBy"/>
+        <textField id="keyUuidField" dataContainer="keyedDc" property="uuid"/>
+        <!-- Not soft-deletable without @DeletedDate; the id is the UUID -->
+        <textField id="orderDeletedByField" dataContainer="customersDc" property="orders.deletedBy"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+        <textField id="tokenField" dataContainer="otherCustomersDc" property="token"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+        <!-- Under a reference, if the reference is loaded -->
+        <textField id="groupVersionField" dataContainer="customersDc" property="group.version"/>
+        <textField id="otherGroupVersionField" dataContainer="otherCustomersDc" property="group.version"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
     </layout>
 </view>

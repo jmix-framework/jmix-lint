@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.EntityAttribute
@@ -42,7 +43,9 @@ import io.jmix.lint.core.rules.view.ViewDescriptors
  * properties only), so what the getter reads can't be told. The path is reported when the fetch plan doesn't load it
  * (`includesPath`) and its last attribute is persistent, or isn't and loads none of the properties its
  * `@DependsOnProperties` names, which are paths from the entity that declares it; and for an attribute of a trait
- * (audit, soft delete, version...) of a referenced entity, when the fetch plan doesn't load that reference.
+ * (audit, soft delete, version...) of a referenced entity, when the fetch plan doesn't load that reference. What
+ * Jmix loads whatever the fetch plan, such as the version, counts as loaded, and so does a path through a fetch plan
+ * that isn't found, such as one of an add-on whose files aren't on the classpath ([EntityFetchPlans]).
  */
 class AttributeNotExistsInFetchPlanRule : Rule {
 
@@ -51,6 +54,7 @@ class AttributeNotExistsInFetchPlanRule : Rule {
         name = "Attribute is not included into the fetch plan",
         description = "Reports a property of a component or grid column bound to a data container that the " +
             "container's fetch plan doesn't load.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> {
@@ -140,25 +144,36 @@ class AttributeNotExistsInFetchPlanRule : Rule {
                     "This attribute is not included into the fetch plan",
                     context.locate(document.file, own, attribute),
                     "${document.file.resourcePath}#${own.attribute(ID) ?: own.name}@${own.line}",
+                    severity = severity(path, fetchPlan),
                     hint = fetchPlanHint(path, fetchPlan, planOwner),
                 )
             }
         }
 
         /**
-         * Which fetch plan to add the path to: the container's inline one, or the one its `fetchPlan` names. A built-in
-         * one (`_base`, `_local`, `_instance_name`) can't be changed: an inline one that extends it takes its place.
+         * [Severity.ERROR] when the first attribute of [path] that the fetch plan doesn't load is a local one: Jmix
+         * throws "Cannot get unfetched attribute" when it is read (`JmixEntityFetchGroup`). [Severity.WARNING] when it
+         * is a reference, which Jmix loads lazily, with a query for each instance. An attribute that isn't persistent
+         * is read through the attributes its `@DependsOnProperties` names, so it is as severe as the worst of them.
          */
-        private fun fetchPlanHint(path: List<String>, fetchPlan: EntityFetchPlans.FetchPlan, owner: PlanOwner): String {
-            val property = "`${path.joinToString(".")}`"
-            return when {
-                owner.inline -> "Add $property to the inline `fetchPlan` of the data container `${owner.containerId}`."
-                fetchPlan.builtIn ->
-                    "`${fetchPlan.name}` is a built-in fetch plan: give the data container `${owner.containerId}` an inline " +
-                        "`<fetchPlan extends=\"${fetchPlan.name}\">` with $property instead of the `fetchPlan` attribute."
-                else -> "Add $property to the fetch plan `${fetchPlan.name}` of the data container `${owner.containerId}`."
+        private fun severity(path: List<String>, fetchPlan: EntityFetchPlans.FetchPlan, depth: Int = 0): Severity {
+            val attributes = resolve(fetchPlan.entity, path) ?: return Severity.WARNING
+            val missing = path.indices.firstOrNull { !fetchPlans.includesPath(fetchPlan, path.take(it + 1)) } ?: return Severity.WARNING
+            val attribute = attributes[missing]
+            if (!attribute.isPersistent) {
+                val dependsOn = attribute.member.annotation(Jmix.DEPENDS_ON_PROPERTIES)?.strings(VALUE).orEmpty()
+                if (depth >= MAX_DEPENDS_ON_DEPTH) return Severity.WARNING
+                val worst = dependsOn.map { severity(path.take(missing) + it.split('.'), fetchPlan, depth + 1) }
+                return if (Severity.ERROR in worst) Severity.ERROR else Severity.WARNING
             }
+            var owner = fetchPlan.entity
+            for (name in path.take(missing)) owner = context.classes.propertyReferenceClass(owner, name) ?: owner
+            val referenced = context.classes.propertyReferenceClass(owner, path[missing])
+            return if (referenced != null && !referenced.isEmbeddable) Severity.WARNING else Severity.ERROR
         }
+
+        private fun fetchPlanHint(path: List<String>, fetchPlan: EntityFetchPlans.FetchPlan, owner: PlanOwner): String =
+            FetchPlanHints.addTo(path, fetchPlan, owner.containerId, owner.inline)
 
         /**
          * The attributes of the path: each property an attribute of the entity, or of the entity the one before refers
@@ -175,6 +190,9 @@ class AttributeNotExistsInFetchPlanRule : Rule {
     }
 
     private companion object {
+        /** How many `@DependsOnProperties` are followed from an attribute that isn't persistent. */
+        const val MAX_DEPENDS_ON_DEPTH = 3
+
         const val DATA_CONTAINER = "dataContainer"
         const val COLUMNS = "columns"
         const val ID = "id"

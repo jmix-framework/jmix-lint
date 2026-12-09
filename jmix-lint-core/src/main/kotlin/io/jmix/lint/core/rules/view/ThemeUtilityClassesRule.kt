@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ProjectClasses
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.FlowUi
@@ -15,6 +16,7 @@ class ThemeUtilityClassesRule : Rule {
         name = "Non-constant CSS class field in @ThemeUtilityClasses",
         description = "Reports string fields of a @ThemeUtilityClasses class that aren't public static final. " +
             "Studio reads CSS class names from constants only, so such a field is ignored in completion and the designer.",
+        defaultSeverity = Severity.INFO,
     )
 
     override fun check(context: LintContext): List<Finding> {

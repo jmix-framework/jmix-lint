@@ -4,6 +4,10 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
+import io.jmix.lint.core.Severity.ERROR
+import io.jmix.lint.core.Severity.INFO
+import io.jmix.lint.core.Severity.WARNING
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.EntityLookup
@@ -15,6 +19,7 @@ import io.jmix.lint.core.jmix.propertyReferenceClass
 import io.jmix.lint.core.resource.XmlDocument
 import io.jmix.lint.core.resource.XmlElement
 import io.jmix.lint.core.rules.fetchplan.EntityFetchPlans
+import io.jmix.lint.core.rules.fetchplan.FetchPlanHints
 import io.jmix.lint.core.rules.view.DescriptorElements.ID
 import io.jmix.lint.core.rules.view.DescriptorElements.ancestors
 import io.jmix.lint.core.rules.view.DescriptorElements.isFlowElement
@@ -75,6 +80,7 @@ class ViewDescriptorRule : Rule {
             "parameters bound to missing or wrong components, and children the UI kits don't allow a component, " +
             "in Flow UI descriptors. Number attributes, the data binding of form fields, icon sets and application " +
             "properties aren't checked.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> {
@@ -83,7 +89,7 @@ class ViewDescriptorRule : Rule {
         val fetchPlans = EntityFetchPlans(context, lookup)
         val structure = DescriptorStructure(ComponentLibrary(context), context.classes)
         return ViewDescriptors.of(context).flatMap { document ->
-            Check(context, document, controllers.controllers(document), fetchPlans, controllers.scope(document)).run() +
+            Check(context, document, controllers, fetchPlans, controllers.scope(document)).run() +
                 structureProblems(context, document, structure)
         }
     }
@@ -98,18 +104,25 @@ class ViewDescriptorRule : Rule {
                 message,
                 context.locate(document.file, element, null),
                 "${document.file.resourcePath}#${element.attribute(ID) ?: element.name}@${element.line}",
+                severity = WARNING,
             )
         }.toList()
 
     private inner class Check(
         val context: LintContext,
         val document: XmlDocument,
-        val controllers: List<ClassInfo>,
+        val viewControllers: ViewControllers,
         val fetchPlans: EntityFetchPlans,
         /** The descriptor merged into those it extends, which the checks read. */
         val scope: DescriptorScope,
     ) {
         private val findings = mutableListOf<Finding>()
+
+        /** The module's controllers whose descriptor this is. */
+        private val controllers: List<ClassInfo> = viewControllers.controllers(document)
+
+        private fun componentIdHint(id: String): String? =
+            TargetHints.missingId(viewControllers, scope, id, TargetHints.Kind.COMPONENT)
 
         fun run(): List<Finding> {
             for (element in scope.all()) {
@@ -145,7 +158,8 @@ class ViewDescriptorRule : Rule {
             val seen = hashSetOf<String>()
             for (property in owner.children.filter { it.name == PROPERTY }) {
                 val name = property.attribute(NAME)?.takeIf { it.isNotEmpty() } ?: continue
-                if (!seen.add(name)) report("Duplicated attribute \"$NAME = $name\"", property, NAME)
+                // Jmix's FetchPlanLoader rejects a fetch plan that declares a property twice
+                if (!seen.add(name)) report("Duplicated attribute \"$NAME = $name\"", property, NAME, if (owner.name == PROPERTIES) WARNING else ERROR)
             }
         }
 
@@ -155,7 +169,8 @@ class ViewDescriptorRule : Rule {
             for (column in columns.children) {
                 val attribute = listOf(KEY, PROPERTY).firstOrNull { column.hasAttribute(it) } ?: ID
                 val value = column.attribute(attribute)?.takeIf { it.isNotEmpty() } ?: continue
-                if (!seen.add(value)) report("Duplicated column with id \"$value\"", column, attribute)
+                // Columns with the same key: Vaadin's Grid throws "Duplicate key for columns"
+                if (!seen.add(value)) report("Duplicated column with id \"$value\"", column, attribute, if (attribute == ID) WARNING else ERROR)
             }
         }
 
@@ -172,26 +187,27 @@ class ViewDescriptorRule : Rule {
                     "The corresponding data loader is read-only. Your changes will not be automatically saved on saving the DataContext",
                     column,
                     EDITABLE,
+                    WARNING,
                 )
             }
         }
 
         private fun checkCard(card: XmlElement) {
             card.attribute(TITLE_HEADING_LEVEL)?.toIntOrNull()?.let { level ->
-                if (level !in 1..6) report("Values outside the range [1, 6] can cause accessibility issues", card, TITLE_HEADING_LEVEL)
+                if (level !in 1..6) report("Values outside the range [1, 6] can cause accessibility issues", card, TITLE_HEADING_LEVEL, INFO)
             }
             val titleElement = card.children.firstOrNull { it.name == TITLE }
             val subtitleElement = card.children.firstOrNull { it.name == SUBTITLE }
             val header = card.children.firstOrNull { it.name == HEADER }
             for ((attribute, element) in listOf(TITLE to titleElement, SUBTITLE to subtitleElement)) {
                 if (!card.attribute(attribute).isNullOrBlank() && element != null) {
-                    report("Title and Subtitle attributes will be ignored when related elements are present", card, attribute)
+                    report("Title and Subtitle attributes will be ignored when related elements are present", card, attribute, INFO)
                 }
             }
             if (header != null && (titleElement != null || subtitleElement != null)) {
                 val message = "Title and Subtitle elements and attributes will be ignored when Header element is present"
-                listOfNotNull(titleElement, subtitleElement).forEach { report(message, it, null) }
-                listOf(TITLE, SUBTITLE).filter { card.hasAttribute(it) }.forEach { report(message, card, it) }
+                listOfNotNull(titleElement, subtitleElement).forEach { report(message, it, null, INFO) }
+                listOf(TITLE, SUBTITLE).filter { card.hasAttribute(it) }.forEach { report(message, card, it, INFO) }
             }
         }
 
@@ -207,11 +223,12 @@ class ViewDescriptorRule : Rule {
             } else {
                 "${element.name} can not contain more than 1 component"
             }
-            report(message, element, null)
+            report(message, element, null, WARNING)
         }
 
         private fun checkFragmentContent(content: XmlElement) {
-            if (content.children.size > 1) report("Fragment content can not have more than one child tag", content, null)
+            // FragmentLoader: "'content' must contain a single child element"
+            if (content.children.size > 1) report("Fragment content can not have more than one child tag", content, null, ERROR)
         }
 
         /** The components that URL query parameters bind: present, and of a kind the parameter works with. */
@@ -221,15 +238,18 @@ class ViewDescriptorRule : Rule {
                 val component = scope.byId(componentId)
                 val valid = QUERY_PARAMETER_COMPONENTS[parameter.name]
                 when {
-                    component == null -> if (scope.complete) report("Component with id \"$componentId\" not found", parameter, COMPONENT)
+                    // The facet's binders throw for a component that isn't found or of another kind
+                    component == null -> if (scope.complete) {
+                        report("Component with id \"$componentId\" not found", parameter, COMPONENT, ERROR, componentIdHint(componentId))
+                    }
                     valid != null && component.name !in valid ->
-                        report("Referenced component should be ${valid.joinToString(" or ") { "<$it>" }}", parameter, COMPONENT)
+                        report("Referenced component should be ${valid.joinToString(" or ") { "<$it>" }}", parameter, COMPONENT, ERROR)
                 }
             }
         }
 
         private fun checkBoardRow(row: XmlElement) {
-            if (row.children.size > 4) report("A \"${row.name}\" element cannot have more than 4 nested elements", row, null)
+            if (row.children.size > 4) report("A \"${row.name}\" element cannot have more than 4 nested elements", row, null, WARNING)
         }
 
         private fun checkFormLayout(formLayout: XmlElement) {
@@ -238,36 +258,45 @@ class ViewDescriptorRule : Rule {
                 .any { it.name == RESPONSIVE_STEP && it.attribute(LABELS_POSITION) == ASIDE }
             if (formLayout.attribute(LABELS_POSITION) == ASIDE || asideSteps) {
                 formLayout.children.filter { it.name !in FORM_LAYOUT_ELEMENTS }.forEach {
-                    report("labelsPosition=\"ASIDE\" property has effect only for <formItem> child", it, null)
+                    report("labelsPosition=\"ASIDE\" property has effect only for <formItem> child", it, null, INFO)
                 }
             }
             // The parent's form layout, which may not be found, may have autoResponsive="true"
             if (formLayout.attribute(AUTO_RESPONSIVE).toBoolean() || !scope.complete) return
             AUTO_RESPONSIVE_ATTRIBUTES.filter { !formLayout.attribute(it).isNullOrBlank() }.forEach {
-                report("$it only works when the $AUTO_RESPONSIVE attribute is true", formLayout, null)
+                report("$it only works when the $AUTO_RESPONSIVE attribute is true", formLayout, null, INFO)
             }
         }
 
-        /** Reports the element, or its attribute, where the descriptor itself gives it; not if only a parent does. */
-        private fun report(message: String, element: XmlElement, attribute: String?) {
+        /**
+         * Reports the element, or its attribute, where the descriptor itself gives it; not if only a parent does. The
+         * severity is that of the check: [ERROR] where Jmix throws when it loads or uses the descriptor.
+         */
+        private fun report(message: String, element: XmlElement, attribute: String?, severity: Severity, hint: String? = null) {
             val own = scope.own(element, attribute) ?: return
             findings += finding(
                 message,
                 context.locate(document.file, own, attribute),
                 "${document.file.resourcePath}#${own.attribute(ID) ?: own.name}@${own.line}",
+                severity = severity,
+                hint = hint,
             )
         }
 
         private fun checkId(element: XmlElement) {
             val id = element.attribute(ID)?.takeIf { it.isNotBlank() } ?: return
-            if (!isJavaIdentifier(id)) report("\"$id\" is not valid Java identifier", element, ID)
+            if (!isJavaIdentifier(id)) report("\"$id\" is not valid Java identifier", element, ID, INFO)
         }
 
         private fun checkDuplicates(elements: Sequence<XmlElement>) {
             val seen = hashSetOf<String>()
             for (element in elements) {
                 val id = element.attribute(ID)?.takeIf { it.isNotEmpty() } ?: continue
-                if (!seen.add(id)) report("Duplicate id \"$id\"", element, ID)
+                if (!seen.add(id)) {
+                    val first = elements.first { it.attribute(ID) == id }
+                    val where = scope.own(first)?.let { "at line ${it.line}" } ?: "in the descriptor this one extends"
+                    report("Duplicate id \"$id\"", element, ID, WARNING, "`<${first.name}>` $where has this id too.")
+                }
             }
         }
 
@@ -295,7 +324,7 @@ class ViewDescriptorRule : Rule {
             }
             val entity = collection.attribute(CLASS)?.let(context.classes::find)
             if (entity != null && entity.isDtoEntity && entity.dataStoreName == null) return
-            report("Empty collection loader will load all instances of the entity, which may affect performance", loader, null)
+            report("Empty collection loader will load all instances of the entity, which may affect performance", loader, null, WARNING)
         }
 
         /** An `@Install` method for the loader's load delegate in the controller or a superclass. */
@@ -312,7 +341,8 @@ class ViewDescriptorRule : Rule {
             if (query.text.isBlank() && !scope.complete) return
             val text = JPQL_STRING_LITERAL.replace(query.text.trim(), "")
             if (!SEARCH_STRING_PARAMETER.containsMatchIn(text)) {
-                report("Query in itemsQuery must contain the :searchString parameter", query, null)
+                // DataLoaderSupport passes searchString: "Parameter 'searchString' is not used in the query"
+                report("Query in itemsQuery must contain the :searchString parameter", query, null, ERROR)
             }
         }
 
@@ -334,7 +364,14 @@ class ViewDescriptorRule : Rule {
             val inline = root.children.firstOrNull { it.name == FETCH_PLAN }
             val fetchPlanName = root.attribute(FETCH_PLAN)?.takeIf { it.isNotBlank() }
             if (inline == null && fetchPlanName == null) {
-                report("Nested data container declared without fetch plan", container, null)
+                // Jmix loads the property lazily
+                report(
+                    "Nested data container declared without fetch plan",
+                    container,
+                    null,
+                    WARNING,
+                    "Give the data container `${root.attribute(ID)}` a fetch plan that includes `${path.joinToString(".")}`.",
+                )
                 return
             }
             val fetchPlan = if (inline != null) {
@@ -348,6 +385,8 @@ class ViewDescriptorRule : Rule {
                         "not included in the fetch plan",
                     container,
                     null,
+                    WARNING,
+                    FetchPlanHints.addTo(path, fetchPlan, root.attribute(ID), inline = inline != null),
                 )
             }
         }
@@ -356,7 +395,8 @@ class ViewDescriptorRule : Rule {
             if (action.name != ACTION || action.parent?.name != ACTIONS) return
             if (action.attribute(TYPE)?.startsWith(DETAIL_ACTION_PREFIX) != true) return
             if (controllers.isEmpty() || controllers.any { context.classes.extends(it, FlowUi.STANDARD_DETAIL_VIEW) }) return
-            report("Detail action can be placed only inside detail view", action, TYPE)
+            // The action's target is a StandardDetailView: ClassCastException when it is performed
+            report("Detail action can be placed only inside detail view", action, TYPE, ERROR)
         }
 
         /** Provided by the host: `provided="true"` on the element or a data component it is nested in. */

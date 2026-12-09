@@ -167,7 +167,7 @@ Decided (2026-11-13): the work is split into two tasks. Changed (2026-12-08): th
 
 Decided (2026-12-08): the Gradle properties `jmixLint.failOnSeverity` and `jmixLint.ignoreFailures` take
 precedence over the extension, so that one run, such as an agent's, can fail on warnings without changing the
-build file. All rules report warnings for now, so the default (`ERROR`) never fails. The exit code is the
+build file. The default (`ERROR`) fails on what Jmix rejects at runtime (see "Severity"). The exit code is the
 simplest signal for an agent. Severity names are accepted in any case; any other value fails the build and
 names the valid ones, rather than falling back to the default. Gradle properties are configuration-cache
 inputs, so changing them gives another cache entry. Not chosen: a task option (`--fail-on-severity`), which
@@ -251,8 +251,8 @@ compares a file with its module's resolve scope: the module, the modules it depe
   `JmixReplaceEntityInSameProject` does with its modules' `isApplication`. Each comes with the module it
   belongs to, so a module's Java and Kotlin (or Groovy) class directories count as one module. Their
   resources directories are passed too: Gradle puts a module of the build on the compile classpath as its
-  class directories only, and the rules that read add-ons' resources (`module.properties`, menus) read
-  those modules' resources the same way.
+  class directories only, and the rules that read add-ons' resources (`module.properties`, menus, fetch
+  plans) read those modules' resources the same way.
 - A duplicate between two modules is reported in the module that depends on the other, which is what
   Studio does: the other module's resolve scope doesn't include the first. Modules that don't depend on
   each other aren't compared, in either tool. Studio's releases compare the table names of all modules of
@@ -336,12 +336,11 @@ Why not by default:
   They should be told to run `./gradlew jmixLint` and read the JSON report (for example through the
   Jmix agent toolkit for app developers).
 
-Rule rollout policy, so that upgrades never fail builds by surprise (the build fails only on `ERROR`
-by default):
-
-- A new rule ships with `WARNING` severity for at least one release before it may become `ERROR`.
-- A change that makes an existing `ERROR` rule report more problems follows the same path: report the
-  new cases as `WARNING` first.
+Rule rollout policy (changed 2026-12-09, see "Severity"): a new check may report `ERROR` from its first
+release when its fixture and Jmix's source show that Jmix throws on what it reports. Such code already fails
+at runtime, so a build that fails on it after an upgrade surprises nobody. Any other new check reports
+`WARNING` or `INFO`. Not chosen any more: every new rule `WARNING` for a release before it may become `ERROR`
+(2026-11-10), with which every rule was a warning and the default `failOnSeverity` never failed a build.
 
 A baseline (see "Baseline", 2026-12-08) lets a large project enable `runOnCheck` and fail only on new
 problems. Findings of newly added rules still count as new, so the rollout policy stays.
@@ -482,7 +481,9 @@ How a rule is built:
   name on that line. Findings about XML point at the element's `<`, or at the attribute Studio
   highlights; `LintContext.locate(file, element, attribute)` builds both.
 
-### Implemented (all `WARNING` for now)
+### Implemented
+
+Severities are in "Severity" below.
 
 Entities, checked from one class plus its superclasses:
 
@@ -1149,6 +1150,24 @@ Flow UI descriptors (and, for some checks, their controllers):
   plan written on such a property, leave in a field with a container of its own, and read the paths of
   `@DependsOnProperties` from the container's entity; its `feature/jmix-lint` branch checks as jmix-lint
   does (2026-12-01).
+- The fetch plan that a fetch plan extends, or that a reference is loaded with, is looked up in the fetch plan
+  configuration files of the module and of the Jmix modules on the compile classpath (add-ons such as
+  `jmix-reports`, and the modules of the build it depends on), which their `module.properties` name in
+  `jmix.core.fetch-plans-config`; theirs come first, as `FetchPlanRepositoryImpl` deploys them
+  (`ModuleConfigs`, which also reads the menus of `JmixDesignTimeRoleScreenPolicy`). An entity name there, such
+  as `report_Report`, is looked up among the entities of the compile classpath too. Nothing in their files is
+  reported. A path through a fetch plan that still isn't found counts as loaded, and a container whose
+  `fetchPlan` attribute names one isn't checked, as a descriptor whose parent isn't found isn't. For a fetch
+  plan of an add-on or of another module the hint, as for a built-in one, is an inline fetch plan that extends
+  it (2026-12-09). Studio finds the fetch plans of the project's modules only
+  (`FetchPlanSearchImpl.isExistingConfigFile` needs the file's module), so it reports what an add-on's fetch
+  plan loads; its levels aren't build failures.
+- What Jmix loads whatever the fetch plan counts as loaded, as the id does: of a JPA entity, the `@Version`
+  attribute, which EclipseLink's minimal fetch group has with the primary key; the soft-delete attributes
+  (`@DeletedDate`, `@DeletedBy`) of an entity that has `@DeletedDate` (`MetadataTools.isSoftDeletable`), and
+  the `@JmixGeneratedValue` UUID of an entity whose id isn't a UUID, which `FetchGroupManager.processFetchPlan`
+  adds to every fetch group. Under a reference they count only if the reference is loaded. Studio's releases
+  report them; its `feature/jmix-lint` branch doesn't (2026-12-09).
 - `JmixPropertyFilterOperation` resolves the property through the `class` of the data container whose
   loader the filter, or the `genericFilter` around it, names, and offers the operations of Jmix's
   `PropertyFilterSupport.getAvailableOperations`: a primitive counts as its wrapper; date types add
@@ -1337,6 +1356,86 @@ Known differences from Studio:
 All Studio inspections that are candidates, with effort and migration notes, are listed in
 [INSPECTIONS.md](INSPECTIONS.md).
 
+## Severity
+
+Decided (2026-12-09): **a finding's severity says what it does at runtime**, so that `failOnSeverity = ERROR`,
+the default, fails the build on what is broken, and an agent's `WARNING` on what is wrong.
+
+- **`ERROR`**: Jmix or the database throws: when the application starts, when a view or the menu opens, or
+  every time the code runs (a field that Jmix leaves null and the view uses, a delete that violates NOT NULL).
+- **`WARNING`**: the application works, but wrongly: a handler or annotation that Jmix ignores, data or texts
+  shown wrong, a query for each row, a failure on some databases only, or a check that can't be sure.
+- **`INFO`**: nothing changes at runtime: redundant code, Studio's tooling, a risk on upgrades.
+- **Only what Jmix's source shows is an `ERROR`**, each with a fixture. What wasn't confirmed is a `WARNING`:
+  two `@Version` attributes (EclipseLink has no message for it), an attribute that clashes with a parent's,
+  a repository's ID type, a JPQL keyword as an entity name, a board row of more than four, the children the
+  UI kits allow.
+- **Per check.** A rule that reports several things gives each its own severity (`Rule.finding(severity)`,
+  `Problem.severity`); `RuleInfo.defaultSeverity` is the worst of them, SARIF's level of the rule:
+  - `JmixInvalidEventHandler`: `ERROR` for a target that isn't found, is in a lazy tab or doesn't publish the
+    event type (`DevelopmentException` when the view opens); `WARNING` outside a view or fragment and without
+    one `EventObject` parameter, which Jmix never calls; `INFO` for a returned value, which it ignores.
+  - `JmixInvalidInstalledDelegate`, `JmixUiControllerClassAnnotations`: `ERROR`, but `WARNING` outside a view
+    or fragment. A `@LookupComponent` whose component isn't found fails only in a view opened for selection
+    (a lookup dialog, the lookup action of an entity picker): `StandardListView.getLookupComponent` throws
+    "does not declare @LookupComponent" from `setSelectionHandler`, `setupLookupComponent`,
+    `setLookupComponentMultiSelect` (`LookupWindowBuilderProcessor`) and `handleSelection`, and from the view's
+    own calls; navigated to as a list, the view works. Being opened for selection is what the annotation is
+    for, so it stays an `ERROR`.
+  - `JmixUniqueEntityName`: `ERROR` where the application fails to start: two JPA entities of one data store
+    with one `@Entity` name (EclipseLink: "Entity name must be unique in a persistence unit"), and since Jmix
+    3.1 any two entities with one name (`MetaModelLoader.createClass`: "Duplicate entity name"). Before 3.1
+    Jmix registers the second class under the name in place of the first (`SessionImpl.registerClass`), a
+    `WARNING`. The rule tells the versions by that message in the project's `MetaModelLoader`
+    (`ClassInfo.stringConstants`); without `jmix-core` on the classpath it can't be sure, a `WARNING`.
+  - `JmixScreenControllerInjects`: `ERROR` for a component that isn't found or is in a lazy tab (Jmix leaves
+    the field null, `AbstractElementsDependencyInjector`) and a type that can't hold it; `WARNING` for the
+    annotation of a `MessageBundle`.
+  - `JmixAttributeNotExistsInFetchPlan`: `ERROR` when the first attribute of the path that the fetch plan
+    doesn't load is a local one ("Cannot get unfetched attribute", `JmixEntityFetchGroup`); `WARNING` for a
+    reference, which Jmix loads lazily (`JpaLazyLoadingListener`), a query for each instance. An attribute
+    that isn't persistent is as severe as the worst of its `@DependsOnProperties`.
+  - `JmixEntityColumnName`: `ERROR` for two writable fields with one column (EclipseLink: "Multiple writable
+    mappings exist for the field"); `WARNING` for the discriminator's column and the length.
+  - `JmixEntityIdMissing`: `ERROR` for a JPA entity (EclipseLink: "Entity class has no primary key
+    specified"), `WARNING` for a DTO entity.
+  - `JmixMandatoryAttributeUnlinkPolicy`: `ERROR` with `nullable = false` or `optional = false`, `WARNING`
+    with `@NotNull` alone, whose column may allow null.
+  - `JmixDuplicatedMenuItem`: `ERROR` for items with one id (`ListMenu`, `HorizontalMenu`: "Menu item with id
+    ... already exists"), `WARNING` for menus with one path of ids, which `MenuConfig` merges.
+  - `JmixMenuItemIcon`: `ERROR` for an `<icon>` without one child (`IconLoaderSupport`), `WARNING` for an
+    empty `icon`.
+  - `JmixFlowViewController`: `ERROR` for a fragment's content type (`FragmentLoader`) and a route that
+    another view has: `ViewRegistry` registers one of them, the other can't be navigated to. `WARNING` when
+    the view has the other's id, as an application replaces a view of an add-on.
+  - `JmixFlowViewDescriptor`: `ERROR` for `itemsQuery` without `:searchString` ("Parameter 'searchString' is
+    not used in the query"), a fetch plan property declared twice (`FetchPlanLoader`), fragment content of
+    more than one element, a URL query parameter's component that isn't found or of another kind, a detail
+    action outside a detail view, and grid columns with one key (Vaadin: "Duplicate key for columns");
+    `INFO` for a card's heading level and ignored title, `labelsPosition`, auto-responsive attributes and ids
+    that aren't Java identifiers; `WARNING` for the rest.
+- **The other rules** have one severity. `ERROR`: `JmixUnknownPropertyDatatype`,
+  `JmixDesignTimeRoleDuplicatedCode`, `JmixInstanceNameCyclicReferences`, the fetch plan configuration checks
+  but duplicate names (a second plan with a name is ignored, a `WARNING`),
+  `JmixProvidedAttributeForFragmentInspection`, `JmixPropertyFilterOperation`, `JmixDesignTimeReports`,
+  `JmixRepositoryPageableParameterMissing` (Spring Data's "Paging query needs to have a Pageable parameter")
+  and `JmixLintMalformedXml`. `INFO`: redundant declarations (`JmixRedundantAnnotation`,
+  `JmixUnnecessaryFetchPlanProperty`, `JmixDesignTimeRoleEntityAttributePolicy`,
+  `JmixDesignTimeRoleExcessPermission`), `@Internal` and `@Experimental` API, `JmixFlowThemeUtilityClasses`
+  and `JmixTooManyComponentRenderersInGrid`. `WARNING`: the others. `SeveritiesTest` lists all of them.
+- **Studio's levels stay** as they are: most of its inspections have the default, warning, and some register
+  their problems as errors in code. jmix-lint differs there on purpose.
+- Not chosen: every rule a `WARNING` (2026-11-10 to 2026-12-08), with which the default never failed a
+  build and gave no signal.
+- **Checked (2026-12-09)**: on the planted `jmix-crm` copy, the same 191 findings: 60 errors, 103 warnings and
+  28 infos. Every error is a planted problem; the application's own code has none. Petclinic: 13 findings, 5
+  of them errors, all planted. After the fixes of the review that day (fetch plans of add-ons, attributes
+  Jmix always loads, entity names by Jmix version) the same findings again. Jmix's `report-detail-view.xml` and
+  `report-template-detail-view.xml`, copied into the `jmix-crm` copy for the run, have no finding (14 errors
+  before), and a field planted in the first, `defaultTemplate.report.code`, is an error through `report.edit`
+  and `template.edit` of the `jmix-reports` jar. Two DTO entities with one name are warnings in `jmix-crm`
+  (Jmix 3.0.3) and errors in a Jmix 3.1.1 project.
+
 ## Hints
 
 Decided (2026-12-08): a finding may carry a `hint` (`Finding.hint`): what a fix needs that Studio's message
@@ -1365,14 +1464,30 @@ the text, and a weaker model can't guess the valid subject of a delegate or the 
   - `JmixDataModelLocalizedMessageMissing`: the key and the files of the main message bundle;
   - `JmixAttributeNotExistsInFetchPlan`: the path and the fetch plan to add it to (inline, or by name) of
     which data container; for a built-in fetch plan (`_base`, `_local`, `_instance_name`), which can't be
-    changed, an inline `fetchPlan` that extends it;
+    changed, or one of an add-on or another module, an inline `fetchPlan` that extends it;
   - `JmixPropertyFilterOperation`: the operations of the property;
   - `JmixDesignTimeRoleAbsentScreenInspection`, `JmixUnknownPropertyDatatype`, `JmixIndexOfMissingColumn`: the
     existing menu items, view ids, datatype ids and columns;
   - `JmixIncorrectCreateEntity`, `JmixIncorrectCreateGuiComponent`: the bean to inject and the full class
     to create.
+- **More rules** (2026-12-09):
+  - the other element: `JmixDuplicatedVersionAnnotation` (the other `@Version`), `JmixEntityColumnName` (the
+    fields with the column), `JmixUniqueEntityName` and `JmixUniqueTableName` (the other entity, and its
+    module or jar), `JmixDuplicatedMenuItem` (the other items' lines, or that Jmix merges the menus),
+    `JmixDuplicateFetchPlanName` (which plan Jmix uses), and duplicate ids of `JmixFlowViewDescriptor`;
+  - the fix: `JmixDesignTimeRoleScreenPolicy` (the view id for `@ViewPolicy`),
+    `JmixDesignTimeRoleEntityAttributePolicy`, `JmixMandatoryAttributeUnlinkPolicy`,
+    `JmixReservedEntityAnnotationName` (the name with the prefix the module's names have),
+    `JmixFetchEntityAttribute`, the Lombok rules, `JmixDeclaringEnumClass` (the field and accessors as
+    Studio generates them), `JmixEntityFieldWithoutAnnotation` (the column as Studio names it),
+    `JmixEntityIdMissing` (the id of the nearest entity of the same kind), and the fetch plan of a nested
+    data container of `JmixFlowViewDescriptor`;
+  - valid values: `JmixInstanceName` (the String attributes), `JmixInvalidEventHandler` (the events of the
+    target), a URL query parameter's component of `JmixFlowViewDescriptor` (the component ids);
+  - `JmixInternalElementUsage`, `JmixExperimentalElementUsage`: the class, or its package, that is marked.
 - **Checked (2026-12-08)**: messages and findings of the planted `jmix-crm` copy unchanged (191), 63 of them
-  with a hint; in `test-lint`, `@Install(subject = "validators")` gives "Did you mean `validator`?".
+  with a hint; in `test-lint`, `@Install(subject = "validators")` gives "Did you mean `validator`?". With the
+  rules of 2026-12-09, 102 of them have a hint.
 
 ## Source files
 

@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.rules.fetchplan.FetchPlanConfigs
 import io.jmix.lint.core.rules.menu.MenuConfigs
@@ -19,6 +20,7 @@ class MalformedXmlRule : Rule {
         name = "Malformed XML configuration file",
         description = "Reports menu and fetch plan configuration files that aren't well-formed XML. Jmix can't " +
             "load such a file, and the other rules can't check it.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> =

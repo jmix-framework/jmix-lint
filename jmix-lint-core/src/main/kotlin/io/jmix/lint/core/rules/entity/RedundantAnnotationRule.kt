@@ -19,7 +19,7 @@ class RedundantAnnotationRule : Rule {
         description = "Reports @JmixProperty on a field of a DTO entity that doesn't use " +
             "annotatedPropertiesOnly, when the field isn't mandatory. Every field of such an entity is a " +
             "property already; @JmixProperty only adds mandatory = true.",
-        defaultSeverity = Severity.WARNING,
+        defaultSeverity = Severity.INFO,
     )
 
     override fun check(context: LintContext): List<Finding> =

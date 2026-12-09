@@ -94,7 +94,8 @@ object RuleFixtures {
      * Like [assertMatchesExpectations], with the classes of [fixturePackage] alone as the module. Its compile
      * classpath holds the classes of each of [projectPackages] in a class directory, as other modules of the build,
      * the classes of [libraryPackages] in one jar, as an add-on, and the test stubs of the Jmix, Vaadin and Spring
-     * types, outside the fixture packages, in a directory of their own. The files are written to [tempDir].
+     * types, outside the fixture packages, in a directory of their own. The files are written to [tempDir];
+     * [libraryFiles], by path, are added to the jar, such as the add-on's `module.properties`.
      */
     fun assertMatchesExpectationsOnClasspath(
         rule: Rule,
@@ -102,6 +103,7 @@ object RuleFixtures {
         projectPackages: List<String>,
         libraryPackages: List<String>,
         tempDir: Path,
+        libraryFiles: Map<String, String> = emptyMap(),
     ): List<Finding> {
         val stubs = tempDir.resolve("stubs")
         for (dir in classesDirs) {
@@ -117,6 +119,11 @@ object RuleFixtures {
             Files.walk(libraryDir).use { paths -> paths.filter { Files.isRegularFile(it) }.sorted().collect(Collectors.toList()) }.forEach { file ->
                 zip.putNextEntry(ZipEntry(libraryDir.relativize(file).toString().replace(File.separatorChar, '/')))
                 Files.copy(file, zip)
+                zip.closeEntry()
+            }
+            libraryFiles.forEach { (path, text) ->
+                zip.putNextEntry(ZipEntry(path))
+                zip.write(text.toByteArray())
                 zip.closeEntry()
             }
         }

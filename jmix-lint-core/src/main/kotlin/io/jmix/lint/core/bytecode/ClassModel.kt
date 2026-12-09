@@ -6,6 +6,7 @@ import javassist.bytecode.AnnotationsAttribute
 import javassist.bytecode.AttributeInfo
 import javassist.bytecode.BadBytecode
 import javassist.bytecode.ClassFile
+import javassist.bytecode.ConstPool
 import javassist.bytecode.Descriptor
 import javassist.bytecode.LineNumberAttribute
 import javassist.bytecode.LocalVariableAttribute
@@ -135,6 +136,12 @@ class ClassInfo internal constructor(private val classFile: ClassFile) : Annotat
      */
     val referencedClassNames: Set<String> by lazy {
         classFile.constPool.classNames.map { it.replace('/', '.') }.toSet()
+    }
+
+    /** The string literals of the class file, such as the messages of the exceptions it throws; another way. */
+    val stringConstants: Set<String> by lazy {
+        val pool = classFile.constPool
+        (1 until pool.size).filter { pool.getTag(it) == ConstPool.CONST_String }.map { pool.getStringInfo(it) }.toSet()
     }
 
     /** Names of the class's type parameters, e.g. `[T, ID]`. */

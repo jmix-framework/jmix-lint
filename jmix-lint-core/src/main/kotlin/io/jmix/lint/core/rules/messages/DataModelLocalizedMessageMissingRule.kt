@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.bytecode.FieldInfo
 import io.jmix.lint.core.bytecode.MemberInfo
@@ -32,6 +33,7 @@ class DataModelLocalizedMessageMissingRule : Rule {
         name = "Localized message not found",
         description = "Reports an entity or enum class, an entity attribute or an enum constant without a " +
             "localized message in the module's message bundles.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {

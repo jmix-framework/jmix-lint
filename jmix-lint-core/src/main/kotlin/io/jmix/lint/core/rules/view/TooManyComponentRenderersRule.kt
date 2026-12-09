@@ -5,6 +5,7 @@ import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Location
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.bytecode.EnclosingMethods
 import io.jmix.lint.core.bytecode.MethodCall
@@ -38,6 +39,7 @@ class TooManyComponentRenderersRule : Rule {
         name = "Too many ComponentRenderers in grid",
         description = "Reports grids with more than 3 ComponentRenderers, which render a full component per cell; " +
             "LitRenderer or TextRenderer are lighter for simple cells.",
+        defaultSeverity = Severity.INFO,
     )
 
     /** A grid: by [name] alone, or for a parameter or local variable, by its name in [method]. */

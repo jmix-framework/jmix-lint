@@ -1,10 +1,12 @@
 package io.jmix.lint.core.rules.view
 
 import io.jmix.lint.core.Finding
+import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Problem
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.bytecode.MethodInfo
 import io.jmix.lint.core.finding
@@ -27,6 +29,7 @@ class InvalidEventHandlerRule : Rule {
         description = "Reports @Subscribe methods outside Flow UI views and fragments, with a return value, " +
             "without a single event parameter or with one of a type the target doesn't publish, or whose target id " +
             "the view descriptor doesn't have or puts in a lazy tab.",
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> {
@@ -50,21 +53,24 @@ class InvalidEventHandlerRule : Rule {
         val location by lazy { context.locate(method) }
         val problems = mutableListOf<Problem>()
         if (!context.classes.isHandlerHolder(classInfo)) {
-            problems += Problem("Event Handler must be located only inside UI controller")
+            // Jmix looks for @Subscribe methods in views and fragments only: this one is never called
+            problems += Problem("Event Handler must be located only inside UI controller", severity = Severity.WARNING)
         }
         if (method.returnTypeName != "void") {
-            problems += Problem("Event Handler must have void return type")
+            // The listener Jmix creates ignores the returned value
+            problems += Problem("Event Handler must have void return type", severity = Severity.INFO)
         }
         val parameters = method.parameterTypeNames
         when (if (parameters.size == 1) ComponentHandlers.isEventClass(context.classes, parameters[0]) else false) {
-            false -> problems += Problem(INVALID_PARAMETERS)
+            // Jmix takes only methods with one EventObject parameter for handlers: this one is never called
+            false -> problems += Problem(INVALID_PARAMETERS, severity = Severity.WARNING)
             true -> {
-                eventTypeProblem(controllers, handlers, classInfo, method, subscription)?.let { problems += Problem(it) }
+                eventTypeProblem(controllers, handlers, classInfo, method, subscription)?.let { problems += it }
                 targetProblem(controllers, classInfo, subscription)?.let { problems += it }
             }
             null -> {}
         }
-        return problems.map { finding(it.message, location, method.displayName, hint = it.hint) }
+        return problems.map { finding(it.message, location, method.displayName, it.severity ?: info.defaultSeverity, it.hint) }
     }
 
     /**
@@ -78,7 +84,7 @@ class InvalidEventHandlerRule : Rule {
         classInfo: ClassInfo,
         method: MethodInfo,
         subscription: Subscription,
-    ): String? {
+    ): Problem? {
         val id = subscription.id?.takeIf { subscription.isDescriptorBased && ".@" !in it } ?: return null
         val scope = controllers.scope(classInfo) ?: return null
         val found = scope.findTarget(id, subscription.target) ?: return null
@@ -87,8 +93,12 @@ class InvalidEventHandlerRule : Rule {
         } else {
             found
         }
-        return handlers.expectedEventType(element, subscription.subject, method.genericParameterTypes.single())
-            ?.let { INVALID_PARAMETER_TYPE + it }
+        val parameter = method.genericParameterTypes.single()
+        val expected = handlers.expectedEventType(element, subscription.subject, parameter) ?: return null
+        // Jmix: "Target ... does not support event type", when the view opens
+        val owner = handlers.handlerClass(element)?.displayName
+        val hint = Hints.alternatives(parameter.rawText, handlers.eventTypeNames(element, subscription.subject), "events of `$owner`")
+        return Problem(INVALID_PARAMETER_TYPE + expected, hint)
     }
 
     /**

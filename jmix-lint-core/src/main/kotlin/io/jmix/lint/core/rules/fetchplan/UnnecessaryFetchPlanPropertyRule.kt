@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.EntityLookup
@@ -37,6 +38,7 @@ class UnnecessaryFetchPlanPropertyRule : Rule {
         name = "Unnecessary fetch plan property",
         description = "Reports a property of a fetch plan that the fetch plan it extends already includes, in " +
             "fetch plan configuration files and Flow UI view and fragment descriptors.",
+        defaultSeverity = Severity.INFO,
     )
 
     override fun check(context: LintContext): List<Finding> {

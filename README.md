@@ -4,8 +4,7 @@ Checks Jmix projects for common mistakes from the command line, using a subset o
 Jmix Studio inspections. Built for AI agents and CI; the same rule IDs
 as in Studio.
 
-> Status: early development. 67 rules so far, all reported as warnings; see
-> [docs/DESIGN.md](docs/DESIGN.md#rules) for the list.
+> Status: early development. 67 rules so far; see [docs/DESIGN.md](docs/DESIGN.md#rules) for the list.
 
 ## Usage
 
@@ -46,6 +45,18 @@ agent fail on warnings without changing the build:
 ./gradlew jmixLint -PjmixLint.failOnSeverity=WARNING
 ```
 
+A finding's severity says what it does when the application runs:
+
+- `ERROR`: Jmix or the database throws: the application doesn't start, a view or the menu doesn't open, or
+  the code fails every time it runs (an injected component that isn't in the descriptor, an `itemsQuery`
+  without `:searchString`, a field that the fetch plan doesn't load);
+- `WARNING`: the application works, but wrongly: a handler that Jmix ignores, a menu item that a role
+  hides, a query for each row of a grid, names that only some databases accept;
+- `INFO`: nothing changes at runtime: redundant declarations, `@Internal` API.
+
+So the default `failOnSeverity = ERROR` fails on what is broken. A rule that checks several things reports
+each with its own severity; the design doc lists them ("Severity").
+
 Each module writes its reports to `<module>/build/reports/jmix-lint/`, with file paths relative to the
 root project:
 
@@ -60,7 +71,7 @@ valid values ("Did you mean `validator`?"), full class names, or the exact messa
 prints it under the finding, and the JSON report has it as `hint`:
 
 ```
-src/main/java/com/company/view/UserDetailView.java:104:18: WARNING [JmixInvalidInstalledDelegate] Unable to find installation point for delegate
+src/main/java/com/company/view/UserDetailView.java:104:18: ERROR [JmixInvalidInstalledDelegate] Unable to find installation point for delegate
     Hint: Did you mean `validator`? Valid subjects of `io.jmix.flowui.component.textfield.JmixPasswordField`: `statusChangeHandler`, `validator`.
 ```
 

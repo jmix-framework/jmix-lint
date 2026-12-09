@@ -1,6 +1,7 @@
 package io.jmix.lint.core.rules.code
 
 import io.jmix.lint.core.Finding
+import io.jmix.lint.core.Hints
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Location
 import io.jmix.lint.core.Rule
@@ -41,7 +42,7 @@ abstract class AnnotatedApiUsageRule(
         fun of(classInfo: ClassInfo): List<Finding> {
             val findings = mutableListOf<Finding>()
             fun report(typeName: String, location: Location?, place: String) {
-                findings += finding(message, location, "${classInfo.displayName}@$place:$typeName")
+                findings += finding(message, location, "${classInfo.displayName}@$place:$typeName", hint = hint(typeName))
             }
             fun reportAnnotations(annotations: List<AnnotationInfo>, place: String, locate: (String) -> Location?) =
                 annotations.filter { isAnnotated(it.typeName) }.forEach { report(it.typeName, locate(it.typeName), place) }
@@ -121,6 +122,18 @@ abstract class AnnotatedApiUsageRule(
         /** Written in the source: not a method a compiler adds, such as those of a Kotlin data class. */
         private fun isInSource(member: MemberInfo): Boolean = context.sources.declaration(member) != null
 
+        /** Which class, or its package, is marked with the annotation. */
+        fun hint(typeName: String): String {
+            val name = typeName.substringBefore('[')
+            val type = context.classes.find(name)
+            val annotation = "@" + annotationName.substringAfterLast('.')
+            return if (type == null || type.hasAnnotation(annotationName)) {
+                "`${Hints.className(name)}` is marked $annotation."
+            } else {
+                "`${Hints.className(name)}` is in the package `${type.packageName}`, which is marked $annotation."
+            }
+        }
+
         fun isAnnotated(typeName: String): Boolean {
             val name = typeName.substringBefore('[')
             if (name in PRIMITIVES) return false
@@ -160,7 +173,7 @@ class InternalElementUsageRule internal constructor(frameworkPackage: String) : 
         description = "Reports application code that uses a Jmix class marked @Internal, on the class or on its " +
             "package: in an annotation, a supertype, or the type of a field, parameter, local variable or " +
             "method result.",
-        defaultSeverity = Severity.WARNING,
+        defaultSeverity = Severity.INFO,
     )
 }
 
@@ -177,7 +190,7 @@ class ExperimentalElementUsageRule internal constructor(frameworkPackage: String
         description = "Reports application code that uses a Jmix class marked @Experimental, on the class or on " +
             "its package: in an annotation, a supertype, or the type of a field, parameter, local variable or " +
             "method result.",
-        defaultSeverity = Severity.WARNING,
+        defaultSeverity = Severity.INFO,
     )
 }
 

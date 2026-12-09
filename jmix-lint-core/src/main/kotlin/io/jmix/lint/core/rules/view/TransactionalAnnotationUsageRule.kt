@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.Spring
 import io.jmix.lint.core.jmix.isViewOrFragmentController
@@ -15,6 +16,7 @@ class TransactionalAnnotationUsageRule : Rule {
         name = "@Transactional in a view or fragment",
         description = "Reports @Transactional on a view or fragment controller or its methods. Controllers aren't " +
             "Spring beans proxied for transactions, so the annotation has no effect.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {

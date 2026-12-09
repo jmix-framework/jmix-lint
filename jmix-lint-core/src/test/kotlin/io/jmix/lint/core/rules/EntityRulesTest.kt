@@ -27,7 +27,15 @@ class EntityRulesTest {
                 "io.jmix.lint.fixtures.idmissing.NoIdEntityKt"),
             findings.map { it.target }.toSet(),
         )
-        assertEquals(setOf(Severity.WARNING), findings.map { it.severity }.toSet())
+        // EclipseLink can't start without the id of a JPA entity; a DTO entity works without one
+        assertEquals(
+            mapOf(
+                "io.jmix.lint.fixtures.idmissing.NoIdEntity" to Severity.ERROR,
+                "io.jmix.lint.fixtures.idmissing.DtoWithoutId" to Severity.WARNING,
+                "io.jmix.lint.fixtures.idmissing.NoIdEntityKt" to Severity.ERROR,
+            ),
+            findings.associate { it.target to it.severity },
+        )
     }
 
     @Test

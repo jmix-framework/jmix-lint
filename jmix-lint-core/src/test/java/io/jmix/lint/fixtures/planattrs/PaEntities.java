@@ -1,5 +1,7 @@
 package io.jmix.lint.fixtures.planattrs;
 
+import io.jmix.core.annotation.DeletedBy;
+import io.jmix.core.annotation.DeletedDate;
 import io.jmix.core.entity.annotation.JmixGeneratedValue;
 import io.jmix.core.metamodel.annotation.DependsOnProperties;
 import io.jmix.core.metamodel.annotation.InstanceName;
@@ -31,6 +33,10 @@ class PaCustomer {
 
     @Version
     private Integer version;
+
+    // Generated, but not loaded with the id, which is a UUID
+    @JmixGeneratedValue
+    private UUID token;
 
     @CreatedBy
     private String createdBy;
@@ -92,7 +98,16 @@ class PaGroup {
     @InstanceName
     private String title;
 
+    @Version
+    private Long version;
+
     private String code;
+
+    @DeletedDate
+    private OffsetDateTime deletedDate;
+
+    @DeletedBy
+    private String deletedBy;
 
     // Depends on a property of the group, not of the entity that refers to it
     @JmixProperty
@@ -112,6 +127,9 @@ class PaOrder {
     private String number;
 
     private BigDecimal total;
+
+    @DeletedBy
+    private String deletedBy;
 
     @ManyToOne
     private PaCustomer customer;
@@ -138,6 +156,9 @@ class PaKey {
 class PaKeyed {
     @EmbeddedId
     private PaKey id;
+
+    @JmixGeneratedValue
+    private UUID uuid;
 
     private String name;
 }

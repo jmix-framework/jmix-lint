@@ -30,7 +30,7 @@ class InstanceNameCyclicReferencesRule : Rule {
         description = "Reports an instance name whose attributes refer, directly or through other " +
             "entities' instance names, back to an entity on the way, so its _instance_name fetch plan is " +
             "endless.",
-        defaultSeverity = Severity.WARNING,
+        defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> {

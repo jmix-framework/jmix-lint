@@ -104,6 +104,14 @@ internal class ComponentHandlers(context: LintContext, val library: ComponentLib
         return candidates.first().type.rawText
     }
 
+    /** The types of the events of the element's class, of those with [subject] if it isn't blank, as in source. */
+    fun eventTypeNames(element: XmlElement, subject: String?): List<String> {
+        val componentClass = handlerClass(element) ?: return emptyList()
+        val all = events(componentClass)
+        val candidates = if (subject.isNullOrBlank()) all else all.filter { it.subject == subject }
+        return candidates.map { it.type.rawText }.distinct()
+    }
+
     /**
      * The delegates of the class, as Studio's `FlowInstallPointDescriptionScanner` finds them in it and its supertypes:
      * the public methods named `set*` or `add*`, but not `*Listener` (except the listeners of a grid's editor), that

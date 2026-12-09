@@ -11,6 +11,7 @@ import io.jmix.lint.core.jmix.Jmix
 import io.jmix.lint.core.jmix.Jpa
 import io.jmix.lint.core.jmix.isDtoEntity
 import io.jmix.lint.core.jmix.isJmixEntity
+import io.jmix.lint.core.jmix.isJpaEntity
 
 class EntityFieldWithoutAnnotationRule : Rule {
 
@@ -29,7 +30,19 @@ class EntityFieldWithoutAnnotationRule : Rule {
             .filter { it.isJmixEntity && !it.isDtoEntity }
             .flatMap { it.fields }
             .filter { needsPersistenceAnnotation(it) }
-            .map { finding("Field '${it.name}' has no JPA annotation", context.locate(it), it.displayName) }
+            .map { finding("Field '${it.name}' has no JPA annotation", context.locate(it), it.displayName, hint = hint(context, it)) }
+
+    /** The annotations Jmix Studio gives such an attribute, with its column named as Studio names them. */
+    private fun hint(context: LintContext, field: FieldInfo): String {
+        val column = field.name.replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").uppercase()
+        val type = context.classes.find(field.typeName)
+        val store = if (type != null && type.isJmixEntity && type.isJpaEntity) {
+            "`@JoinColumn(name = \"${column}_ID\")` with `@ManyToOne(fetch = FetchType.LAZY)`"
+        } else {
+            "`@Column(name = \"$column\")`"
+        }
+        return "Add $store to store it, or JPA's `@Transient` if it must not be stored."
+    }
 
     private fun needsPersistenceAnnotation(field: FieldInfo): Boolean =
         !field.isStatic &&

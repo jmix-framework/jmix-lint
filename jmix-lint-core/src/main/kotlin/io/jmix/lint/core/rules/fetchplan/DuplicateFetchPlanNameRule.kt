@@ -4,6 +4,7 @@ import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintContext
 import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
 import io.jmix.lint.core.jmix.entityName
 import io.jmix.lint.core.jmix.isJmixEntity
@@ -20,6 +21,7 @@ class DuplicateFetchPlanNameRule : Rule {
         name = "Fetch plan name already exist for entity",
         description = "Reports fetch plans of the same entity with the same name in one fetch plan configuration " +
             "file. The entity may be given by class or by entity name.",
+        defaultSeverity = Severity.WARNING,
     )
 
     override fun check(context: LintContext): List<Finding> {
@@ -33,11 +35,18 @@ class DuplicateFetchPlanNameRule : Rule {
                 .groupBy({ it.first }, { it.second })
                 .filterValues { it.size > 1 }
                 .flatMap { (key, fetchPlans) ->
+                    // Jmix deploys the first of them and ignores the others (FetchPlanRepositoryImpl)
+                    val first = fetchPlans.first()
                     fetchPlans.map {
                         finding(
                             "Fetch plan with same name already exist for entity",
                             context.locate(document.file, it, NAME),
                             "${document.file.resourcePath}#${key.first}@${it.line}",
+                            hint = if (it === first) {
+                                "Jmix uses this one and ignores the fetch plan at line ${fetchPlans.drop(1).joinToString(", ") { other -> other.line.toString() }}."
+                            } else {
+                                "Jmix ignores this one and uses the fetch plan at line ${first.line}: merge them, or rename this one."
+                            },
                         )
                     }
                 }

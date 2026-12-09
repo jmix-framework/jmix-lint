@@ -13,6 +13,7 @@ import io.jmix.lint.core.bytecode.ProjectClasses
 import io.jmix.lint.core.bytecode.StaticFieldRead
 import io.jmix.lint.core.bytecode.ValueSource
 import io.jmix.lint.core.jmix.CLASSPATH_INDEX_ANNOTATIONS
+import io.jmix.lint.core.resource.ModuleConfigs
 import io.jmix.lint.core.resource.ProjectResources
 import io.jmix.lint.core.resource.ResourceFile
 import io.jmix.lint.core.resource.XmlElement
@@ -69,6 +70,9 @@ class LintContext(
 
     /** Created on first use; one per run. */
     val resources: ProjectResources by lazy { ProjectResources(resourceDirs) }
+
+    /** The configuration files of the Jmix modules on [classpath] and in [projectResources]; one per run. */
+    val moduleConfigs: ModuleConfigs by lazy { ModuleConfigs(classpath + projectResources) }
 
     /** Where the class is declared; null if its source file isn't in this module. */
     fun locate(classInfo: ClassInfo): Location? {

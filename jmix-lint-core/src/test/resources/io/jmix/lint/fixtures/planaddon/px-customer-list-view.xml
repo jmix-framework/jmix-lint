@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- The entities and the fetch plans `customer-addon` and `group-addon` are in the test's add-on, and px-fetch-plans.xml
+     adds `rank` to `group-addon`; the markers expect the add-on on the classpath -->
+<view xmlns="http://jmix.io/schema/flowui/view" title="Customers">
+    <data>
+        <collection id="customersDc" class="io.jmix.lint.fixtures.planaddonlib.PxCustomer">
+            <fetchPlan extends="customer-addon">
+                <property name="phone"/>
+            </fetchPlan>
+        </collection>
+        <instance id="customerDc" class="io.jmix.lint.fixtures.planaddonlib.PxCustomer" fetchPlan="customer-addon"/>
+        <collection id="otherCustomersDc" class="io.jmix.lint.fixtures.planaddonlib.PxCustomer">
+            <fetchPlan extends="_instance_name">
+                <property name="group" fetchPlan="group-unknown"/>
+            </fetchPlan>
+        </collection>
+    </data>
+    <layout>
+        <dataGrid id="customersDataGrid" dataContainer="customersDc">
+            <columns>
+                <column property="name"/>
+                <column property="email"/>
+                <column property="phone"/>
+                <column property="group.title"/>
+                <column property="group.code"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+                <column property="group.rank"/>
+            </columns>
+        </dataGrid>
+        <textField id="phoneField" dataContainer="customerDc" property="phone"/> <!-- expect: JmixAttributeNotExistsInFetchPlan -->
+        <!-- Loaded with a fetch plan that isn't found anywhere -->
+        <textField id="groupCodeField" dataContainer="otherCustomersDc" property="group.code"/>
+    </layout>
+</view>
