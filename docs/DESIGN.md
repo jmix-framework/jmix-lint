@@ -147,7 +147,16 @@ Javassist, or the enhancer would silently run on ours.
   `javassist:3.24.1-GA` on the build classpath. It checks that the build still sees 3.24.1 and that
   `jmixLint` uses its own Javassist. It needs Maven Central.
 - Any new runtime library of the engine must be relocated the same way.
-- Before the first release: include Javassist's licence in the jar (we use it under Apache 2.0).
+- Before the first release: include Javassist's licence in the jar (we use it under Apache 2.0), and
+  choose the licence of Jmix Lint itself: the repository has none, and the Portal makes the jar and the
+  plugin's sources jar public.
+- Published (2026-12-09) as the `io.jmix` plugin is: `publishPlugins` of `com.gradle.plugin-publish` to the
+  Gradle Plugin Portal (`website`, `vcsUrl` and `tags` in `gradlePlugin`; the Portal refuses `-SNAPSHOT`
+  versions), and `publish` to the Jmix repository when `jmixUploadUrl` is given, with `jmixUploadUser` and
+  `jmixUploadPassword`, the properties of the `io.jmix` build. Unlike that build, it sets
+  `allowInsecureProtocol` only for an `http://` address, sends credentials only when `jmixUploadUser` is
+  given, and has no `sourcesJar` task of its own: `com.gradle.plugin-publish` adds the sources and Javadoc
+  jars. Steps in AGENTS.md, "Releasing".
 - Kept in mind: running the engine through Gradle's Worker API with classloader or process isolation,
   for example if `ClassPool` memory in the Gradle daemon becomes a problem on large projects.
 
@@ -1614,4 +1623,4 @@ findings and 63 hints, now 50 findings and a line for the rest (78 lines in all)
   version matrix: the `sequenceOf` failure only showed up on a real project.
 - **Kotlin classes without `io.jmix`.** The plugin relies on `io.jmix` redirecting Kotlin output into
   the Java classes dir. Modules without it would need the Kotlin output dir as well.
-- **Distribution:** Gradle Plugin Portal or the Jmix repository; versioning against Jmix releases.
+- **Versioning** against Jmix releases. Distribution is decided (see "Packaging").

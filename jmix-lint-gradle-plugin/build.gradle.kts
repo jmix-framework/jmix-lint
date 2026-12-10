@@ -32,13 +32,17 @@ dependencies {
     testImplementation(gradleTestKit())
 }
 
+// Published to the Gradle Plugin Portal with `publishPlugins`, as the io.jmix plugin is (see AGENTS.md, "Releasing")
 gradlePlugin {
+    website = "https://www.jmix.io"
+    vcsUrl = "https://github.com/jmix-framework/jmix-lint"
     plugins {
         register("jmixLint") {
             id = "io.jmix.lint"
             implementationClass = "io.jmix.lint.gradle.JmixLintPlugin"
             displayName = "Jmix Lint"
             description = "Checks Jmix projects with a subset of the Jmix Studio inspections"
+            tags = listOf("jmix", "lint", "static-analysis", "code-quality")
         }
     }
 }
@@ -75,6 +79,20 @@ publishing {
         maven {
             name = "functionalTest"
             url = uri(functionalTestRepo)
+        }
+        // The Jmix repository, with the properties the io.jmix plugin's build uses for it
+        providers.gradleProperty("jmixUploadUrl").orNull?.let { uploadUrl ->
+            maven {
+                name = "jmixUpload"
+                url = uri(uploadUrl)
+                isAllowInsecureProtocol = uploadUrl.startsWith("http://")
+                providers.gradleProperty("jmixUploadUser").orNull?.let { user ->
+                    credentials {
+                        username = user
+                        password = providers.gradleProperty("jmixUploadPassword").orNull
+                    }
+                }
+            }
         }
     }
 }

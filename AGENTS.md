@@ -129,6 +129,24 @@ from Maven Central.
 Try the plugin on a Jmix project without publishing it: in the project's `settings.gradle`, add
 `pluginManagement { includeBuild("/path/to/jmix-lint") }`, then apply `id 'io.jmix.lint'`.
 
+## Releasing
+
+The plugin is published as the `io.jmix` plugin is: to the Gradle Plugin Portal, and optionally to the
+Jmix repository. The version comes from `gradle.properties`; pass a fixed one for a release, since the
+Portal refuses `-SNAPSHOT` versions.
+
+```bash
+# The Portal: the API key of the account that owns the io.jmix namespace, as GRADLE_PUBLISH_KEY and
+# GRADLE_PUBLISH_SECRET, as -Pgradle.publish.key/-Pgradle.publish.secret, or saved by ./gradlew login
+./gradlew build publishPlugins -Pversion=0.1.0
+./gradlew publishPlugins -Pversion=0.1.0 --validate-only   # checks with the Portal, publishes nothing
+
+# The Jmix repository, with the properties of the io.jmix plugin's build
+./gradlew publish -PjmixUploadUrl=... -PjmixUploadUser=... -PjmixUploadPassword=...
+```
+
+Only `jmix-lint-gradle-plugin` is published: its jar bundles the engine (see DESIGN.md, "Packaging").
+
 ## Before you finish
 
 - Run the tests of the modules you changed.
