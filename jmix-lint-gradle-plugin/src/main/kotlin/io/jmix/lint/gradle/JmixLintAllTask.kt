@@ -14,18 +14,24 @@ import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputDirectory
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
+import org.gradle.api.tasks.options.Option
 import java.nio.file.Files
+import java.nio.file.Path
 
 /**
  * [JmixLintTask] for all modules of a build and of the builds it includes, at its root: applies each module's
  * baseline, writes one JSON and one SARIF report, prints one list of findings within one `maxPrintedFindings`, and
  * fails once. It depends only on the analyses ([JmixLintAnalyzeAllTask]), which don't fail on findings, so a
  * module's findings never keep it from reporting the others.
+ *
+ * Its options are those of [JmixLintTask]; `--baseline` names a file in each module.
  */
 @UntrackedTask(because = "Prints the findings on every run")
 abstract class JmixLintAllTask : DefaultTask() {
@@ -39,9 +45,11 @@ abstract class JmixLintAllTask : DefaultTask() {
     @get:Input
     abstract val modulePath: Property<String>
 
+    @get:Option(option = "fail-on-severity", description = JmixLintTask.FAIL_ON_SEVERITY_OPTION)
     @get:Input
     abstract val failOnSeverity: Property<Severity>
 
+    @get:Option(option = "ignore-failures", description = JmixLintTask.IGNORE_FAILURES_OPTION)
     @get:Input
     abstract val ignoreFailures: Property<Boolean>
 
@@ -49,18 +57,40 @@ abstract class JmixLintAllTask : DefaultTask() {
     @get:Input
     abstract val maxPrintedFindings: Property<Int>
 
+    @Option(option = "max-printed-findings", description = JmixLintTask.MAX_PRINTED_FINDINGS_OPTION)
+    fun useMaxPrintedFindings(value: String) {
+        maxPrintedFindings.set(JmixLintPlugin.parseCount(value, "--max-printed-findings"))
+    }
+
+    /** The baseline file of every module, relative to its directory, in place of the one each module sets. */
+    @get:Option(option = "baseline", description = BASELINE_OPTION)
+    @get:Input
+    @get:Optional
+    abstract val baselinePath: Property<String>
+
+    /** The root directory of the outermost build, to which the modules' directories are relative. */
+    @get:Internal
+    abstract val treeRootDirectory: Property<String>
+
+    /** The path of this task and of the [JmixLintRulesTask] of its project, which a failure names. */
+    @get:Internal
+    abstract val taskPath: Property<String>
+
+    @get:Internal
+    abstract val rulesTaskPath: Property<String>
+
     @get:OutputDirectory
     abstract val reportsDir: DirectoryProperty
 
     @TaskAction
     fun report() {
         val modules = LintFiles.readAll(analysisResult.get().asFile.toPath())
-        val results = modules.map { module ->
-            val baseline = module.baseline
+        val baselines = modules.map { module -> baseline(module) }
+        val results = modules.zip(baselines).map { (module, baseline) ->
             when {
                 baseline != null && Files.exists(baseline) ->
                     Baseline.apply(module.result, LintFiles.readBaseline(baseline), module.moduleDir)
-                baseline != null && module.baselineRequired -> throw GradleException(
+                baseline != null && (module.baselineRequired || baselinePath.isPresent) -> throw GradleException(
                     "Jmix Lint baseline $baseline of ${module.result.module} not found. " +
                         "Create it with jmixLintBaselineAll, with the same settings."
                 )
@@ -81,11 +111,11 @@ abstract class JmixLintAllTask : DefaultTask() {
             result.ruleFailures.forEach { logger.warn("Jmix Lint rule ${it.ruleId} failed in ${result.module}: ${it.message}") }
         }
         logger.lifecycle(summary(results, all, reportFile.toString()))
-        modules.zip(results).forEach { (module, result) ->
+        baselines.zip(results).forEach { (baseline, result) ->
             val fixed = result.baseline?.fixed.orEmpty().size
             if (fixed > 0) {
                 logger.lifecycle(
-                    "Jmix Lint: $fixed finding(s) of the baseline ${module.baseline} are no longer found. " +
+                    "Jmix Lint: $fixed finding(s) of the baseline $baseline are no longer found. " +
                         "Run jmixLintBaselineAll to update it."
                 )
             }
@@ -95,12 +125,24 @@ abstract class JmixLintAllTask : DefaultTask() {
         val failing = all.findings.count { it.severity >= threshold }
         if (failing > 0) {
             val problems = "Jmix Lint found $failing problem(s) with severity $threshold or higher"
+            val more = JmixLintTask.moreAbout(rulesTaskPath.get(), taskPath.get())
             if (ignoreFailures.get()) {
-                logger.warn("$problems; not failing because ignoreFailures = true. See $reportFile")
+                logger.warn("$problems; not failing because ignoreFailures = true. See $reportFile\n$more")
             } else {
-                throw GradleException("$problems. See $reportFile")
+                throw GradleException("$problems. See $reportFile\n$more")
             }
         }
+    }
+
+    /** The module's baseline file: the one [baselinePath] names in its directory, else the one it sets. */
+    private fun baseline(module: LintFiles.ModuleAnalysis): Path? =
+        baselinePath.orNull?.let { Path.of(treeRootDirectory.get(), module.moduleDir).resolve(it) } ?: module.baseline
+
+    internal companion object {
+        const val BASELINE_OPTION = "A baseline file of each module, relative to the module's directory: the " +
+            "findings it records aren't reported. It must exist; jmixLintBaselineAll --baseline writes them. For this " +
+            "run: overrides the Gradle property jmixLint.baseline and baseline in jmixLint { } of every module; " +
+            "without either, jmix-lint-baseline.json of a module if it exists."
     }
 
     private fun summary(results: List<LintResult>, all: LintResult, report: String): String {

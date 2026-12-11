@@ -34,6 +34,14 @@ class JmixLintPlugin : Plugin<Project> {
             extension.dbNameLengths.convention(emptyMap())
         }
 
+        // In every project, so that a failure can name the one of its own project
+        project.tasks.register(RULES_TASK_NAME, JmixLintRulesTask::class.java) {
+            group = LifecycleBasePlugin.VERIFICATION_GROUP
+            description = "Lists the Jmix Lint rules; with --rule <id>, describes one."
+            disabledRules.set(extension.disabledRules)
+            taskPath.set(taskPath(project, RULES_TASK_NAME))
+        }
+
         project.plugins.withType(JavaPlugin::class.java) {
             registerLintTask(project, extension)
         }
@@ -128,6 +136,7 @@ class JmixLintPlugin : Plugin<Project> {
             analysisResult.set(analyzeTask.flatMap { it.resultFile })
             baselineFile.set(effectiveBaseline)
             moduleDirectory.set(analyzeTask.flatMap { it.moduleDirectory })
+            projectDirectory.set(moduleDir)
         }
 
         val lintTask = project.tasks.register(TASK_NAME, JmixLintTask::class.java) {
@@ -139,6 +148,9 @@ class JmixLintPlugin : Plugin<Project> {
             baselineFile.set(effectiveBaseline)
             baselineRequired.set(configuredBaseline.map { true }.orElse(false))
             moduleDirectory.set(analyzeTask.flatMap { it.moduleDirectory })
+            projectDirectory.set(moduleDir)
+            taskPath.set(taskPath(project, TASK_NAME))
+            rulesTaskPath.set(taskPath(project, RULES_TASK_NAME))
             // 'jmixLintBaseline jmixLint' reports against the new baseline
             mustRunAfter(baselineTask)
             failOnSeverity.set(failOnSeverity(project, extension))
@@ -161,7 +173,9 @@ class JmixLintPlugin : Plugin<Project> {
         project.providers.gradleProperty(IGNORE_FAILURES_PROPERTY).map(::parseBoolean).orElse(extension.ignoreFailures)
 
     private fun maxPrintedFindings(project: Project, extension: JmixLintExtension) =
-        project.providers.gradleProperty(MAX_PRINTED_FINDINGS_PROPERTY).map(::parseCount).orElse(extension.maxPrintedFindings)
+        project.providers.gradleProperty(MAX_PRINTED_FINDINGS_PROPERTY)
+            .map { parseCount(it, "the Gradle property $MAX_PRINTED_FINDINGS_PROPERTY") }
+            .orElse(extension.maxPrintedFindings)
 
     /**
      * The tasks of a build's root project. [ANALYZE_ALL_TASK_NAME] on every root, hidden, so that a composite finds it
@@ -201,12 +215,16 @@ class JmixLintPlugin : Plugin<Project> {
             group = LifecycleBasePlugin.VERIFICATION_GROUP
             description = "Records the current Jmix Lint findings of all modules as their baselines, those of included builds too."
             analysisResult.set(analyzeAllTask.flatMap { it.resultFile })
+            treeRootDirectory.set(treeRoot(project).absolutePath)
         }
         project.tasks.register(ALL_TASK_NAME, JmixLintAllTask::class.java) {
             group = LifecycleBasePlugin.VERIFICATION_GROUP
             description = "Checks all modules, those of included builds too, with Jmix Studio inspection rules, in one report."
             analysisResult.set(analyzeAllTask.flatMap { it.resultFile })
             modulePath.set(project.buildTreePath)
+            treeRootDirectory.set(treeRoot(project).absolutePath)
+            taskPath.set(taskPath(project, ALL_TASK_NAME))
+            rulesTaskPath.set(taskPath(project, RULES_TASK_NAME))
             // 'jmixLintBaselineAll jmixLintAll', or a module's jmixLintBaseline, reports against the new baselines
             mustRunAfter(baselineAllTask)
             mustRunAfter(modules.map { all -> all.map { it.tasks.named(BASELINE_TASK_NAME) } })
@@ -223,14 +241,21 @@ class JmixLintPlugin : Plugin<Project> {
      * composite is run. Reading the outermost build is the cross-build access that Gradle's isolated projects will
      * forbid; it is only needed in a composite.
      */
-    private fun moduleDirectory(project: Project): String {
-        var gradle = project.gradle
-        while (true) gradle = gradle.parent ?: break
-        val root = if (gradle === project.gradle) project.rootDir else gradle.rootProject.projectDir
-        return root.toPath().toAbsolutePath().normalize()
+    private fun moduleDirectory(project: Project): String =
+        treeRoot(project).toPath().toAbsolutePath().normalize()
             .relativize(project.projectDir.toPath().toAbsolutePath().normalize())
             .toString().replace(File.separatorChar, '/')
+
+    /** The root directory of the outermost build, to which [moduleDirectory] is relative. */
+    private fun treeRoot(project: Project): File {
+        var gradle = project.gradle
+        while (true) gradle = gradle.parent ?: break
+        return if (gradle === project.gradle) project.rootDir else gradle.rootProject.projectDir
     }
+
+    /** The path of the project's task [name] as it is run from the outermost build, `:addon:jmixLint` in a composite. */
+    private fun taskPath(project: Project, name: String): String =
+        if (project.buildTreePath == ":") ":$name" else "${project.buildTreePath}:$name"
 
     companion object {
         const val EXTENSION_NAME = "jmixLint"
@@ -240,6 +265,7 @@ class JmixLintPlugin : Plugin<Project> {
         const val ANALYZE_ALL_TASK_NAME = "jmixLintAnalyzeAll"
         const val ALL_TASK_NAME = "jmixLintAll"
         const val BASELINE_ALL_TASK_NAME = "jmixLintBaselineAll"
+        const val RULES_TASK_NAME = "jmixLintRules"
 
         /** Beside the modules' reports dir, `reports/jmix-lint`: a single-module root writes there too. */
         const val ALL_REPORTS_DIR = "reports/jmix-lint-all"
@@ -268,10 +294,8 @@ class JmixLintPlugin : Plugin<Project> {
             )
         }
 
-        /** A number of findings, 0 or more. */
-        private fun parseCount(value: String): Int = value.trim().toIntOrNull()?.takeIf { it >= 0 }
-            ?: throw GradleException(
-                "Invalid value '$value' of the Gradle property $MAX_PRINTED_FINDINGS_PROPERTY: use a number, 0 for all"
-            )
+        /** A number of findings, 0 or more, given by [source]: a Gradle property or an option. */
+        internal fun parseCount(value: String, source: String): Int = value.trim().toIntOrNull()?.takeIf { it >= 0 }
+            ?: throw GradleException("Invalid value '$value' of $source: use a number, 0 for all")
     }
 }

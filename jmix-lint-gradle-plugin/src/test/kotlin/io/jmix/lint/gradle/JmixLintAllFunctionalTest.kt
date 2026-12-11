@@ -87,6 +87,34 @@ class JmixLintAllFunctionalTest {
     }
 
     @Test
+    fun `the options of jmixLintAll and jmixLintBaselineAll, with a baseline in each module`() {
+        multiProject("")
+
+        val missing = runner(projectDir, "jmixLintAll", "--baseline=build/agent-baseline.json").withPluginClasspath().buildAndFail()
+        assertTrue(missing.output.contains("agent-baseline.json of :core not found. Create it with jmixLintBaselineAll")) { missing.output }
+
+        runner(projectDir, "jmixLintBaselineAll", "--baseline=build/agent-baseline.json").withPluginClasspath().build()
+        assertTrue(projectDir.resolve("core/build/agent-baseline.json").isFile)
+        assertTrue(projectDir.resolve("web/build/agent-baseline.json").isFile)
+        assertFalse(projectDir.resolve("core/jmix-lint-baseline.json").exists())
+
+        val clean = runner(projectDir, "jmixLintAll", "--baseline=build/agent-baseline.json", "--fail-on-severity=WARNING")
+            .withPluginClasspath().build()
+        assertTrue(clean.output.contains("0 errors, 0 warnings, 0 infos, 2 in baseline. Report: ")) { clean.output }
+
+        val failure = runner(projectDir, "jmixLintAll", "--fail-on-severity=WARNING", "--max-printed-findings=1")
+            .withPluginClasspath().buildAndFail()
+        assertEquals(1, Regex("""\[JmixMenuItemIcon]""").findAll(failure.output).count()) { failure.output }
+        assertTrue(
+            failure.output.contains(
+                "About a rule: ./gradlew :jmixLintRules --rule <id>. Options of this task: ./gradlew help --task :jmixLintAll"
+            )
+        ) { failure.output }
+        val help = runner(projectDir, "help", "--task", "jmixLintAll").withPluginClasspath().build().output
+        assertTrue(help.contains("--baseline") && help.contains("--no-ignore-failures")) { help }
+    }
+
+    @Test
     fun `one maxPrintedFindings for all modules`() {
         multiProject("\njmixLint {\n    maxPrintedFindings = 1\n}\n")
 
@@ -126,6 +154,18 @@ class JmixLintAllFunctionalTest {
         // A module's own task, run from the composite, has the same paths
         val module = runner(projectDir, ":app:jmixLint").build()
         assertTrue(module.output.contains("app/src/main/resources/com/company/menu.xml:3:")) { module.output }
+    }
+
+    @Test
+    fun `the baseline option of the composite's root names a file in each module of the included builds`() {
+        composite()
+
+        runner(projectDir, "jmixLintBaselineAll", "--baseline=build/agent-baseline.json").build()
+
+        assertTrue(projectDir.resolve("addon/core/build/agent-baseline.json").isFile)
+        assertTrue(projectDir.resolve("app/build/agent-baseline.json").isFile)
+        val result = runner(projectDir, "jmixLintAll", "--baseline=build/agent-baseline.json").build()
+        assertTrue(result.output.contains("0 warnings, 0 infos, 2 in baseline")) { result.output }
     }
 
     @Test

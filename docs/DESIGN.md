@@ -179,8 +179,9 @@ precedence over the extension, so that one run, such as an agent's, can fail on 
 build file. The default (`ERROR`) fails on what Jmix rejects at runtime (see "Severity"). The exit code is the
 simplest signal for an agent. Severity names are accepted in any case; any other value fails the build and
 names the valid ones, rather than falling back to the default. Gradle properties are configuration-cache
-inputs, so changing them gives another cache entry. Not chosen: a task option (`--fail-on-severity`), which
-applies only to tasks named on the command line, not to `jmixLint` run by `check`.
+inputs, so changing them gives another cache entry. Not chosen then: a task option (`--fail-on-severity`), which
+applies only to tasks named on the command line, not to `jmixLint` run by `check`. Changed (2026-12-11): the
+options came in addition to the properties, which still serve `check` and CI (see "Self-description").
 
 Why two: a task that is up to date or comes from the build cache doesn't run its action, so it prints
 nothing. As one cacheable task, `jmixLint` showed the findings on the first run only; every run after
@@ -369,10 +370,10 @@ task, to see only the problems it adds. Weak models can't reliably compare two r
   a composite"), line, target and message, sorted by file and line. `jmixLintBaselineAll` does it for every
   module (see "One report for all modules").
 - **Where.** Default: `jmix-lint-baseline.json` in the module's directory, used if it exists. `baseline` in
-  `jmixLint { }` sets another file; the Gradle property `jmixLint.baseline` (relative to the module's
-  directory) takes precedence, so an agent's baseline doesn't overwrite the team's. A file set either way must
-  exist: a missing one fails `jmixLint` rather than silently reporting every finding as new (an agent's
-  baseline under `build/` is gone after `clean`).
+  `jmixLint { }` sets another file; the Gradle property `jmixLint.baseline` and the option `--baseline`
+  (relative to the module's directory) take precedence, so an agent's baseline doesn't overwrite the team's. A
+  file set any of these ways must exist: a missing one fails `jmixLint` rather than silently reporting every
+  finding as new (an agent's baseline under `build/` is gone after `clean`).
 - **Applied in `jmixLint`, not in the analysis.** The baseline isn't a cache input, so changing it doesn't
   repeat the analysis, and `jmixLintBaseline` reuses the analysis instead of running the rules again. Neither
   task declares the file as an input or output: `jmixLintBaseline` writes it in the module's directory,
@@ -1592,8 +1593,10 @@ Known differences from IntelliJ:
   baseline, results have `baselineState` `new` or `unchanged`; a hint is in the result's `properties`.
 - Agents run `./gradlew jmixLint --continue` and read every module's JSON report. If compilation
   fails, they fix that first: bytecode rules need compiled classes. To see only the problems they add,
-  they record a baseline of their own first (`jmixLintBaseline -PjmixLint.baseline=...`, see "Baseline");
-  `-PjmixLint.failOnSeverity=WARNING` makes the exit code tell whether new findings remain.
+  they record a baseline of their own first (`jmixLintBaseline -PjmixLint.baseline=...` or `--baseline=...`,
+  see "Baseline"); `-PjmixLint.failOnSeverity=WARNING` or `--fail-on-severity=WARNING` makes the exit code tell
+  whether new findings remain. Without the skills, the failure points to `jmixLintRules` and the options (see
+  "Self-description").
 
 ## Printed findings
 
@@ -1613,6 +1616,34 @@ findings and 63 hints, now 50 findings and a line for the rest (78 lines in all)
 - **Format:** one line per finding in the compiler's format, which IDE consoles link and CI problem matchers
   parse. Not chosen: grouping findings under their file's path, which repeats the path less but isn't
   recognised by them; findings of a file are adjacent anyway.
+
+## Self-description
+
+Decided (2026-12-11): someone with only the build, such as an agent without the Jmix skills, learns about the
+plugin from Gradle itself. The plugin's README and the skills aren't needed for that.
+
+- **A failure says where to look.** The message of a failing `jmixLint` or `jmixLintAll`, and the warning
+  with `ignoreFailures`, end with `About a rule: ./gradlew :jmixLintRules --rule <id>. Options of this task:
+  ./gradlew help --task :jmixLint`, with the paths of that task's project (`JmixLintTask.moreAbout`). A run
+  without failing findings doesn't print it.
+- **Options.** `jmixLint` and `jmixLintAll` take `--fail-on-severity`, `--ignore-failures` (and Gradle's
+  `--no-ignore-failures`), `--max-printed-findings` and `--baseline`; `jmixLintBaseline` and
+  `jmixLintBaselineAll` take `--baseline`. `help --task` lists them, with the severities, and each says the
+  Gradle property and the setting of `jmixLint { }` it overrides. Precedence: option, Gradle property,
+  extension, default. `--baseline` of the `All` tasks names a file in every module, relative to it, as the
+  property does (`treeRootDirectory` plus the module's directory). `--max-printed-findings` is a `String`
+  option, parsed as the property is, so that an invalid value gets the same message.
+- **`jmixLintRules`** (verification group, so `gradle tasks` lists it, in every project that applies the
+  plugin) lists the rules by id with their `defaultSeverity` and name, marks those `disabledRules` turns off,
+  and explains the severities in one line. `--rule <id>` prints the rule's name, description and severity; an
+  unknown id fails with the nearest ids (`Hints.alternatives`). It prints at the quiet level, so `-q` keeps
+  it. The description is `RuleInfo.description`; a longer explanation per rule (what it checks, why it
+  matters at runtime, how to fix it) can be added to `RuleInfo` later and printed there.
+- **Checked** on Gradle 9.8.2 (the functional tests) and 8.12.1 (petclinic, Jmix 2.5): `help --task
+  jmixLint` lists the options with `--no-ignore-failures` and the severities, and a failing run ends with the
+  line.
+- Not chosen: Gradle's Problems API, still incubating and changing between the Gradle versions the plugin
+  supports; describing workflows such as an agent's own baseline, which belong to the skills.
 
 ## Open questions
 

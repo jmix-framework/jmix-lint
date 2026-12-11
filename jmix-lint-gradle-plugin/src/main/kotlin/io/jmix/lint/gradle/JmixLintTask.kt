@@ -18,6 +18,7 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
+import org.gradle.api.tasks.options.Option
 import java.nio.file.Files
 
 /**
@@ -27,6 +28,9 @@ import java.nio.file.Files
  * It runs every time. The analysis is cached, and a task that is up to date or comes from the build cache prints
  * nothing: in one task, the findings would show on the first run only, and the following runs would look clean.
  * The baseline and the failure settings aren't inputs of the analysis, so changing them doesn't repeat it.
+ *
+ * The settings for one run are also command-line options, which `help --task jmixLint` lists, and which take
+ * precedence over the Gradle properties and the extension.
  */
 @UntrackedTask(because = "Prints the findings on every run")
 abstract class JmixLintTask : DefaultTask() {
@@ -47,19 +51,43 @@ abstract class JmixLintTask : DefaultTask() {
     @get:Internal
     abstract val baselineRequired: Property<Boolean>
 
+    /** The module's project directory, against which [useBaseline] resolves its path. */
+    @get:Internal
+    abstract val projectDirectory: DirectoryProperty
+
+    /** The path of this task and of the module's [JmixLintRulesTask], which a failure names. */
+    @get:Internal
+    abstract val taskPath: Property<String>
+
+    @get:Internal
+    abstract val rulesTaskPath: Property<String>
+
     /** The module's directory, with which the reports' paths start and the baseline's don't. */
     @get:Input
     abstract val moduleDirectory: Property<String>
 
+    @get:Option(option = "fail-on-severity", description = FAIL_ON_SEVERITY_OPTION)
     @get:Input
     abstract val failOnSeverity: Property<Severity>
 
+    @get:Option(option = "ignore-failures", description = IGNORE_FAILURES_OPTION)
     @get:Input
     abstract val ignoreFailures: Property<Boolean>
 
     /** The most findings printed; 0 prints all. */
     @get:Input
     abstract val maxPrintedFindings: Property<Int>
+
+    @Option(option = "max-printed-findings", description = MAX_PRINTED_FINDINGS_OPTION)
+    fun useMaxPrintedFindings(value: String) {
+        maxPrintedFindings.set(JmixLintPlugin.parseCount(value, "--max-printed-findings"))
+    }
+
+    @Option(option = "baseline", description = BASELINE_OPTION)
+    fun useBaseline(path: String) {
+        baselineFile.set(projectDirectory.file(path))
+        baselineRequired.set(true)
+    }
 
     @get:OutputDirectory
     abstract val reportsDir: DirectoryProperty
@@ -104,12 +132,32 @@ abstract class JmixLintTask : DefaultTask() {
         val failing = result.findings.count { it.severity >= threshold }
         if (failing > 0) {
             val problems = "Jmix Lint found $failing problem(s) with severity $threshold or higher"
+            val more = moreAbout(rulesTaskPath.get(), taskPath.get())
             // Says that failOnSeverity matched, which a successful build otherwise hides
             if (ignoreFailures.get()) {
-                logger.warn("$problems; not failing because ignoreFailures = true. See $reportFile")
+                logger.warn("$problems; not failing because ignoreFailures = true. See $reportFile\n$more")
             } else {
-                throw GradleException("$problems. See $reportFile")
+                throw GradleException("$problems. See $reportFile\n$more")
             }
         }
+    }
+
+    internal companion object {
+        const val FAIL_ON_SEVERITY_OPTION = "Fails the build on new findings of this severity or higher. For this run: " +
+            "overrides the Gradle property jmixLint.failOnSeverity and failOnSeverity in jmixLint { }, default ERROR."
+        const val IGNORE_FAILURES_OPTION = "Only warns about the findings that would fail the build. For this run: " +
+            "overrides the Gradle property jmixLint.ignoreFailures and ignoreFailures in jmixLint { }."
+        const val MAX_PRINTED_FINDINGS_OPTION = "The most findings printed, 0 for all; the reports have all of them. " +
+            "For this run: overrides the Gradle property jmixLint.maxPrintedFindings and maxPrintedFindings in " +
+            "jmixLint { }, default 50."
+
+        private const val BASELINE_OPTION = "A baseline file, relative to the module's directory: the findings it " +
+            "records aren't reported. It must exist; jmixLintBaseline --baseline writes it. For this run: overrides " +
+            "the Gradle property jmixLint.baseline and baseline in jmixLint { }; without either, " +
+            "jmix-lint-baseline.json if it exists."
+
+        /** Where to learn more, as the last line of a failure: the rules task and this task's options. */
+        fun moreAbout(rulesTaskPath: String, taskPath: String): String =
+            "About a rule: ./gradlew $rulesTaskPath --rule <id>. Options of this task: ./gradlew help --task $taskPath"
     }
 }

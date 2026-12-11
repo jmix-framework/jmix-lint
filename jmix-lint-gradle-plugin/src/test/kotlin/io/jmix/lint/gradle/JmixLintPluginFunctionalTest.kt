@@ -202,6 +202,84 @@ class JmixLintPluginFunctionalTest {
     }
 
     @Test
+    fun `options set the failure settings for one run, before the Gradle properties and the extension`() {
+        writeMenuWithWarning()
+
+        val strict = runner("jmixLint", "--fail-on-severity=warning").buildAndFail()
+        assertTrue(strict.output.contains("Jmix Lint found 1 problem(s) with severity WARNING or higher")) { strict.output }
+        assertEquals(TaskOutcome.SUCCESS, runner("jmixLint", "-PjmixLint.failOnSeverity=WARNING", "--fail-on-severity=ERROR").build().task(":jmixLint")?.outcome)
+        val invalid = runner("jmixLint", "--fail-on-severity=warn").buildAndFail()
+        assertTrue(invalid.output.contains("warn")) { invalid.output }
+
+        projectDir.resolve("build.gradle").appendText(
+            "\njmixLint {\n    failOnSeverity = io.jmix.lint.core.Severity.WARNING\n    ignoreFailures = true\n}\n"
+        )
+        val notIgnored = runner("jmixLint", "--no-ignore-failures").buildAndFail()
+        assertTrue(notIgnored.output.contains("Jmix Lint found 1 problem(s) with severity WARNING or higher")) { notIgnored.output }
+        val ignored = runner("jmixLint", "-PjmixLint.ignoreFailures=false", "--ignore-failures").build()
+        assertTrue(ignored.output.contains("not failing because ignoreFailures = true")) { ignored.output }
+
+        val none = runner("jmixLint", "-PjmixLint.maxPrintedFindings=1", "--max-printed-findings=0").build()
+        assertTrue(MENU_WARNING.containsMatchIn(none.output)) { none.output }
+        val invalidCount = runner("jmixLint", "--max-printed-findings=all").buildAndFail()
+        assertTrue(invalidCount.output.contains("Invalid value 'all' of --max-printed-findings: use a number, 0 for all")) {
+            invalidCount.output
+        }
+    }
+
+    @Test
+    fun `help lists the options of jmixLint and of jmixLintBaseline`() {
+        val lint = runner("help", "--task", "jmixLint").build().output
+        val baseline = runner("help", "--task", "jmixLintBaseline").build().output
+
+        for (option in listOf("--fail-on-severity", "--ignore-failures", "--no-ignore-failures", "--max-printed-findings", "--baseline")) {
+            assertTrue(lint.contains(option)) { lint }
+        }
+        assertTrue(Regex("""Available values are:\s+ERROR\s+INFO\s+WARNING""").containsMatchIn(lint)) { lint }
+        assertTrue(lint.contains("overrides the Gradle property jmixLint.failOnSeverity")) { lint }
+        assertTrue(baseline.contains("--baseline")) { baseline }
+        assertTrue(baseline.contains("The baseline file to write, relative to the module's directory")) { baseline }
+    }
+
+    @Test
+    fun `a failure says how to describe a rule and where the options are`() {
+        writeMenuWithWarning()
+
+        val failure = runner("jmixLint", "--fail-on-severity=WARNING").buildAndFail()
+        val ignored = runner("jmixLint", "--fail-on-severity=WARNING", "--ignore-failures").build()
+
+        val more = "About a rule: ./gradlew :jmixLintRules --rule <id>. Options of this task: ./gradlew help --task :jmixLint"
+        assertTrue(failure.output.contains(more)) { failure.output }
+        assertTrue(ignored.output.contains(more)) { ignored.output }
+        assertFalse(runner("jmixLint").build().output.contains("About a rule")) { "Printed without a failure" }
+    }
+
+    @Test
+    fun `jmixLintRules lists the rules and describes one`() {
+        projectDir.resolve("build.gradle").appendText("\njmixLint {\n    disabledRules = ['JmixEntityIdMissing']\n}\n")
+
+        val list = runner("jmixLintRules", "-q", "--configuration-cache").build().output
+
+        assertTrue(list.contains("Jmix Lint ")) { list }
+        assertTrue(Regex("""^ERROR\s+JmixMenuItemIcon\s+\S""", RegexOption.MULTILINE).containsMatchIn(list)) { list }
+        assertTrue(Regex("""^INFO\s+JmixRedundantAnnotation\s""", RegexOption.MULTILINE).containsMatchIn(list)) { list }
+        assertTrue(Regex("""JmixEntityIdMissing\s+.+ \(disabled in this project\)""").containsMatchIn(list)) { list }
+        assertTrue(list.contains("To describe a rule: ./gradlew :jmixLintRules --rule <id>")) { list }
+        assertEquals(
+            Regex("""^(ERROR|WARNING|INFO) +\w+  """, RegexOption.MULTILINE).findAll(list).count(),
+            Regex("""(\d+) rules""").find(list)!!.groupValues[1].toInt(),
+        )
+
+        val rule = runner("jmixLintRules", "--rule", "JmixMenuItemIcon", "-q").build().output
+        assertTrue(rule.contains("JmixMenuItemIcon: ")) { rule }
+        assertTrue(rule.contains("Severity: ERROR at most.")) { rule }
+        assertTrue(runner("jmixLintRules", "--rule=JmixEntityIdMissing", "-q").build().output.contains("Disabled in this project"))
+
+        val unknown = runner("jmixLintRules", "--rule=JmixMenuItemIcn").buildAndFail().output
+        assertTrue(unknown.contains("Unknown Jmix Lint rule 'JmixMenuItemIcn'. Did you mean `JmixMenuItemIcon`?")) { unknown }
+    }
+
+    @Test
     fun `prints at most maxPrintedFindings findings, then how many more there are`() {
         repeat(52) { index ->
             projectDir.resolve("src/main/resources/com/company/menu-$index.xml").apply {
@@ -737,6 +815,8 @@ class JmixLintPluginFunctionalTest {
         val result = runner("tasks", "--all").build()
 
         assertFalse(Regex("""^jmixLint(Analyze|Baseline)? """, RegexOption.MULTILINE).containsMatchIn(result.output)) { result.output }
+        // Every project that applies the plugin can describe the rules
+        assertTrue(result.output.contains("jmixLintRules - Lists the Jmix Lint rules")) { result.output }
         assertFalse(result.output.contains("jmixLintAll")) { result.output }
         assertFalse(result.output.contains("jmixLintBaselineAll")) { result.output }
         // Hidden, for a composite that includes this build

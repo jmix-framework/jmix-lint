@@ -93,6 +93,19 @@ class JmixLintBaselineFunctionalTest {
     }
 
     @Test
+    fun `the baseline option names another baseline for one run, before the property`() {
+        val missing = runner("jmixLint", "--baseline=build/agent-baseline.json").buildAndFail()
+        assertTrue(missing.output.contains("agent-baseline.json not found. Create it with jmixLintBaseline")) { missing.output }
+
+        runner("jmixLintBaseline", "--baseline=build/agent-baseline.json", "-PjmixLint.baseline=build/other.json").build()
+
+        assertTrue(projectDir.resolve("build/agent-baseline.json").isFile)
+        assertFalse(projectDir.resolve("build/other.json").exists())
+        val result = runner("jmixLint", "--baseline=build/agent-baseline.json", "-PjmixLint.baseline=build/other.json").build()
+        assertTrue(result.output.contains("1 in baseline")) { result.output }
+    }
+
+    @Test
     fun `the jmixLint baseline property takes an absolute path`() {
         val file = projectDir.resolve("elsewhere/baseline.json")
 

@@ -2,6 +2,7 @@ package io.jmix.lint.gradle
 
 import io.jmix.lint.core.baseline.Baseline
 import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
@@ -11,6 +12,7 @@ import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
+import org.gradle.api.tasks.options.Option
 import java.nio.file.Files
 
 /**
@@ -35,6 +37,19 @@ abstract class JmixLintBaselineTask : DefaultTask() {
     /** The module's directory, with which the reports' paths start and the baseline's don't. */
     @get:Input
     abstract val moduleDirectory: Property<String>
+
+    /** The module's project directory, against which [useBaseline] resolves its path. */
+    @get:Internal
+    abstract val projectDirectory: DirectoryProperty
+
+    @Option(
+        option = "baseline",
+        description = "The baseline file to write, relative to the module's directory. For this run: overrides the " +
+            "Gradle property jmixLint.baseline and baseline in jmixLint { }, default jmix-lint-baseline.json.",
+    )
+    fun useBaseline(path: String) {
+        baselineFile.set(projectDirectory.file(path))
+    }
 
     @TaskAction
     fun write() {

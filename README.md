@@ -36,14 +36,21 @@ and `UNLIMITED` = 0. Subprojects use the root project's value unless they set th
 In a multi-module build, add `--continue` so that every module is checked even if one fails, or run
 `jmixLintAll` (below).
 
-For one run, the Gradle properties `jmixLint.failOnSeverity` (`INFO`, `WARNING` or `ERROR`, in any case),
-`jmixLint.ignoreFailures` (`true` or `false`) and `jmixLint.maxPrintedFindings` (a number, 0 for all) take
-precedence over the settings in `jmixLint { }`. This lets an
-agent fail on warnings without changing the build:
+For one run, the options of `jmixLint` take precedence over the settings in `jmixLint { }`:
+`--fail-on-severity` (`INFO`, `WARNING` or `ERROR`, in any case), `--ignore-failures` and
+`--no-ignore-failures`, `--max-printed-findings` (a number, 0 for all) and `--baseline` (see "Baseline").
+`./gradlew help --task jmixLint` lists them. This lets an agent fail on warnings without changing the build:
 
 ```bash
-./gradlew jmixLint -PjmixLint.failOnSeverity=WARNING
+./gradlew jmixLint --fail-on-severity=WARNING
 ```
+
+The Gradle properties `jmixLint.failOnSeverity`, `jmixLint.ignoreFailures` (`true` or `false`),
+`jmixLint.maxPrintedFindings` and `jmixLint.baseline` do the same, also for `jmixLint` run by `check`; an
+option takes precedence over them.
+
+`./gradlew jmixLintRules` lists the rules with their severity, and `./gradlew jmixLintRules --rule <id>`
+describes one. A failing run ends with both commands.
 
 A finding's severity says what it does when the application runs:
 
@@ -94,10 +101,10 @@ changed, or of a field, method or file that was renamed, is new. Run `jmixLintBa
 file, and after upgrading Jmix Lint, whose messages may change; `jmixLint` says when findings of the baseline
 are no longer found.
 
-Another file can be set with `baseline` in `jmixLint { }`, or for one run with the Gradle property
-`jmixLint.baseline`, a path relative to the module's directory. A file set either way must exist. This lets an
-agent record its own baseline when it starts a task, without touching the project's one, and then see only the
-problems it adds:
+Another file can be set with `baseline` in `jmixLint { }`, or for one run with the option `--baseline` or the
+Gradle property `jmixLint.baseline`, a path relative to the module's directory. A file set any of these ways
+must exist. This lets an agent record its own baseline when it starts a task, without touching the project's
+one, and then see only the problems it adds:
 
 ```bash
 ./gradlew jmixLintBaseline -PjmixLint.baseline=build/agent-baseline.json
@@ -111,7 +118,8 @@ Applied to a root project with subprojects or included builds, the plugin adds `
 module that applies the plugin, those of included builds too, and writes one report,
 `build/reports/jmix-lint-all/jmix-lint.json` (and `.sarif`), with each finding's module. It prints one list,
 within one `maxPrintedFindings`, and fails once, by the root's settings. A module's findings don't keep it from
-reporting the others, so `--continue` isn't needed. `jmixLintBaselineAll` records every module's baseline.
+reporting the others, so `--continue` isn't needed. `jmixLintBaselineAll` records every module's baseline. Both
+take the options of `jmixLint` and `jmixLintBaseline`; `--baseline` names a file in every module.
 
 ```bash
 ./gradlew jmixLintAll
