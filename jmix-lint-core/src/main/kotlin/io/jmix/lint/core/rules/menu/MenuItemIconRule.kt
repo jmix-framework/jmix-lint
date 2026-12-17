@@ -6,7 +6,13 @@ import io.jmix.lint.core.Rule
 import io.jmix.lint.core.RuleInfo
 import io.jmix.lint.core.Severity
 import io.jmix.lint.core.finding
+import io.jmix.lint.core.jmix.FlowUiFeature
 
+/**
+ * Port of Studio's `MenuItemIconInspection`: an `<icon>` element of a menu without exactly one child icon, which
+ * `IconLoaderSupport` fails to load, or whose child has an empty `icon` attribute, which loads no icon. Before Jmix
+ * 2.8 `MenuConfig` ignores `<icon>` elements: an `INFO` then ([FlowUiFeature.MENU_ICON_ELEMENTS]).
+ */
 class MenuItemIconRule : Rule {
 
     override val info = RuleInfo(
@@ -17,8 +23,9 @@ class MenuItemIconRule : Rule {
         defaultSeverity = Severity.ERROR,
     )
 
-    override fun check(context: LintContext): List<Finding> =
-        MenuConfigs.of(context).flatMap { document ->
+    override fun check(context: LintContext): List<Finding> {
+        val loaded = FlowUiFeature.MENU_ICON_ELEMENTS.isIn(context)
+        return MenuConfigs.of(context).flatMap { document ->
             document.root.descendants()
                 .filter { it.name == ICON && !it.hasAttribute(ICON) }
                 .mapNotNull { icon ->
@@ -29,21 +36,27 @@ class MenuItemIconRule : Rule {
                             "<${icon.name}> tag should have exactly one subtag",
                             context.locate(document.file, icon),
                             target,
+                            if (loaded) info.defaultSeverity else Severity.INFO,
+                            if (loaded) null else IGNORED,
                         )
                         // Jmix loads no icon then; an <icon> without one child throws
                         child.hasAttribute(ICON) && child.attribute(ICON).isNullOrBlank() -> finding(
                             "Icon attribute can not be empty",
                             context.locate(document.file, child, ICON),
                             target,
-                            Severity.WARNING,
+                            if (loaded) Severity.WARNING else Severity.INFO,
+                            if (loaded) null else IGNORED,
                         )
                         else -> null
                     }
                 }
                 .toList()
         }
+    }
 
     private companion object {
         const val ICON = "icon"
+        val IGNORED = "This Jmix ignores `<icon>` elements in the menu, which Jmix ${FlowUiFeature.MENU_ICON_ELEMENTS.since} " +
+            "added: give the item an `icon` attribute instead."
     }
 }

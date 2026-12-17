@@ -1,5 +1,6 @@
 package io.jmix.lint.core.rules
 
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.rules.RuleFixtures.assertMatchesExpectations
 import io.jmix.lint.core.rules.fetchplan.AttributeNotExistsInFetchPlanRule
 import io.jmix.lint.core.rules.fetchplan.DuplicateFetchPlanNameRule
@@ -41,6 +42,24 @@ class ResourceRulesTest {
         val messages = assertMatchesExpectations(MenuItemIconRule(), "menu").map { it.message }.toSet()
 
         assertEquals(setOf("<icon> tag should have exactly one subtag", "Icon attribute can not be empty"), messages)
+    }
+
+    @Test
+    fun `menu item icons before Jmix 2_8, infos`(@TempDir dir: Path, @TempDir withoutJmix: Path) {
+        // Before Jmix 2.8 MenuConfig reads only the icon attribute of a menu item
+        val classes = RuleFixtures.copyClassesWithout(setOf("io.jmix.flowui.menu.MenuConfig"), dir)
+
+        val findings = RuleFixtures.run(MenuItemIconRule(), "menu", classes)
+
+        val current = RuleFixtures.run(MenuItemIconRule(), "menu")
+        assertEquals(current.map { it.target }, findings.map { it.target })
+        // Without jmix-flowui on the classpath the latest version
+        assertEquals(current, RuleFixtures.run(MenuItemIconRule(), "menu", listOf(withoutJmix)))
+        assertEquals(setOf(Severity.INFO), findings.map { it.severity }.toSet())
+        assertEquals(
+            setOf("This Jmix ignores `<icon>` elements in the menu, which Jmix 2.8 added: give the item an `icon` attribute instead."),
+            findings.map { it.hint }.toSet(),
+        )
     }
 
     @Test

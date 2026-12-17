@@ -14,6 +14,7 @@ import io.jmix.lint.core.rules.menu.DuplicatedMenuItemRule
 import io.jmix.lint.core.rules.menu.MenuItemIconRule
 import io.jmix.lint.core.rules.view.InvalidEventHandlerRule
 import io.jmix.lint.core.rules.view.InvalidInstalledDelegateRule
+import io.jmix.lint.core.rules.view.PropertyFilterOperationRule
 import io.jmix.lint.core.rules.view.ScreenControllerInjectsRule
 import io.jmix.lint.core.rules.view.UiControllerClassAnnotationsRule
 import io.jmix.lint.core.rules.view.ViewControllerRule
@@ -72,6 +73,31 @@ class SeveritiesTest {
         // References that Jmix loads lazily: the group with `_base`, the orders that `lastOrder` depends on
         assertEquals(WARNING, at("baseGroupCodeField@66"))
         assertEquals(WARNING, at("lastOrderField@57"))
+    }
+
+    @Test
+    fun `a property filter operation is an error where Jmix fails to load it`(@TempDir dir: Path) {
+        fun severities(vararg classesDirs: Path) =
+            RuleFixtures.run(PropertyFilterOperationRule(), "flowviews", classesDirs.toList().ifEmpty { RuleFixtures.classesDirs })
+                .associate { it.message.removePrefix("Non-appropriate operation type ") to it.severity }
+
+        // Jmix 3.0 and later: an operation that isn't a constant of the enum, an operation the property doesn't have
+        // in a generic filter, which gets its data loader before its operation; warnings where it gets it after
+        val jmix30 = severities()
+        assertEquals(ERROR, jmix30["\"LIKE\" for the property \"number\""])
+        assertEquals(ERROR, jmix30["\"LESS\" for the property \"number\""])
+        assertEquals(setOf(WARNING), (jmix30 - "\"LIKE\" for the property \"number\"" - "\"LESS\" for the property \"number\"").values.toSet())
+
+        // Without jmix-flowui the latest version
+        val withoutJmix = dir.resolve("withoutJmix")
+        RuleFixtures.copyClasses(listOf("io.jmix.lint.fixtures.flowviews"), withoutJmix)
+        assertEquals(jmix30, severities(withoutJmix))
+
+        // Jmix 2.x doesn't check the operation in PropertyFilter
+        val jmix2 = dir.resolve("jmix2")
+        RuleFixtures.copyClasses(listOf("io.jmix.flowui.component.propertyfilter", "io.jmix.lint.fixtures.flowviews"), jmix2)
+        RuleFixtures.writeEmptyClass("io.jmix.flowui.component.propertyfilter.PropertyFilter", jmix2)
+        assertEquals(jmix30 + ("\"LESS\" for the property \"number\"" to WARNING), severities(jmix2))
     }
 
     @Test
@@ -159,7 +185,8 @@ class SeveritiesTest {
             "Component cannot be found in view descriptor" to ERROR,
             "Component cannot be injected because it is located inside of lazy tab" to ERROR,
             "Injected type is incorrect" to ERROR,
-            "MessageBundle should be injected with" to WARNING,
+            // Since Jmix 3.0, which the fixtures stand for; an INFO in 2.3 to 2.8 (ViewRulesTest)
+            "MessageBundle should be injected with" to ERROR,
         )
 
         val CHECKS = listOf(

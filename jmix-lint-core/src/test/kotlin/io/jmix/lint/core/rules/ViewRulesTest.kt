@@ -1,5 +1,6 @@
 package io.jmix.lint.core.rules
 
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.rules.RuleFixtures.assertMatchesExpectations
 import io.jmix.lint.core.rules.fetchplan.AttributeNotExistsInFetchPlanRule
 import io.jmix.lint.core.rules.view.DataLoadInGridColumnRendererRule
@@ -15,6 +16,7 @@ import io.jmix.lint.core.rules.view.TransactionalAnnotationUsageRule
 import io.jmix.lint.core.rules.view.UiControllerClassAnnotationsRule
 import io.jmix.lint.core.rules.view.ViewControllerRule
 import io.jmix.lint.core.rules.view.ViewDescriptorRule
+import javassist.ClassPool
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -57,6 +59,21 @@ class ViewRulesTest {
     fun `provided attribute outside fragments`() {
         val findings = assertMatchesExpectations(ProvidedAttributeRule(), "flowviews")
         assertEquals(setOf("Attribute 'provided' makes sense for Fragments only"), findings.map { it.message }.toSet())
+        // Jmix 2.3 and later: "Host data holder is null"
+        assertEquals(setOf(Severity.ERROR), findings.map { it.severity }.toSet())
+        assertEquals(setOf(null), findings.map { it.hint }.toSet())
+    }
+
+    @Test
+    fun `provided attribute before Jmix 2_3, an info`(@TempDir dir: Path) {
+        // Jmix 2.2 has no fragments and doesn't read the attribute
+        val classes = RuleFixtures.copyClassesWithout(setOf("io.jmix.flowui.xml.layout.support.DataComponentsLoaderSupport"), dir)
+
+        val findings = RuleFixtures.run(ProvidedAttributeRule(), "flowviews", classes)
+
+        assertEquals(RuleFixtures.run(ProvidedAttributeRule(), "flowviews").map { it.target }, findings.map { it.target })
+        assertEquals(setOf(Severity.INFO), findings.map { it.severity }.toSet())
+        assertEquals(setOf("This Jmix doesn't read `provided`: Jmix 2.3 added it, with fragments."), findings.map { it.hint }.toSet())
     }
 
     @Test
@@ -114,6 +131,37 @@ class ViewRulesTest {
 
         assertTrue("Non-appropriate operation type \"GREATER\" for the property \"customer.active\"" in messages) { messages.toString() }
         assertTrue("Non-appropriate operation type \"EQUAL\" for the property \"customer.photo\"" in messages) { messages.toString() }
+    }
+
+    @Test
+    fun `property filter operations before Jmix 2_3`(@TempDir dir: Path) {
+        // Jmix 2.2: no IN_LIST, NOT_IN_LIST, IN_INTERVAL and DATE_EQUALS, no FileRef operations of their own, and no
+        // check of the operation in PropertyFilter
+        val packages = listOf("io.jmix.flowui.component.propertyfilter", "io.jmix.lint.fixtures.flowviews")
+        RuleFixtures.copyClasses(packages, dir, removedFields = setOf("IN_LIST", "NOT_IN_LIST", "IN_INTERVAL", "DATE_EQUALS"))
+        RuleFixtures.writeEmptyClass("io.jmix.flowui.component.propertyfilter.PropertyFilter", dir)
+        RuleFixtures.writeEmptyClass("io.jmix.flowui.component.propertyfilter.PropertyFilterSupport", dir)
+
+        val findings = RuleFixtures.run(PropertyFilterOperationRule(), "flowviews", listOf(dir))
+            .associate { it.message.removePrefix("Non-appropriate operation type ") to (it.severity to it.hint) }
+
+        // Not constants of the enum: Jmix fails to load them
+        val missing = listOf(
+            "\"DATE_EQUALS\" for the property \"customer.birthDate\"", "\"IN_INTERVAL\" for the property \"customer.callTime\"",
+            "\"IN_LIST\" for the property \"customer.callTime\"", "\"IN_LIST\" for the property \"customer\"",
+            "\"LIKE\" for the property \"number\"",
+        )
+        // Constants the property doesn't have: Jmix 2.x doesn't check them, in a generic filter neither
+        val unavailable = listOf(
+            "\"GREATER\" for the property \"number\"", "\"GREATER\" for the property \"customer.active\"",
+            "\"CONTAINS\" for the property \"customer.status\"", "\"IS_COLLECTION_EMPTY\" for the property \"customer\"",
+            "\"EQUAL\" for the property \"lines\"", "\"LESS\" for the property \"number\"",
+        )
+        assertEquals((missing.map { it to Severity.ERROR } + unavailable.map { it to Severity.WARNING }).toMap(), findings.mapValues { it.value.first })
+        assertEquals(
+            "This Jmix has no operation `IN_LIST`. Valid operations for `customer`: `EQUAL`, `IS_SET`, `NOT_EQUAL`.",
+            findings.getValue("\"IN_LIST\" for the property \"customer\"").second,
+        )
     }
 
     @Test
@@ -257,6 +305,28 @@ class ViewRulesTest {
     }
 
     @Test
+    fun `components in a lazy tab before Jmix 2_3, infos`(@TempDir dir: Path) {
+        // Jmix 2.2 loads every tab with the view
+        val classes = RuleFixtures.copyClassesWithout(setOf("io.jmix.flowui.xml.layout.loader.container.TabSheetLoader\$LazyTabLoader"), dir)
+        val hint = "This Jmix loads every tab with the view: `lazy` takes effect since Jmix 2.3."
+
+        fun severities(rule: io.jmix.lint.core.Rule, fixture: String, classesDirs: List<Path> = RuleFixtures.classesDirs) =
+            RuleFixtures.run(rule, fixture, classesDirs).associate { it.target to (it.severity to it.hint) }
+
+        val handlers = severities(InvalidEventHandlerRule(), "flowviews")
+        val oldHandlers = severities(InvalidEventHandlerRule(), "flowviews", classes)
+        val lazyHandler = "io.jmix.lint.fixtures.flowviews.FvOrderListView#onLazyBtnClick"
+        assertEquals(Severity.ERROR to null, handlers[lazyHandler])
+        assertEquals(handlers + (lazyHandler to (Severity.INFO to hint)), oldHandlers)
+
+        val injects = severities(ScreenControllerInjectsRule(), "flowinjects")
+        val oldInjects = severities(ScreenControllerInjectsRule(), "flowinjects", classes)
+        val lazyFields = listOf("lazyBtn", "plainLazyBtn", "lazyAutowiredBtn").map { "io.jmix.lint.fixtures.flowinjects.FiInjectsView#$it" }
+        assertEquals(lazyFields.map { Severity.ERROR to null }, lazyFields.map { injects[it] })
+        assertEquals(injects + lazyFields.associateWith { Severity.INFO to hint }, oldInjects)
+    }
+
+    @Test
     fun `injected components missing from the descriptor or in a lazy tab`() {
         val messages = assertMatchesExpectations(ScreenControllerInjectsRule(), "flowinjects").associate { it.target to it.message }
 
@@ -327,22 +397,46 @@ class ViewRulesTest {
     }
 
     @Test
-    fun `message bundle injected before Jmix 2_3`(@TempDir oldJmixDir: Path) {
+    fun `message bundle injected with ViewComponent before Jmix 2_3, an info`(@TempDir oldJmixDir: Path) {
         RuleFixtures.copyClasses(listOf("io.jmix.flowui.view", "io.jmix.lint.fixtures.flowinjects"), oldJmixDir)
-        // Before Jmix 2.3 the injector of view elements doesn't create message bundles
+        // Before Jmix 2.3 the injector of view elements doesn't create message bundles: the view's injector of the
+        // time gives one to an @Autowired field and to a @ViewComponent one. Studio expects @Autowired.
         RuleFixtures.writeEmptyClass("io.jmix.flowui.sys.autowire.ViewElementsDependencyInjector", oldJmixDir)
 
         val messages = RuleFixtures.run(ScreenControllerInjectsRule(), "flowinjects", listOf(oldJmixDir))
             .filter { it.message.startsWith("MessageBundle") }
-            .associate { it.target to it.message }
 
         assertEquals(
-            mapOf(
-                "io.jmix.lint.fixtures.flowinjects.FiInjectsView#messageBundle" to
-                    "MessageBundle should be injected with @org.springframework.beans.factory.annotation.Autowired",
+            listOf(
+                "io.jmix.lint.fixtures.flowinjects.FiInjectsView#messageBundle: " +
+                    "MessageBundle should be injected with @org.springframework.beans.factory.annotation.Autowired: INFO",
             ),
-            messages,
+            messages.map { "${it.target}: ${it.message}: ${it.severity}" },
         )
+        assertTrue(messages.single().hint!!.contains("either annotation")) { messages.single().hint }
+    }
+
+    @Test
+    fun `message bundle injected with Autowired, an info until Jmix 3_0 and an error since`(@TempDir jmix2Dir: Path) {
+        fun bundles(classesDirs: List<Path>) = RuleFixtures.run(ScreenControllerInjectsRule(), "flowinjects", classesDirs)
+            .filter { it.message.startsWith("MessageBundle") }
+            .associate { it.target to (it.severity to it.hint) }
+        val field = "io.jmix.lint.fixtures.flowinjects.FiInjectsView#autowiredMessages"
+
+        // Since 3.0 Jmix gives only a @ViewComponent field a message bundle
+        val (latest, latestHint) = bundles(RuleFixtures.classesDirs).getValue(field)
+        assertEquals(Severity.ERROR, latest)
+        assertTrue(latestHint!!.contains("throws \"messageGroup is not set\"")) { latestHint }
+
+        // Until 3.0 its ReflectionCacheManager collects @Autowired fields too, for the message bundle
+        RuleFixtures.copyClasses(listOf("io.jmix.flowui.view", "io.jmix.flowui.sys.autowire", "io.jmix.lint.fixtures.flowinjects"), jmix2Dir)
+        val manager = ClassPool(true).makeClass("io.jmix.flowui.sys.autowire.ReflectionCacheManager")
+        manager.classFile.constPool.addClassInfo("org.springframework.beans.factory.annotation.Autowired")
+        manager.writeFile(jmix2Dir.toString())
+
+        val (jmix2, jmix2Hint) = bundles(listOf(jmix2Dir)).getValue(field)
+        assertEquals(Severity.INFO, jmix2)
+        assertTrue(jmix2Hint!!.contains("Jmix 3.0 no longer does")) { jmix2Hint }
     }
 
     @Test

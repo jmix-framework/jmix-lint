@@ -376,7 +376,8 @@ On `jmixLintAll` (review of 2026-12-08):
 ## Not checked by the review
 
 - A Jmix 2.x project beyond petclinic (Jmix 2.5), which has been run with every batch since, last on
-  2026-11-30, and reports only what was planted in it.
+  2026-11-30, and reports only what was planted in it and one real warning (see DESIGN.md, "Severity"), and
+  petclinic at Jmix 2.4.4 and 2.2.3 (2026-12-11).
 - Any Kotlin project. The Kotlin findings above come from single files compiled by hand.
 - Gradle versions other than 9.8.2 (the build) and 8.14.3 (throwaway projects). The TestKit version
   matrix from DESIGN.md's open questions doesn't exist yet.

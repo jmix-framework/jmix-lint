@@ -118,8 +118,8 @@ class InvalidEventHandlerRule : Rule {
             } else {
                 null
             }
-        return Problem("Handlers for component inside lazy tab are not available")
-            .takeIf { DescriptorElements.enclosingLazyTab(element) != null }
+        if (DescriptorElements.enclosingLazyTab(element) == null) return null
+        return controllers.lazyTabProblem("Handlers for component inside lazy tab are not available")
     }
 
     private companion object {

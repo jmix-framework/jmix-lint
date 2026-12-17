@@ -24,9 +24,15 @@ import io.jmix.lint.core.resource.XmlElement
  * branch: a primitive counts as its wrapper, a to-many reference has only the collection operations, and a
  * type Jmix has no list for gets `EQUAL`, `NOT_EQUAL` and `IS_SET`. Element collections aren't checked.
  *
- * Two operations depend on the Jmix version, which the project's `jmix-flowui` tells: `DATE_EQUALS` exists
- * since Jmix 2.7.0, and a `FileRef` property has only `IS_SET` since 2.7.5. Without `jmix-flowui` on the
- * classpath the rule assumes the latest version.
+ * The operations depend on the Jmix version, which the project's `jmix-flowui` tells: only the constants of its
+ * `PropertyFilter.Operation` count (`IN_LIST`, `NOT_IN_LIST` and `IN_INTERVAL` exist since Jmix 2.3, `DATE_EQUALS`
+ * since 2.7.0), and a `FileRef` property has only `IS_SET` since 2.7.5. Without `jmix-flowui` on the classpath the
+ * rule assumes the latest version.
+ *
+ * An operation that isn't a constant of the enum is an error: Jmix loads it with `Enum.valueOf`, so the view fails
+ * to open. Since Jmix 3.0 `PropertyFilter.setOperation` rejects an operation the property doesn't have once the
+ * filter has its data loader, which a filter of a `genericFilter` gets before its operation: an error there too.
+ * A standalone filter gets its data loader after its operation, and Jmix 2.x doesn't check: a warning.
  */
 class PropertyFilterOperationRule : Rule {
 
@@ -37,6 +43,7 @@ class PropertyFilterOperationRule : Rule {
             "type of the property.",
         defaultSeverity = Severity.ERROR,
     )
+
 
     override fun check(context: LintContext): List<Finding> {
         val version = JmixVersion.of(context)
@@ -51,13 +58,16 @@ class PropertyFilterOperationRule : Rule {
     }
 
     /** What the project's Jmix version offers. */
-    private class JmixVersion(val dateEquals: Boolean, val fileRefIsSetOnly: Boolean) {
+    private class JmixVersion(val operations: Set<String>, val checksOperation: Boolean, val fileRefIsSetOnly: Boolean) {
         companion object {
             fun of(context: LintContext): JmixVersion {
-                val operations = context.classes.find(OPERATION_ENUM)
+                val operations = context.classes.find(OPERATION_ENUM)?.fields
+                    ?.filter { it.isEnumConstant }?.map { it.name }?.toSet()?.takeIf { it.isNotEmpty() }
+                val filter = context.classes.find(PROPERTY_FILTER_CLASS)
                 val support = context.classes.find(PROPERTY_FILTER_SUPPORT)
                 return JmixVersion(
-                    dateEquals = operations?.fields?.any { it.isEnumConstant && it.name == DATE_EQUALS } ?: true,
+                    operations = operations ?: ALL_OPERATIONS,
+                    checksOperation = filter?.stringConstants?.any { it.startsWith(OPERATION_CHECK_MESSAGE) } ?: true,
                     fileRefIsSetOnly = support?.referencedClassNames?.contains(FILE_REF) ?: true,
                 )
             }
@@ -74,14 +84,19 @@ class PropertyFilterOperationRule : Rule {
         val operation = filter.attribute(OPERATION)?.takeIf { it.isNotBlank() } ?: return null
         val property = filter.attribute(PROPERTY)?.takeIf { it.isNotBlank() } ?: return null
         val own = scope.own(filter, OPERATION) ?: return null
-        val entity = entity(context, scope, filter) ?: return null
-        val operations = operations(context, version, entity, property) ?: return null
+        val genericFilter = DescriptorElements.ancestors(filter).firstOrNull { it.name == GENERIC_FILTER }
+        val entity = entity(context, scope, genericFilter ?: filter) ?: return null
+        val operations = operations(context, version, entity, property)?.intersect(version.operations) ?: return null
         if (operation in operations) return null
+        val constant = operation in version.operations
+        val severity = if (!constant || version.checksOperation && genericFilter != null) Severity.ERROR else Severity.WARNING
+        val alternatives = Hints.alternatives(operation, operations, "operations for `$property`") ?: "No operation fits `$property`."
         return finding(
             "Non-appropriate operation type \"$operation\" for the property \"$property\"",
             context.locate(document.file, own, OPERATION),
             "${document.file.resourcePath}#$property@${own.line}",
-            hint = Hints.alternatives(operation, operations, "operations for `$property`") ?: "No operation fits `$property`.",
+            severity,
+            hint = if (constant) alternatives else "This Jmix has no operation `$operation`. $alternatives",
         )
     }
 
@@ -89,8 +104,7 @@ class PropertyFilterOperationRule : Rule {
      * The entity of the container whose loader the filter, or the generic filter around it, names, in the descriptor
      * merged into those it extends.
      */
-    private fun entity(context: LintContext, scope: DescriptorScope, filter: XmlElement): ClassInfo? {
-        val owner = DescriptorElements.ancestors(filter).firstOrNull { it.name == GENERIC_FILTER } ?: filter
+    private fun entity(context: LintContext, scope: DescriptorScope, owner: XmlElement): ClassInfo? {
         val loaderId = owner.attribute(DATA_LOADER) ?: return null
         val loader = scope.all().firstOrNull { it.name == LOADER && it.attribute(DescriptorElements.ID) == loaderId }
         val className = loader?.parent?.attribute(CLASS) ?: return null
@@ -119,7 +133,7 @@ class PropertyFilterOperationRule : Rule {
 
     private fun datatypeOperations(context: LintContext, version: JmixVersion, typeName: String): Set<String> = when (typeName) {
         STRING -> STRING_OPERATIONS
-        in DATE_TIME_TYPES -> if (version.dateEquals) DATE_TIME_OPERATIONS else DATE_TIME_OPERATIONS - DATE_EQUALS
+        in DATE_TIME_TYPES -> DATE_TIME_OPERATIONS
         in TIME_TYPES -> TIME_OPERATIONS
         BOOLEAN -> DEFAULT_OPERATIONS
         UUID, URI -> UUID_OPERATIONS
@@ -139,10 +153,12 @@ class PropertyFilterOperationRule : Rule {
         const val DATA_LOADER = "dataLoader"
         const val CLASS = "class"
 
-        const val OPERATION_ENUM = "io.jmix.flowui.component.propertyfilter.PropertyFilter\$Operation"
+        const val PROPERTY_FILTER_CLASS = "io.jmix.flowui.component.propertyfilter.PropertyFilter"
+        const val OPERATION_ENUM = "$PROPERTY_FILTER_CLASS\$Operation"
+        /** The message of the check of `PropertyFilter.setOperation`, since Jmix 3.0. */
+        const val OPERATION_CHECK_MESSAGE = "Operation '%s' is not available for property '%s'"
         const val PROPERTY_FILTER_SUPPORT = "io.jmix.flowui.component.propertyfilter.PropertyFilterSupport"
         const val FILE_REF = Jmix.FILE_REF
-        const val DATE_EQUALS = "DATE_EQUALS"
         const val IS_SET = "IS_SET"
 
         const val STRING = "java.lang.String"
@@ -165,7 +181,8 @@ class PropertyFilterOperationRule : Rule {
         val STRING_OPERATIONS = REFERENCE_OPERATIONS + setOf("CONTAINS", "NOT_CONTAINS", "STARTS_WITH", "ENDS_WITH")
         val COMPARISONS = DEFAULT_OPERATIONS + setOf("GREATER", "GREATER_OR_EQUAL", "LESS", "LESS_OR_EQUAL")
         val NUMBER_OPERATIONS = COMPARISONS + setOf("IN_LIST", "NOT_IN_LIST")
-        val DATE_TIME_OPERATIONS = NUMBER_OPERATIONS + setOf("IN_INTERVAL", DATE_EQUALS)
+        val DATE_TIME_OPERATIONS = NUMBER_OPERATIONS + setOf("IN_INTERVAL", "DATE_EQUALS")
         val TIME_OPERATIONS = COMPARISONS + "IN_INTERVAL"
+        val ALL_OPERATIONS = STRING_OPERATIONS + DATE_TIME_OPERATIONS + COLLECTION_OPERATIONS
     }
 }

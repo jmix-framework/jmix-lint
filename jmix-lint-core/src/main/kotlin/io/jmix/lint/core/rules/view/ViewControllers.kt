@@ -1,11 +1,14 @@
 package io.jmix.lint.core.rules.view
 
 import io.jmix.lint.core.LintContext
+import io.jmix.lint.core.Problem
+import io.jmix.lint.core.Severity
 import io.jmix.lint.core.bytecode.AnnotationInfo
 import io.jmix.lint.core.bytecode.ClassInfo
 import io.jmix.lint.core.bytecode.MethodInfo
 import io.jmix.lint.core.jmix.EntityLookup
 import io.jmix.lint.core.jmix.FlowUi
+import io.jmix.lint.core.jmix.FlowUiFeature
 import io.jmix.lint.core.jmix.allAttributes
 import io.jmix.lint.core.jmix.isViewOrFragment
 import io.jmix.lint.core.jmix.propertyReferenceClass
@@ -33,6 +36,8 @@ internal class ViewControllers(private val context: LintContext) {
 
     private val inheritance by lazy { DescriptorInheritance(context) }
 
+    private val lazyTabs by lazy { FlowUiFeature.LAZY_TABS.isIn(context) }
+
     /** The descriptor of the controller; null if it names none, or the descriptor isn't a resource of the module. */
     fun descriptor(controller: ClassInfo): XmlDocument? = descriptorPath(controller)?.let(documents::get)
 
@@ -44,6 +49,13 @@ internal class ViewControllers(private val context: LintContext) {
 
     /** The module's view and fragment classes, abstract ones included, whose descriptor is [document]. */
     fun controllers(document: XmlDocument): List<ClassInfo> = controllersByDescriptor[document.file.resourcePath].orEmpty()
+
+    /**
+     * The problem of an element inside a lazy tab ([DescriptorElements.enclosingLazyTab]): [message] with the rule's
+     * severity, or an `INFO` before Jmix 2.3, which loads every tab with the view ([FlowUiFeature.LAZY_TABS]).
+     */
+    fun lazyTabProblem(message: String): Problem =
+        if (lazyTabs) Problem(message) else Problem(message, LAZY_TABS_IGNORED, Severity.INFO)
 
     /** All methods of the controller and its superclasses, the controller's first. */
     fun methods(controller: ClassInfo): List<MethodInfo> =
@@ -99,6 +111,8 @@ internal class ViewControllers(private val context: LintContext) {
     }
 
     private companion object {
+        val LAZY_TABS_IGNORED = "This Jmix loads every tab with the view: `lazy` takes effect since Jmix ${FlowUiFeature.LAZY_TABS.since}."
+
         /** Descriptors that Jmix generates from a view template (`ViewTemplateDescriptorRegistry.PATH_PREFIX`). */
         const val TEMPLATE_PREFIX = "view-template:"
         const val DATA_CONTAINER = "dataContainer"

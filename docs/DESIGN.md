@@ -913,7 +913,15 @@ Flow UI descriptors (and, for some checks, their controllers):
   and a field whose class isn't on the classpath isn't. The annotation of a `MessageBundle` depends on the
   Jmix version: since 2.3 Jmix injects it into a `@ViewComponent` field. The rule tells that version from
   the project's `jmix-flowui`, by whether `ViewElementsDependencyInjector` refers to `MessageBundle` (as
-  in 2.5.0 to 3.1.1); without `jmix-flowui` it assumes the latest version.
+  in 2.4.2 to 3.1.1); without `jmix-flowui` it assumes the latest version. Until 3.0 Jmix also injects it into
+  an `@Autowired` field: `ReflectionCacheManager.getAutowiringAnnotationClass` collects those, deprecated and
+  "only needed for messageBundle bean". Jmix 3.0 removed that (commit `d5e547599f`, "Get rid of deprecated
+  API"), and such a field keeps the bundle Spring creates, without a message group. The rule tells it by
+  whether `ReflectionCacheManager` refers to `Autowired` (2.4.2 to 2.5.0 do, 3.0.2 to 3.1.1 don't; 2.8.0 does
+  by its source) (2026-12-11). Before 2.3 a `MessageBundle` injected with `@ViewComponent` and not `@Autowired`
+  is reported, as Studio does, though Jmix 2.0 to 2.2 inject it into a field with either annotation
+  (`ViewControllerReflectionInspector` collects both, `ViewControllerDependencyInjector` creates the bundle by
+  the field's type). Removed on 2026-12-11, back the same day with Jmix 2.2 as the minimum, as an `INFO`.
 - The class an element of a descriptor stands for comes from the UI kits on the compile classpath, as Studio's
   `FlowComponentLibrary` reads them (`ComponentLibrary`, 2026-12-02): the methods of the interfaces annotated
   `@StudioUiKit` (in `jmix-flowui-kit`, the add-ons and the module), annotated `@StudioComponent`,
@@ -1182,22 +1190,25 @@ Flow UI descriptors (and, for some checks, their controllers):
   loader the filter, or the `genericFilter` around it, names, and offers the operations of Jmix's
   `PropertyFilterSupport.getAvailableOperations`: a primitive counts as its wrapper; date types add
   `IN_INTERVAL` and `DATE_EQUALS`, time types `IN_INTERVAL`; a to-many reference has only the collection
-  operations; types Jmix has no list for get `EQUAL`, `NOT_EQUAL` and `IS_SET`. Two operations depend on
-  the Jmix version (bytecode of `jmix-flowui` 2.5.0 to 3.1.1): `DATE_EQUALS` exists since 2.7.0, and since
-  2.7.5 a `FileRef` property has `IS_SET` only, before that the default three. The rule tells them from
-  the project's `jmix-flowui`, by the `DATE_EQUALS` constant of `PropertyFilter.Operation` and by whether
+  operations; types Jmix has no list for get `EQUAL`, `NOT_EQUAL` and `IS_SET`. The operations depend on
+  the Jmix version (sources of 2.2.0 to 3.1.1): `IN_LIST`, `NOT_IN_LIST` and `IN_INTERVAL` are constants
+  of `PropertyFilter.Operation` since 2.3.0 (commented out in 2.2), `DATE_EQUALS` since 2.7.0, and since
+  2.7.5 a `FileRef` property has `IS_SET` only, before that the default three. The rule offers only the
+  constants of the project's `PropertyFilter.Operation` and tells the `FileRef` case by whether
   `PropertyFilterSupport` refers to `FileRef` (`ClassInfo.referencedClassNames`); without `jmix-flowui` it
-  assumes the latest version. Element collections aren't checked. Studio's releases treat a primitive as
+  assumes the latest version (2026-12-17; before, `DATE_EQUALS` alone was told, and a Jmix 2.2 project was
+  offered the 2.3 operations). Element collections aren't checked. Studio's releases treat a primitive as
   an unknown type, lack `DATE_EQUALS`, the time types' `IN_INTERVAL` and the `FileRef` case, and allow the
   value operations on a to-many reference; its check for Flow UI matches since its `feature/jmix-lint`
   branch (2026-11-27 and 2026-11-30), where it tells the versions from the Jmix version of the descriptor's
   module (2026-12-04; before, of the attribute's module, which an entity of a jar doesn't have, so that the
-  latest version was assumed).
+  latest version was assumed). It still offers the 2.3 operations on Jmix 2.2, in the inspection and in the
+  filter wizard: left as is (2026-12-17).
 - `JmixProvidedAttributeForFragmentInspection` reports `provided="true"` only: Jmix reads the value with
   `Boolean.parseBoolean` and fails with "Host data holder is null" for `true` outside a fragment, on a
   loader as on a container. Studio's releases report the attribute whatever its value, on containers only,
   in any XML file with such elements; its `feature/jmix-lint` branch checks the value `true`, loaders and
-  UI descriptors only.
+  UI descriptors only. Before Jmix 2.3, which has no fragments, nothing reads the attribute: an `INFO`.
 
 Resources:
 
@@ -1385,6 +1396,7 @@ the default, fails the build on what is broken, and an agent's `WARNING` on what
   - `JmixInvalidEventHandler`: `ERROR` for a target that isn't found, is in a lazy tab or doesn't publish the
     event type (`DevelopmentException` when the view opens); `WARNING` outside a view or fragment and without
     one `EventObject` parameter, which Jmix never calls; `INFO` for a returned value, which it ignores.
+    A target in a lazy tab is an `INFO` before Jmix 2.3, which loads every tab with the view (below).
   - `JmixInvalidInstalledDelegate`, `JmixUiControllerClassAnnotations`: `ERROR`, but `WARNING` outside a view
     or fragment. A `@LookupComponent` whose component isn't found fails only in a view opened for selection
     (a lookup dialog, the lookup action of an entity picker): `StandardListView.getLookupComponent` throws
@@ -1399,8 +1411,11 @@ the default, fails the build on what is broken, and an agent's `WARNING` on what
     `WARNING`. The rule tells the versions by that message in the project's `MetaModelLoader`
     (`ClassInfo.stringConstants`); without `jmix-core` on the classpath it can't be sure, a `WARNING`.
   - `JmixScreenControllerInjects`: `ERROR` for a component that isn't found or is in a lazy tab (Jmix leaves
-    the field null, `AbstractElementsDependencyInjector`) and a type that can't hold it; `WARNING` for the
-    annotation of a `MessageBundle`.
+    the field null, `AbstractElementsDependencyInjector`) and a type that can't hold it. A `MessageBundle`
+    injected with `@Autowired` is an `ERROR` since Jmix 3.0, whose `getMessage` throws "messageGroup is not
+    set" for it, and an `INFO` in 2.3 to 2.8, which still inject it, deprecated. With `@ViewComponent` before
+    2.3 an `INFO`: it works, only Studio expects `@Autowired` (2026-12-11; both a `WARNING` before). A
+    component in a lazy tab is an `INFO` before Jmix 2.3 (below).
   - `JmixAttributeNotExistsInFetchPlan`: `ERROR` when the first attribute of the path that the fetch plan
     doesn't load is a local one ("Cannot get unfetched attribute", `JmixEntityFetchGroup`); `WARNING` for a
     reference, which Jmix loads lazily (`JpaLazyLoadingListener`), a query for each instance. An attribute
@@ -1414,7 +1429,9 @@ the default, fails the build on what is broken, and an agent's `WARNING` on what
   - `JmixDuplicatedMenuItem`: `ERROR` for items with one id (`ListMenu`, `HorizontalMenu`: "Menu item with id
     ... already exists"), `WARNING` for menus with one path of ids, which `MenuConfig` merges.
   - `JmixMenuItemIcon`: `ERROR` for an `<icon>` without one child (`IconLoaderSupport`), `WARNING` for an
-    empty `icon`.
+    empty `icon`. Both are an `INFO` before Jmix 2.8 (below).
+  - `JmixProvidedAttributeForFragmentInspection`: `ERROR` ("Host data holder is null"), an `INFO` before Jmix
+    2.3 (below).
   - `JmixFlowViewController`: `ERROR` for a fragment's content type (`FragmentLoader`) and a route that
     another view has: `ViewRegistry` registers one of them, the other can't be navigated to. `WARNING` when
     the view has the other's id, as an application replaces a view of an add-on.
@@ -1424,27 +1441,55 @@ the default, fails the build on what is broken, and an agent's `WARNING` on what
     action outside a detail view, and grid columns with one key (Vaadin: "Duplicate key for columns");
     `INFO` for a card's heading level and ignored title, `labelsPosition`, auto-responsive attributes and ids
     that aren't Java identifiers; `WARNING` for the rest.
+  - `JmixPropertyFilterOperation`: `ERROR` for an operation that isn't a constant of the project's
+    `PropertyFilter.Operation` (`PropertyFilterLoader` reads it with `Enum.valueOf`, the view fails to open)
+    and, since Jmix 3.0, for one the property doesn't have in a `genericFilter`: `PropertyFilter.setOperation`
+    checks it ("Operation '%s' is not available for property '%s'") once the filter has its data loader and
+    property, and `GenericFilterLoader` sets the loader before it loads the filter. A standalone filter gets
+    its loader after its operation (`AbstractSingleFilterComponentLoader`), and Jmix 2.x doesn't check: the
+    filter's query uses the operation, a `WARNING`. The rule tells 3.0 by that message in the project's
+    `PropertyFilter` (`ClassInfo.stringConstants`); without `jmix-flowui` it assumes the latest version
+    (2026-12-17; an `ERROR` for all before).
 - **The other rules** have one severity. `ERROR`: `JmixUnknownPropertyDatatype`,
   `JmixDesignTimeRoleDuplicatedCode`, `JmixInstanceNameCyclicReferences`, the fetch plan configuration checks
-  but duplicate names (a second plan with a name is ignored, a `WARNING`),
-  `JmixProvidedAttributeForFragmentInspection`, `JmixPropertyFilterOperation`, `JmixDesignTimeReports`,
+  but duplicate names (a second plan with a name is ignored, a `WARNING`), `JmixDesignTimeReports`,
   `JmixRepositoryPageableParameterMissing` (Spring Data's "Paging query needs to have a Pageable parameter")
   and `JmixLintMalformedXml`. `INFO`: redundant declarations (`JmixRedundantAnnotation`,
   `JmixUnnecessaryFetchPlanProperty`, `JmixDesignTimeRoleEntityAttributePolicy`,
   `JmixDesignTimeRoleExcessPermission`), `@Internal` and `@Experimental` API, `JmixFlowThemeUtilityClasses`
   and `JmixTooManyComponentRenderersInGrid`. `WARNING`: the others. `SeveritiesTest` lists all of them.
+- **Features older Jmix ignores** (2026-12-17, from the sources of 2.2.0 to 3.1.1): XML that uses a feature the
+  project's Jmix doesn't have is ignored, so its checks are an `INFO`, with a hint that names the version, and
+  keep Studio's message. `FlowUiFeature` tells the features by the bytecode of the project's `jmix-flowui`;
+  without it the latest version is assumed:
+  - lazy tabs since 2.3 (`TabSheetLoader.LazyTabLoader`); before, `TabSheetLoader` doesn't read `lazy`;
+  - `provided` data components since 2.3, with fragments (the "Host data holder is null" message of
+    `DataComponentsLoaderSupport`); before, no loader reads the attribute;
+  - `<icon>` elements in menus since 2.8 (`MenuConfig` uses `IconLoaderSupport`); before, `MenuConfig` reads
+    only the `icon` attribute, and logs "Unknown tag" for an `<icon>` of a `<menu>`.
+
+  The other `ERROR`s hold in 2.2.0: the messages and the code behind them are the same, or the rule finds
+  nothing there (fragments, `@ReportDef`). Duplicate role codes fail at startup in every version:
+  `Collectors.toMap` in `AnnotatedResourceRoleProvider` before 3.0.3, `DuplicateRoleCodeException` since.
+  Checked with planted problems: all three an `INFO` in petclinic at Jmix 2.2.3; at 2.4.4 the lazy tab and
+  `provided` errors, the menu `<icon>` an `INFO`; in `jmix-crm` (3.0.3) errors, the same 192 findings.
 - **Studio's levels stay** as they are: most of its inspections have the default, warning, and some register
   their problems as errors in code. jmix-lint differs there on purpose.
 - Not chosen: every rule a `WARNING` (2026-11-10 to 2026-12-08), with which the default never failed a
   build and gave no signal.
 - **Checked (2026-12-09)**: on the planted `jmix-crm` copy, the same 191 findings: 60 errors, 103 warnings and
   28 infos. Every error is a planted problem; the application's own code has none. Petclinic: 13 findings, 5
-  of them errors, all planted. After the fixes of the review that day (fetch plans of add-ons, attributes
-  Jmix always loads, entity names by Jmix version) the same findings again. Jmix's `report-detail-view.xml` and
-  `report-template-detail-view.xml`, copied into the `jmix-crm` copy for the run, have no finding (14 errors
-  before), and a field planted in the first, `defaultTemplate.report.code`, is an error through `report.edit`
-  and `template.edit` of the `jmix-reports` jar. Two DTO entities with one name are warnings in `jmix-crm`
-  (Jmix 3.0.3) and errors in a Jmix 3.1.1 project.
+  of them errors, all planted but one warning: the caption of the enum `VisitTreatmentStatus` is under
+  `io.jmix.petclinic.entity.visit.VisitTreatmentStatus`, not `.../visit/VisitTreatmentStatus` (found
+  2026-12-11; petclinic at Jmix 2.4.4 has it too). After the fixes of the review that day (fetch plans of
+  add-ons, attributes Jmix always loads, entity names by Jmix version) the same findings again. Jmix's
+  `report-detail-view.xml` and `report-template-detail-view.xml`, copied into the `jmix-crm` copy for the run,
+  have no finding (14 errors before), and a field planted in the first, `defaultTemplate.report.code`, is an
+  error through `report.edit` and `template.edit` of the `jmix-reports` jar. Two DTO entities with one name are
+  warnings in `jmix-crm` (Jmix 3.0.3) and errors in a Jmix 3.1.1 project. With the property filter
+  severities (2026-12-17) the two standalone filters planted in `jmix-crm` are warnings, and one planted in a
+  `genericFilter` an error: 192 findings, 60 errors, 104 warnings and 28 infos. In petclinic at Jmix 2.2.3 an
+  `IN_LIST` filter is an error, at 2.4.4 it isn't reported; a `DATE_EQUALS` filter is an error before 2.7.
 
 ## Hints
 
@@ -1649,9 +1694,15 @@ plugin from Gradle itself. The plugin's README and the skills aren't needed for 
 
 - **Minimum Gradle version.** Jmix 2.0–2.8 projects use Gradle 8.x, newer ones Gradle 9.x. The Kotlin
   level (2.0, see "Packaging") sets the floor at Gradle 8.11 for now; going lower means Kotlin 1.9,
-  which the current Kotlin compiler may no longer accept. Data point: the plugin built with Gradle
-  9.8.2 runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules. Decide the range, then add a TestKit
-  version matrix: the `sequenceOf` failure only showed up on a real project.
+  which the current Kotlin compiler may no longer accept. Data points: the plugin built with Gradle
+  9.8.2 runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules; on 2026-12-11, version 0.2.0 ran on Gradle
+  8.10.2 (Kotlin 1.9.24), the Gradle of Jmix 2.4, on petclinic at Jmix 2.4.4 with all 67 rules: applied in
+  `plugins { }` next to `io.jmix` 2.4.4, the same findings as on the Jmix 2.5 copy for the same planted
+  problems, the baseline, the options, `jmixLintRules` and `help --task`. The same on Gradle 8.6 (Kotlin
+  1.9.20), the Gradle of Jmix 2.2, on petclinic at Jmix 2.2.3, without the planted fragment (Jmix 2.2 has no
+  fragments); also a Kotlin build script with `jmixLint { }` on Gradle 8.6. Presumably no code that ran calls
+  a standard library function newer than Kotlin 1.9; nothing keeps one out. Decide the range, then add a
+  TestKit version matrix: the `sequenceOf` failure only showed up on a real project.
 - **Kotlin classes without `io.jmix`.** The plugin relies on `io.jmix` redirecting Kotlin output into
   the Java classes dir. Modules without it would need the Kotlin output dir as well.
 - **Versioning** against Jmix releases. Distribution is decided (see "Packaging").

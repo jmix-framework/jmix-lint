@@ -71,6 +71,7 @@
         <propertyFilter id="linesEqual" dataLoader="ordersDl" property="lines" operation="EQUAL"/> <!-- expect: JmixPropertyFilterOperation -->
         <propertyFilter id="unknownFilter" dataLoader="ordersDl" property="unknown" operation="GREATER"/>
         <propertyFilter id="otherLoaderFilter" dataLoader="missingDl" property="number" operation="GREATER"/>
+        <propertyFilter id="likeFilter" dataLoader="ordersDl" property="number" operation="LIKE"/> <!-- expect: JmixPropertyFilterOperation -->
         <genericFilter id="genericFilter" dataLoader="ordersDl">
             <configurations>
                 <configuration id="defaultConfiguration" name="Default">

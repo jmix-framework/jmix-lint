@@ -187,10 +187,16 @@ object RuleFixtures {
 
     /**
      * Copies the compiled classes of [packages] (not of their subpackages) to [targetDir], leaving out the
-     * methods named [removedMethod] and the fields named [removedField]: the classes as a Jmix version without
-     * that method or enum constant has them.
+     * methods named [removedMethod] and the fields named [removedField] or in [removedFields]: the classes as a Jmix
+     * version without that method or those enum constants has them.
      */
-    fun copyClasses(packages: List<String>, targetDir: Path, removedMethod: String? = null, removedField: String? = null) {
+    fun copyClasses(
+        packages: List<String>,
+        targetDir: Path,
+        removedMethod: String? = null,
+        removedField: String? = null,
+        removedFields: Set<String> = setOfNotNull(removedField),
+    ) {
         val pool = ClassPool(true)
         classesDirs.forEach { pool.insertClassPath(it.toString()) }
         for (packageName in packages) {
@@ -203,10 +209,31 @@ object RuleFixtures {
             for (className in classNames) {
                 val ctClass = pool.get(className)
                 ctClass.declaredMethods.filter { it.name == removedMethod }.forEach(ctClass::removeMethod)
-                ctClass.declaredFields.filter { it.name == removedField }.forEach(ctClass::removeField)
+                ctClass.declaredFields.filter { it.name in removedFields }.forEach(ctClass::removeField)
                 ctClass.writeFile(targetDir.toString())
             }
         }
+    }
+
+    /**
+     * Copies the compiled test classes, the fixtures and the stubs, to [targetDir], but those named in
+     * [removedClasses]: the classes as a Jmix version without them has them. Returns the directories to run with.
+     */
+    fun copyClassesWithout(removedClasses: Set<String>, targetDir: Path): List<Path> {
+        val removed = removedClasses.map { it.replace('.', '/') + ".class" }.toSet()
+        for (dir in classesDirs.filter { Files.isDirectory(it) }) {
+            Files.walk(dir).use { paths ->
+                paths.filter { Files.isRegularFile(it) }.forEach { file ->
+                    val relative = dir.relativize(file).joinToString("/")
+                    if (relative !in removed) {
+                        val target = targetDir.resolve(relative)
+                        Files.createDirectories(target.parent)
+                        Files.copy(file, target, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                    }
+                }
+            }
+        }
+        return listOf(targetDir)
     }
 
     /** Writes an empty public class named [className] to [targetDir], replacing a copied one. */
