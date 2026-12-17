@@ -53,7 +53,7 @@ abstract class JmixLintExtension {
 
     /**
      * The included builds whose modules `jmixLintAll` checks, by name, in the root project of a composite. Each must
-     * apply the plugin to its root project, else Gradle fails with "Task with name 'jmixLintAnalyzeAll' not found in
+     * apply the plugin to its root project, else Gradle fails with "Task with name 'jmixLintAnalyzeBuild' not found in
      * project ':<build>'". Default: all included builds.
      */
     abstract val includedBuilds: SetProperty<String>

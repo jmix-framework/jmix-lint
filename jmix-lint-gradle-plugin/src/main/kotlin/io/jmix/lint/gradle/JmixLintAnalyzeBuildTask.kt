@@ -20,13 +20,13 @@ import java.nio.file.Path
  * Merges the analysis results of a build's modules, and those of the builds it includes, with what applying each
  * module's baseline needs: its directory and its baseline file. [JmixLintAllTask] and [JmixLintBaselineAllTask] read
  * it. Registered on the root project of every build that applies the plugin, so that a composite finds it in each
- * included build, `:jmixLintAnalyzeAll`, whether that build has one module or several.
+ * included build, `:jmixLintAnalyzeBuild`, whether that build has one module or several.
  *
  * It only copies files, so it isn't cached. The properties are internal: the task depends on the analyses it reads
  * explicitly, and some of them are outputs of other builds.
  */
 @UntrackedTask(because = "Merges the results of other tasks, those of included builds too, every time")
-abstract class JmixLintAnalyzeAllTask : DefaultTask() {
+abstract class JmixLintAnalyzeBuildTask : DefaultTask() {
 
     /** The build-tree paths of the build's modules that apply the plugin, in the order of their projects. */
     @get:Internal

@@ -12,7 +12,7 @@ you fix it.
 | Module | Package | What it is |
 |---|---|---|
 | `jmix-lint-core` | `io.jmix.lint.core` | Analysis engine: rule API, findings, JSON/SARIF reporters, built-in rules. **No Gradle dependencies**, so a CLI or MCP server can reuse it. |
-| `jmix-lint-gradle-plugin` | `io.jmix.lint.gradle` | Gradle plugin `io.jmix.lint`: the module tasks `jmixLint`, `jmixLintAnalyze` and `jmixLintBaseline`, the root tasks `jmixLintAll`, `jmixLintAnalyzeAll` and `jmixLintBaselineAll`, and the `jmixLint { }` extension. |
+| `jmix-lint-gradle-plugin` | `io.jmix.lint.gradle` | Gradle plugin `io.jmix.lint`: the module tasks `jmixLint`, `jmixLintAnalyze` and `jmixLintBaseline`, the root tasks `jmixLintAll`, `jmixLintAnalyzeBuild` and `jmixLintBaselineAll`, and the `jmixLint { }` extension. |
 
 Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.properties](gradle.properties).
 

@@ -202,7 +202,7 @@ class JmixLintAllFunctionalTest {
 
         val result = runner(projectDir, "jmixLintAll").buildAndFail()
 
-        assertTrue(result.output.contains("Task with name 'jmixLintAnalyzeAll' not found in project ':app'")) { result.output }
+        assertTrue(result.output.contains("Task with name 'jmixLintAnalyzeBuild' not found in project ':app'")) { result.output }
     }
 
     @Test

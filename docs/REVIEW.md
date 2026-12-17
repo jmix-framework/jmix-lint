@@ -369,7 +369,8 @@ On `jmixLintAll` (review of 2026-12-08):
 
 - **`jmixLintAll` fails by default in a build that includes one without the plugin** (**Run**): with an
   included `build-logic`, whether `settings.gradle` includes it inside `pluginManagement` or outside, it stops
-  with "Task with name 'jmixLintAnalyzeAll' not found in project ':build-logic'". README.md and DESIGN.md say
+  with "Task with name 'jmixLintAnalyzeBuild' not found in project ':build-logic'" (`jmixLintAnalyzeAll` until
+  2026-12-17). README.md and DESIGN.md say
   so, and how to leave a build out (`includedBuilds`). It is kept here because builds of convention plugins
   are common, and the default, all included builds, takes them for builds to check.
 

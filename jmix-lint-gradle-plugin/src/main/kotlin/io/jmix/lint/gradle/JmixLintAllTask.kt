@@ -28,7 +28,7 @@ import java.nio.file.Path
 /**
  * [JmixLintTask] for all modules of a build and of the builds it includes, at its root: applies each module's
  * baseline, writes one JSON and one SARIF report, prints one list of findings within one `maxPrintedFindings`, and
- * fails once. It depends only on the analyses ([JmixLintAnalyzeAllTask]), which don't fail on findings, so a
+ * fails once. It depends only on the analyses ([JmixLintAnalyzeBuildTask]), which don't fail on findings, so a
  * module's findings never keep it from reporting the others.
  *
  * Its options are those of [JmixLintTask]; `--baseline` names a file in each module.
@@ -36,7 +36,7 @@ import java.nio.file.Path
 @UntrackedTask(because = "Prints the findings on every run")
 abstract class JmixLintAllTask : DefaultTask() {
 
-    /** The result of [JmixLintAnalyzeAllTask]. */
+    /** The result of [JmixLintAnalyzeBuildTask]. */
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val analysisResult: RegularFileProperty

@@ -21,9 +21,10 @@ object Hints {
 
     /**
      * The values that [value] could have been: all of [candidates] if there are at most [LIST_ALL], else the
-     * [NEAREST] ones and how many there are: first those that contain [value] or that it contains, as `LAT` and
-     * `DELIVERY_LAT`, then by edit distance. Starts with "Did you mean" when one is close: at most one edit in three
-     * characters, letter case aside.
+     * [NEAREST] ones and how many there are: the close one, if any, then those that contain [value] or that it
+     * contains, as `LAT` and `DELIVERY_LAT`, then by edit distance. Starts with "Did you mean" when one is close: at
+     * most one edit in three characters, letter case aside. The close one is listed first so that the list never leaves
+     * out what "Did you mean" names.
      *
      * @param what the kind of the values in the plural, e.g. `subjects`
      * @return null if there are no candidates
@@ -37,8 +38,10 @@ object Hints {
         val listed = if (distinct.size <= LIST_ALL) {
             "Valid $what: ${distinct.sorted().joinToString(", ") { "`$it`" }}."
         } else {
-            val nearest = byDistance.sortedBy { (candidate, _) -> if (overlaps(value, candidate)) 0 else 1 }.take(NEAREST)
-            "Nearest of the ${distinct.size} $what: ${nearest.joinToString(", ") { "`${it.first}`" }}."
+            val others = byDistance.map { it.first }.filter { it != close }
+                .sortedBy { candidate -> if (overlaps(value, candidate)) 0 else 1 }
+            val nearest = (listOfNotNull(close) + others).take(NEAREST)
+            "Nearest of the ${distinct.size} $what: ${nearest.joinToString(", ") { "`$it`" }}."
         }
         return listOfNotNull(close?.let { "Did you mean `$it`?" }, listed).joinToString(" ")
     }

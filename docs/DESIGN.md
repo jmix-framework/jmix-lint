@@ -147,9 +147,12 @@ Javassist, or the enhancer would silently run on ours.
   `javassist:3.24.1-GA` on the build classpath. It checks that the build still sees 3.24.1 and that
   `jmixLint` uses its own Javassist. It needs Maven Central.
 - Any new runtime library of the engine must be relocated the same way.
-- Before the first release: include Javassist's licence in the jar (we use it under Apache 2.0), and
-  choose the licence of Jmix Lint itself: the repository has none, and the Portal makes the jar and the
-  plugin's sources jar public.
+- Licence (2026-12-17): Apache 2.0, as the Jmix framework and its Gradle plugin (`LICENSE.txt`, the same
+  file). The shaded jar has it as `META-INF/LICENSE.txt`, and `META-INF/NOTICE.txt`
+  (`jmix-lint-gradle-plugin/NOTICE.txt`) says that it bundles Javassist, relocated, which offers MPL 1.1,
+  LGPL 2.1 or later and Apache 2.0, and that Jmix Lint uses it under Apache 2.0: Javassist's own jar has no
+  licence file, and its POM, which names the licences, is left out with `META-INF/maven`. `PluginJarTest` checks
+  the published jar. Jmix's sources carry the licence header in each file; Jmix Lint's don't yet.
 - Published (2026-12-09) as the `io.jmix` plugin is: `publishPlugins` of `com.gradle.plugin-publish` to the
   Gradle Plugin Portal (`website`, `vcsUrl` and `tags` in `gradlePlugin`; the Portal refuses `-SNAPSHOT`
   versions), and `publish` to the Jmix repository when `jmixUploadUrl` is given, with `jmixUploadUser` and
@@ -249,8 +252,8 @@ Decided (2026-11-11): **one task and one report per module**, with paths that ma
 - File paths in reports and console output are relative to the **root project**, and every finding
   carries the module's Gradle path (`"module": ":core"`). SARIF has the module in the run's
   `properties`. In a composite, both are those of the build tree (see "Composite projects").
-- `./gradlew jmixLint --continue` runs every module's task (without `--continue`, the first failing module
-  hides the others). For one report, run `jmixLintAll` (see "One report for all modules").
+- To check every module, run `jmixLintAll` (see "One report for all modules"). Running the modules' `jmixLint`
+  needs `--continue`, or the first failing module hides the others; the docs don't recommend it (2026-12-17).
 
 Decided (2026-12-01): **project-wide rules compare the module with its compile classpath**, as Studio
 compares a file with its module's resolve scope: the module, the modules it depends on and the libraries.
@@ -293,12 +296,16 @@ builds joined with `includeBuild`, as Studio's composite projects are) are in sc
 
 On a build's root project, the plugin registers:
 
-- **`jmixLintAnalyzeAll`** on every root, without a group: merges the analysis results of the build's modules
+- **`jmixLintAnalyzeBuild`** on every root, without a group: merges the analysis results of the build's modules
   that apply the plugin, and the same task's result of each included build (`includedBuilds`, by default all),
   with each module's directory and baseline settings, into `build/jmix-lint/analysis-all.json` (relative to
   the root project's directory, not to the build directory, so that the including build knows where to read
-  it). A composite depends on `:jmixLintAnalyzeAll` of each included build, whatever its layout: one module or
+  it). A composite depends on `:jmixLintAnalyzeBuild` of each included build, whatever its layout: one module or
   several. Results written by another version of the plugin fail the run: the format is that of the version.
+  Renamed from `jmixLintAnalyzeAll` (2026-12-17): Gradle takes a task name that isn't found for an abbreviation,
+  so in a single-module build, which has no `jmixLintAll`, `./gradlew jmixLintAll` ran `jmixLintAnalyzeAll` and
+  passed without printing anything. Now it fails with "Task 'jmixLintAll' not found", as `jmixLintBaselineAll`
+  does. No task of a root may have a name that `jmixLintAll` or `jmixLintBaselineAll` abbreviates.
 - **`jmixLintAll`** and **`jmixLintBaselineAll`** only on a root that aggregates: with subprojects, or with
   included builds. A single-module build keeps `jmixLint`. `jmixLintAll` applies each module's baseline,
   prints one list within one `maxPrintedFindings`, writes `build/reports/jmix-lint-all/jmix-lint.json` and
@@ -317,8 +324,8 @@ On a build's root project, the plugin registers:
 ### Composite projects
 
 - **Every build declares the plugin** in its build files: the including root, and each included build's root
-  project, which then has `jmixLintAnalyzeAll`. A build without it fails the composite's run with Gradle's
-  own "Task with name 'jmixLintAnalyzeAll' not found in project ':app'": the including build can't see an
+  project, which then has `jmixLintAnalyzeBuild`. A build without it fails the composite's run with Gradle's
+  own "Task with name 'jmixLintAnalyzeBuild' not found in project ':app'": the including build can't see an
   included build's tasks before the task graph is built. `jmixLint { includedBuilds = [...] }` leaves builds
   out.
 - **One plugin version** in the composite: the root reads the included builds' results.
@@ -1506,7 +1513,9 @@ the text, and a weaker model can't guess the valid subject of a delegate or the 
 - **Valid values** (`Hints.alternatives`): up to 10 are listed in full, sorted; more are narrowed to the 3
   nearest and their number: first those that contain the value or that it contains (`LAT` and
   `DELIVERY_LAT`), then by edit distance with transpositions, letter case aside. "Did you mean" comes first
-  when one is within one edit in three characters. Class names are written as in source (`Outer.Inner`).
+  when one is within one edit in three characters; that one also heads the list of the nearest, which otherwise
+  could leave it out when three others overlap the value (2026-12-17). Class names are written as in source
+  (`Outer.Inner`).
 - **Which rules** (2026-12-08), all with data they already have:
   - `JmixInvalidInstalledDelegate`: the subjects of the target's class (a class without delegates: use
     `@Subscribe`), or for a missing target the ids below;
@@ -1636,10 +1645,11 @@ Known differences from IntelliJ:
   new findings only. Paths are relative to the root project; lines and columns start at 1.
 - SARIF 2.1.0: for CI and code-scanning tools. Suppressed findings are results with `suppressions`; with a
   baseline, results have `baselineState` `new` or `unchanged`; a hint is in the result's `properties`.
-- Agents run `./gradlew jmixLint --continue` and read every module's JSON report. If compilation
-  fails, they fix that first: bytecode rules need compiled classes. To see only the problems they add,
-  they record a baseline of their own first (`jmixLintBaseline -PjmixLint.baseline=...` or `--baseline=...`,
-  see "Baseline"); `-PjmixLint.failOnSeverity=WARNING` or `--fail-on-severity=WARNING` makes the exit code tell
+- Agents run `./gradlew jmixLint` in a single-module project and `./gradlew jmixLintAll` at the root of a
+  multi-module build or a composite, and read the JSON report. If compilation fails, they fix that first:
+  bytecode rules need compiled classes. To see only the problems they add, they record a baseline of their own
+  first (`jmixLintBaseline` or `jmixLintBaselineAll` with `--baseline=...` or `-PjmixLint.baseline=...`, see
+  "Baseline"); `-PjmixLint.failOnSeverity=WARNING` or `--fail-on-severity=WARNING` makes the exit code tell
   whether new findings remain. Without the skills, the failure points to `jmixLintRules` and the options (see
   "Self-description").
 

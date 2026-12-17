@@ -178,7 +178,7 @@ class JmixLintPlugin : Plugin<Project> {
             .orElse(extension.maxPrintedFindings)
 
     /**
-     * The tasks of a build's root project. [ANALYZE_ALL_TASK_NAME] on every root, hidden, so that a composite finds it
+     * The tasks of a build's root project. [ANALYZE_BUILD_TASK_NAME] on every root, hidden, so that a composite finds it
      * in each included build, whatever its layout. [ALL_TASK_NAME] and [BASELINE_ALL_TASK_NAME] only on a root that
      * aggregates: with subprojects, or with included builds. The modules are looked up when the task graph is built:
      * the root is configured before its subprojects apply the plugin.
@@ -192,10 +192,10 @@ class JmixLintPlugin : Plugin<Project> {
         fun analyzeTask(module: Project) = module.tasks.named(ANALYZE_TASK_NAME, JmixLintAnalyzeTask::class.java).get()
         fun lintTask(module: Project) = module.tasks.named(TASK_NAME, JmixLintTask::class.java).get()
 
-        val analyzeAllTask = project.tasks.register(ANALYZE_ALL_TASK_NAME, JmixLintAnalyzeAllTask::class.java) {
+        val analyzeBuildTask = project.tasks.register(ANALYZE_BUILD_TASK_NAME, JmixLintAnalyzeBuildTask::class.java) {
             description = "Merges the Jmix Lint results of the build's modules and of the builds it includes."
             dependsOn(modules.map { all -> all.map { it.tasks.named(ANALYZE_TASK_NAME) } })
-            dependsOn(extension.includedBuilds.map { names -> names.map { gradle.includedBuild(it).task(":$ANALYZE_ALL_TASK_NAME") } })
+            dependsOn(extension.includedBuilds.map { names -> names.map { gradle.includedBuild(it).task(":$ANALYZE_BUILD_TASK_NAME") } })
             this.modules.set(modules.map { all -> all.map { it.buildTreePath } })
             analysisFiles.putAll(modules.map { all -> all.associate { it.buildTreePath to analyzeTask(it).resultFile.get().asFile.absolutePath } })
             moduleDirectories.putAll(modules.map { all -> all.associate { it.buildTreePath to analyzeTask(it).moduleDirectory.get() } })
@@ -204,9 +204,9 @@ class JmixLintPlugin : Plugin<Project> {
             })
             baselineRequired.putAll(modules.map { all -> all.associate { it.buildTreePath to lintTask(it).baselineRequired.get() } })
             includedResults.set(extension.includedBuilds.map { names ->
-                names.map { File(gradle.includedBuild(it).projectDir, JmixLintAnalyzeAllTask.RESULT_PATH).absolutePath }
+                names.map { File(gradle.includedBuild(it).projectDir, JmixLintAnalyzeBuildTask.RESULT_PATH).absolutePath }
             })
-            resultFile.set(project.layout.projectDirectory.file(JmixLintAnalyzeAllTask.RESULT_PATH))
+            resultFile.set(project.layout.projectDirectory.file(JmixLintAnalyzeBuildTask.RESULT_PATH))
         }
 
         if (project.subprojects.isEmpty() && gradle.includedBuilds.isEmpty()) return
@@ -214,13 +214,13 @@ class JmixLintPlugin : Plugin<Project> {
         val baselineAllTask = project.tasks.register(BASELINE_ALL_TASK_NAME, JmixLintBaselineAllTask::class.java) {
             group = LifecycleBasePlugin.VERIFICATION_GROUP
             description = "Records the current Jmix Lint findings of all modules as their baselines, those of included builds too."
-            analysisResult.set(analyzeAllTask.flatMap { it.resultFile })
+            analysisResult.set(analyzeBuildTask.flatMap { it.resultFile })
             treeRootDirectory.set(treeRoot(project).absolutePath)
         }
         project.tasks.register(ALL_TASK_NAME, JmixLintAllTask::class.java) {
             group = LifecycleBasePlugin.VERIFICATION_GROUP
             description = "Checks all modules, those of included builds too, with Jmix Studio inspection rules, in one report."
-            analysisResult.set(analyzeAllTask.flatMap { it.resultFile })
+            analysisResult.set(analyzeBuildTask.flatMap { it.resultFile })
             modulePath.set(project.buildTreePath)
             treeRootDirectory.set(treeRoot(project).absolutePath)
             taskPath.set(taskPath(project, ALL_TASK_NAME))
@@ -262,7 +262,11 @@ class JmixLintPlugin : Plugin<Project> {
         const val TASK_NAME = "jmixLint"
         const val ANALYZE_TASK_NAME = "jmixLintAnalyze"
         const val BASELINE_TASK_NAME = "jmixLintBaseline"
-        const val ANALYZE_ALL_TASK_NAME = "jmixLintAnalyzeAll"
+        /**
+         * Not `...All`: Gradle takes a task name that isn't found for an abbreviation, and `jmixLintAll` would run
+         * `jmixLintAnalyzeAll` in a single-module build, where there is no `jmixLintAll`, and pass without a word.
+         */
+        const val ANALYZE_BUILD_TASK_NAME = "jmixLintAnalyzeBuild"
         const val ALL_TASK_NAME = "jmixLintAll"
         const val BASELINE_ALL_TASK_NAME = "jmixLintBaselineAll"
         const val RULES_TASK_NAME = "jmixLintRules"

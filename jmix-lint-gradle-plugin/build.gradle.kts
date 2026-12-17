@@ -56,6 +56,9 @@ tasks.shadowJar {
     failOnDuplicateEntries = true
     exclude("META-INF/maven/**")
     relocate("javassist", "io.jmix.lint.shaded.javassist")
+    // The licence, and a notice of Javassist, which the jar bundles (DESIGN.md, "Packaging")
+    from(rootDir.resolve("LICENSE.txt")) { into("META-INF") }
+    from(layout.projectDirectory.file("NOTICE.txt")) { into("META-INF") }
     dependencies {
         // Provided by Gradle at runtime
         exclude(dependency("org.jetbrains.kotlin:.*"))

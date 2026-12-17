@@ -30,6 +30,17 @@ class HintsTest {
     }
 
     @Test
+    fun `lists the value that it asks about first, before those that overlap`() {
+        // `LTA` is one edit from `LAT`, but doesn't overlap it, as three other columns do
+        val columns = (1..10).map { "COLUMN_$it" } + listOf("DELIVERY_LAT", "PICKUP_LAT", "RETURN_LAT", "LTA")
+
+        assertEquals(
+            "Did you mean `LTA`? Nearest of the 14 columns: `LTA`, `PICKUP_LAT`, `RETURN_LAT`.",
+            Hints.alternatives("LAT", columns, "columns"),
+        )
+    }
+
+    @Test
     fun `a value is close within one edit in three characters, letter case aside`() {
         assertEquals("Did you mean `saveBtn`? Valid ids: `saveBtn`.", Hints.alternatives("SaveBtn", listOf("saveBtn"), "ids"))
         assertEquals("Did you mean `saveBtn`? Valid ids: `saveBtn`.", Hints.alternatives("svaeBtn", listOf("saveBtn"), "ids"))

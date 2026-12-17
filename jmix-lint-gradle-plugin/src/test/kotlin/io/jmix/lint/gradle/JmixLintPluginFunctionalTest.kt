@@ -820,7 +820,17 @@ class JmixLintPluginFunctionalTest {
         assertFalse(result.output.contains("jmixLintAll")) { result.output }
         assertFalse(result.output.contains("jmixLintBaselineAll")) { result.output }
         // Hidden, for a composite that includes this build
-        assertTrue(result.output.contains("jmixLintAnalyzeAll")) { result.output }
+        assertTrue(result.output.contains("jmixLintAnalyzeBuild")) { result.output }
+    }
+
+    @Test
+    fun `jmixLintAll and jmixLintBaselineAll are not found in a single project`() {
+        // Gradle takes a name that isn't found for an abbreviation: no task of the root may match these
+        for (task in listOf("jmixLintAll", "jmixLintBaselineAll")) {
+            val result = runner(task).buildAndFail()
+
+            assertTrue(result.output.contains("Task '$task' not found in root project 'sample'")) { result.output }
+        }
     }
 
     /** A warning that needs no library: a menu item with an empty icon. */

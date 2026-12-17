@@ -1,0 +1,9 @@
+Jmix Lint
+Copyright 2026 Haulmont.
+
+Licensed under the Apache License, Version 2.0: see META-INF/LICENSE.txt in this jar.
+
+This jar includes Javassist (https://www.javassist.org/), Copyright (C) 1999- Shigeru Chiba.
+All Rights Reserved. Its classes are relocated to the package io.jmix.lint.shaded.javassist.
+Javassist may be used under the Mozilla Public License 1.1, the GNU Lesser General Public
+License 2.1 or later, or the Apache License 2.0; Jmix Lint uses it under the Apache License 2.0.

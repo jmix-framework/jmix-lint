@@ -27,12 +27,12 @@ internal object LintFiles {
     fun readResult(file: Path): LintResult = toResult(parse(file))
 
     /**
-     * A module's analysis as [JmixLintAnalyzeAllTask] merges it: its result, its directory, and its baseline file
+     * A module's analysis as [JmixLintAnalyzeBuildTask] merges it: its result, its directory, and its baseline file
      * and whether that must exist.
      */
     class ModuleAnalysis(val result: LintResult, val moduleDir: String, val baseline: Path?, val baselineRequired: Boolean)
 
-    /** Reads what [JmixLintAnalyzeAllTask] wrote. */
+    /** Reads what [JmixLintAnalyzeBuildTask] wrote. */
     fun readAll(file: Path): List<ModuleAnalysis> = parse(file).objects("modules").map { module ->
         ModuleAnalysis(
             result = toResult(module["analysis"] as? Map<*, *> ?: emptyMap<String, Any>()),

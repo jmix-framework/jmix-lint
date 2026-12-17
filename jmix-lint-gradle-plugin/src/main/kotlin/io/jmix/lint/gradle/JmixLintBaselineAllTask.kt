@@ -18,12 +18,12 @@ import java.nio.file.Path
 
 /**
  * [JmixLintBaselineTask] for all modules of a build and of the builds it includes: writes each module's baseline
- * file, where its `jmixLint` and [JmixLintAllTask] read it, from the merged analysis ([JmixLintAnalyzeAllTask]).
+ * file, where its `jmixLint` and [JmixLintAllTask] read it, from the merged analysis ([JmixLintAnalyzeBuildTask]).
  */
 @UntrackedTask(because = "Writes the baselines every time it is asked to")
 abstract class JmixLintBaselineAllTask : DefaultTask() {
 
-    /** The result of [JmixLintAnalyzeAllTask]. */
+    /** The result of [JmixLintAnalyzeBuildTask]. */
     @get:InputFile
     @get:PathSensitive(PathSensitivity.NONE)
     abstract val analysisResult: RegularFileProperty
