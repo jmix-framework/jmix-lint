@@ -21,6 +21,8 @@ Build scripts are Kotlin DSL. Versions and coordinates live in [gradle.propertie
 **Languages**
 - Code in Kotlin. Docs, KDoc, comments and commit messages in English.
 - Few comments: only where the code isn't obvious. KDoc only when a name doesn't explain itself.
+- Every `.kt`, `.java` and `.kts` file, test fixtures and stubs too, starts with the Apache License 2.0 header
+  that the others have (`Copyright 2026 Haulmont.`), then a blank line.
 
 **Engine (`jmix-lint-core`)**
 - Keep external dependencies to a minimum: the engine runs inside users' Gradle builds, where every

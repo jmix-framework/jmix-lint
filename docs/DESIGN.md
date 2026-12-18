@@ -152,7 +152,7 @@ Javassist, or the enhancer would silently run on ours.
   (`jmix-lint-gradle-plugin/NOTICE.txt`) says that it bundles Javassist, relocated, which offers MPL 1.1,
   LGPL 2.1 or later and Apache 2.0, and that Jmix Lint uses it under Apache 2.0: Javassist's own jar has no
   licence file, and its POM, which names the licences, is left out with `META-INF/maven`. `PluginJarTest` checks
-  the published jar. Jmix's sources carry the licence header in each file; Jmix Lint's don't yet.
+  the published jar. Every source file carries the licence header, as Jmix's do (2026-12-18).
 - Published (2026-12-09) as the `io.jmix` plugin is: `publishPlugins` of `com.gradle.plugin-publish` to the
   Gradle Plugin Portal (`website`, `vcsUrl` and `tags` in `gradlePlugin`; the Portal refuses `-SNAPSHOT`
   versions), and `publish` to the Jmix repository when `jmixUploadUrl` is given, with `jmixUploadUser` and
