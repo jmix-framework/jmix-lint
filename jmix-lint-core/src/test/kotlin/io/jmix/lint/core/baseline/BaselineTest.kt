@@ -204,6 +204,17 @@ class BaselineTest {
     }
 
     @Test
+    fun `a file outside the module is recorded relative to the module's directory too`() {
+        // A source directory beside the module's: the reports name it from the root project
+        val shared = customer.copy(location = Location("shared/src/Customer.java", 10, 5))
+        val file = Baseline.render(result(shared), "core")
+        assertTrue(file.contains("\"file\": \"../shared/src/Customer.java\"")) { file }
+
+        val entry = BaselineEntry("JmixInstanceName", "../shared/src/Customer.java", "No instance name", "com.company.Customer", 10)
+        assertEquals(listOf(shared), Baseline.apply(result(shared), listOf(entry), "core").baseline?.baselined)
+    }
+
+    @Test
     fun `hints are neither compared nor recorded`() {
         val hinted = customer.copy(hint = "Did you mean `x`?")
 

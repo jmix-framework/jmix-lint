@@ -57,12 +57,10 @@ import io.jmix.lint.core.resource.XmlElement
  * in a field named like an element isn't.
  *
  * A `MessageBundle`, which no element has, is reported if it is injected with `@Autowired` and not
- * `@ViewComponent` in Jmix 2.3 and later. The version is told by the bytecode of the project's `jmix-flowui`: since
- * 2.3 its `ViewElementsDependencyInjector` creates the message bundle of a view. Until 3.0 Jmix also gives one to an
- * `@Autowired` field, which its `ReflectionCacheManager` still collects: an `INFO` then, an `ERROR` since 3.0, whose
- * field holds Spring's bundle without a message group (`MessageBundle.getMessage` throws "messageGroup is not set").
- * Before 2.3 one injected with `@ViewComponent` and not `@Autowired` is reported, as Studio does, an `INFO`: Jmix
- * 2.0 to 2.2 inject a message bundle into a field with either annotation (`ViewControllerDependencyInjector`).
+ * `@ViewComponent`: `ViewElementsDependencyInjector` creates the message bundle of a view. Until 3.0 Jmix also gives
+ * one to an `@Autowired` field, which its `ReflectionCacheManager` still collects, as the bytecode of the project's
+ * `jmix-flowui` tells: an `INFO` then, an `ERROR` since 3.0, whose field holds Spring's bundle without a message
+ * group (`MessageBundle.getMessage` throws "messageGroup is not set").
  *
  * As in Studio, a class whose descriptor isn't found, such as a base class of views, isn't checked.
  */
@@ -73,21 +71,20 @@ class ScreenControllerInjectsRule : Rule {
         name = "Screen controller injects",
         description = "Reports a component, action, data container or data loader injected into a Flow UI view or " +
             "fragment that its descriptor doesn't have or puts in a lazy tab, or into a field of a type that can't " +
-            "hold it, and a MessageBundle injected with @Autowired instead of @ViewComponent since Jmix 2.3, or the " +
-            "other way round before.",
+            "hold it, and a MessageBundle injected with @Autowired instead of @ViewComponent.",
         defaultSeverity = Severity.ERROR,
     )
 
     override fun check(context: LintContext): List<Finding> {
         val controllers = ViewControllers(context)
         val library = ComponentLibrary(context)
-        val messageBundles by lazy { messageBundleInjection(context) }
+        val autowiredBundles by lazy { injectsAutowiredBundle(context) }
         return context.classes.projectClasses
             .filter { context.classes.isViewOrFragmentController(it) }
             .flatMap { controller ->
                 val scope = controllers.scope(controller) ?: return@flatMap emptyList()
                 controller.fields.mapNotNull { field ->
-                    problem(context, controllers, library, scope, field) { messageBundles }?.let { problem ->
+                    problem(context, controllers, library, scope, field) { autowiredBundles }?.let { problem ->
                         finding(problem.message, context.locate(field), field.displayName, problem.severity ?: info.defaultSeverity, problem.hint)
                     }
                 }
@@ -100,7 +97,7 @@ class ScreenControllerInjectsRule : Rule {
         library: ComponentLibrary,
         scope: DescriptorScope,
         field: FieldInfo,
-        messageBundles: () -> MessageBundleInjection,
+        autowiredBundles: () -> Boolean,
     ): Problem? {
         val viewComponent = field.annotation(FlowUi.VIEW_COMPONENT)
         val autowired = field.annotation(Spring.AUTOWIRED)
@@ -117,17 +114,11 @@ class ScreenControllerInjectsRule : Rule {
             if (required && scope.complete && isCheckedType(context, field.typeName)) {
                 return Problem("Component cannot be found in view descriptor", TargetHints.missingId(controllers, scope, id, kind(context, field.typeName)))
             }
-            if (field.typeName != MESSAGE_BUNDLE) return null
-            val injection = messageBundles()
-            return when {
-                injection.byViewComponent && autowired != null && viewComponent == null -> if (injection.byAutowired) {
-                    Problem("$MESSAGE_BUNDLE_ANNOTATION@${FlowUi.VIEW_COMPONENT}", AUTOWIRED_DEPRECATED, Severity.INFO)
-                } else {
-                    Problem("$MESSAGE_BUNDLE_ANNOTATION@${FlowUi.VIEW_COMPONENT}", AUTOWIRED_REMOVED, Severity.ERROR)
-                }
-                !injection.byViewComponent && autowired == null && viewComponent != null ->
-                    Problem("$MESSAGE_BUNDLE_ANNOTATION@${Spring.AUTOWIRED}", VIEW_COMPONENT_BEFORE_2_3, Severity.INFO)
-                else -> null
+            if (field.typeName != MESSAGE_BUNDLE || autowired == null || viewComponent != null) return null
+            return if (autowiredBundles()) {
+                Problem("$MESSAGE_BUNDLE_ANNOTATION@${FlowUi.VIEW_COMPONENT}", AUTOWIRED_DEPRECATED, Severity.INFO)
+            } else {
+                Problem("$MESSAGE_BUNDLE_ANNOTATION@${FlowUi.VIEW_COMPONENT}", AUTOWIRED_REMOVED, Severity.ERROR)
             }
         }
         // Jmix puts elements into @ViewComponent fields only: an @Autowired field of another class, such as
@@ -136,7 +127,7 @@ class ScreenControllerInjectsRule : Rule {
         val injected = if ('.' in id) DescriptorElements.componentPart(element, id.substringAfter('.')) else element
         injected?.let { wrongType(context, library, field, it) }?.let { return it }
         val lazyTab = DescriptorElements.enclosingLazyTab(element) ?: return null
-        return controllers.lazyTabProblem("Component cannot be injected because it is located inside of lazy tab \"${tabName(lazyTab)}\"")
+        return Problem("Component cannot be injected because it is located inside of lazy tab \"${tabName(lazyTab)}\"")
     }
 
     /** What the id of a field of the class names: a data container, a data loader, else a component or an action. */
@@ -192,20 +183,14 @@ class ScreenControllerInjectsRule : Rule {
     }
 
     /**
-     * Which fields the project's Jmix injects a `MessageBundle` into: annotated with `@ViewComponent` since 2.3, and
-     * with `@Autowired` too before 3.0. Without `jmix-flowui` on the classpath, as the latest version does.
+     * True if the project's Jmix injects a `MessageBundle` into an `@Autowired` field too: before 3.0, whose
+     * `ReflectionCacheManager` collects such fields (`getAutowiringAnnotationClass`), for the message bundle only.
+     * Without `jmix-flowui` on the classpath, false, as the latest version does.
      */
-    private class MessageBundleInjection(val byViewComponent: Boolean, val byAutowired: Boolean)
-
-    private fun messageBundleInjection(context: LintContext): MessageBundleInjection {
+    private fun injectsAutowiredBundle(context: LintContext): Boolean {
         val classes = context.classes
-        if (classes.find(FlowUi.VIEW) == null) return MessageBundleInjection(byViewComponent = true, byAutowired = false)
-        val byViewComponent = classes.find(VIEW_ELEMENTS_INJECTOR)?.let { MESSAGE_BUNDLE in it.referencedClassNames } ?: false
-        // Before 2.3 the injector of view elements handled @Autowired fields; until 3.0 ReflectionCacheManager collects
-        // them (getAutowiringAnnotationClass), for the message bundle only
-        val byAutowired = !byViewComponent ||
-            classes.find(REFLECTION_CACHE_MANAGER)?.let { Spring.AUTOWIRED in it.referencedClassNames } ?: false
-        return MessageBundleInjection(byViewComponent, byAutowired)
+        if (classes.find(FlowUi.VIEW) == null) return false
+        return classes.find(REFLECTION_CACHE_MANAGER)?.let { Spring.AUTOWIRED in it.referencedClassNames } ?: false
     }
 
     private companion object {
@@ -213,15 +198,12 @@ class ScreenControllerInjectsRule : Rule {
         const val REQUIRED = "required"
         const val MESSAGE_BUNDLE = "io.jmix.flowui.view.MessageBundle"
         const val MESSAGE_BUNDLE_ANNOTATION = "MessageBundle should be injected with "
-        const val VIEW_ELEMENTS_INJECTOR = "io.jmix.flowui.sys.autowire.ViewElementsDependencyInjector"
         const val REFLECTION_CACHE_MANAGER = "io.jmix.flowui.sys.autowire.ReflectionCacheManager"
         const val AUTOWIRED_DEPRECATED = "This Jmix still injects it into an `@Autowired` field, but Jmix 3.0 no " +
             "longer does: annotate it with `@ViewComponent` instead."
         const val AUTOWIRED_REMOVED = "Jmix injects it into `@ViewComponent` fields only: this field holds Spring's " +
             "bundle without a message group, whose `getMessage` throws \"messageGroup is not set\". Annotate it with " +
             "`@ViewComponent` instead."
-        const val VIEW_COMPONENT_BEFORE_2_3 = "This Jmix injects it into a field with either annotation; Studio " +
-            "expects `@Autowired` before Jmix 2.3, and `@ViewComponent` since."
         const val FACET = "io.jmix.flowui.facet.Facet"
         const val INSTANCE_CONTAINER = "io.jmix.flowui.model.InstanceContainer"
         const val DATA_LOADER = "io.jmix.flowui.model.DataLoader"

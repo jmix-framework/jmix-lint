@@ -47,10 +47,11 @@ object Jmix {
     const val PROPERTY_DATATYPE = "io.jmix.core.metamodel.annotation.PropertyDatatype"
     const val FILE_REF = "io.jmix.core.FileRef"
 
-    /** Lazy-loading collections for to-many attributes: since Jmix 2.5, and before. */
-    val NOT_INSTANTIATED_COLLECTIONS = listOf("io.jmix.eclipselink.lazyloading.", "io.jmix.data.impl.lazyloading.")
-        .flatMap { listOf(it + "NotInstantiatedList", it + "NotInstantiatedSet") }
-        .toSet()
+    /** Lazy-loading collections for to-many attributes (in `io.jmix.data.impl.lazyloading` before Jmix 2.5). */
+    val NOT_INSTANTIATED_COLLECTIONS = setOf(
+        "io.jmix.eclipselink.lazyloading.NotInstantiatedList",
+        "io.jmix.eclipselink.lazyloading.NotInstantiatedSet",
+    )
 
     const val DELETE_POLICY_UNLINK = "UNLINK"
 }
@@ -126,7 +127,7 @@ object FlowUi {
     const val DETAIL_VIEW_TEMPLATE = "io.jmix.flowui.view.template.DetailViewTemplate"
     const val ACTION_TYPE = "io.jmix.flowui.action.ActionType"
 
-    /** `io.jmix.flowui.themes` up to Jmix 2.x, `io.jmix.flowui.theme` since 3.0. */
+    /** `io.jmix.flowui.themes` from Jmix 2.5, which added it, to 2.x; `io.jmix.flowui.theme` since 3.0. */
     val THEME_UTILITY_CLASSES = arrayOf("io.jmix.flowui.theme.ThemeUtilityClasses", "io.jmix.flowui.themes.ThemeUtilityClasses")
 }
 

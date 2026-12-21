@@ -69,8 +69,9 @@ fun ProjectClasses.columnNames(entity: ClassInfo): List<String> {
 
 /**
  * The columns of the attributes of [chain]'s classes, inherited ones first, with the overrides of the chain:
- * for the fields [inTable] accepts, but not to-many references. [idColumn] gives the column of an identifier
- * when it has one of its own, as a `JOINED` subclass has.
+ * for the fields [inTable] accepts, but not to-many references or element collections, whose columns are in
+ * other tables (Studio's `LiquibaseGeneratorManager.getTableAttributes`). [idColumn] gives the column of an
+ * identifier when it has one of its own, as a `JOINED` subclass has.
  */
 private fun ProjectClasses.attributeColumns(
     chain: List<ClassInfo>,
@@ -82,7 +83,7 @@ private fun ProjectClasses.attributeColumns(
         .toMap()
     return chain.reversed().flatMap { owner ->
         owner.fields.filter(::isAttributeField)
-            .filter { inTable(owner, it) && !it.hasAnnotation(*Jpa.ONE_TO_MANY, *Jpa.MANY_TO_MANY) }
+            .filter { inTable(owner, it) && !it.hasAnnotation(*IN_OTHER_TABLES) }
             .flatMap { field ->
                 overrides[field.name]?.let { return@flatMap listOf(it) }
                 if (field.hasAnnotation(*Jpa.ID, *Jpa.EMBEDDED_ID)) {
@@ -148,7 +149,8 @@ private fun ProjectClasses.mayHaveColumn(owner: ClassInfo, field: FieldInfo): Bo
     )
     if (field.hasAnnotation(*noColumn)) return false
     if (field.hasAnnotation(*Jpa.ELEMENT_COLLECTION)) {
-        // Only a collection of basic values or enums has a column; one of embeddables has several
+        // Only a collection of basic values or enums has a column; one of embeddables has several. An entity's
+        // element collections don't get here (attributeColumns), an embeddable's do, as in Studio
         val element = field.typeArgumentNames.firstOrNull()?.let(::find) ?: return true
         return element.isEnum || !(element.isJmixEntity || element.isEmbeddable)
     }
@@ -267,6 +269,9 @@ fun ProjectClasses.discriminatorColumn(entity: ClassInfo): String? {
     if (!hasDiscriminator) return null
     return declared?.string("name")?.takeIf { it.isNotBlank() } ?: Jpa.DEFAULT_DISCRIMINATOR_COLUMN
 }
+
+/** Attributes whose columns are in other tables: to-many references and element collections. */
+private val IN_OTHER_TABLES = arrayOf(*Jpa.ONE_TO_MANY, *Jpa.MANY_TO_MANY, *Jpa.ELEMENT_COLLECTION)
 
 private const val HIBERNATE_PERSISTENCE_PROVIDER = "org.hibernate.jpa.HibernatePersistenceProvider"
 

@@ -41,8 +41,8 @@ import io.jmix.lint.core.resource.XmlElement
  * type Jmix has no list for gets `EQUAL`, `NOT_EQUAL` and `IS_SET`. Element collections aren't checked.
  *
  * The operations depend on the Jmix version, which the project's `jmix-flowui` tells: only the constants of its
- * `PropertyFilter.Operation` count (`IN_LIST`, `NOT_IN_LIST` and `IN_INTERVAL` exist since Jmix 2.3, `DATE_EQUALS`
- * since 2.7.0), and a `FileRef` property has only `IS_SET` since 2.7.5. Without `jmix-flowui` on the classpath the
+ * `PropertyFilter.Operation` count (`DATE_EQUALS` exists since Jmix 2.7.0), and a `FileRef` property has only `IS_SET`
+ * since 2.7.5. Without `jmix-flowui` on the classpath the
  * rule assumes the latest version.
  *
  * An operation that isn't a constant of the enum is an error: Jmix loads it with `Enum.valueOf`, so the view fails

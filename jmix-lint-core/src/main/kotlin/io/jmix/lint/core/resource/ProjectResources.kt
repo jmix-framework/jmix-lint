@@ -80,7 +80,11 @@ class ProjectResources(private val resourceDirs: List<Path>) {
 
     private fun xmlFiles(rootElement: String): List<ResourceFile> =
         files.filter { it.fileName.endsWith(".xml") }
-            .filter { file -> rootElements.getOrPut(file.path) { XmlParser.rootElementName(file.path) } == rootElement }
+            .filter { file -> rootElement(file.path) == rootElement }
+
+    // Not getOrPut, which takes a stored null for a missing value: a file without a root element is read once too
+    private fun rootElement(path: Path): String? =
+        if (path in rootElements) rootElements[path] else XmlParser.rootElementName(path).also { rootElements[path] = it }
 
     fun properties(file: ResourceFile): PropertiesDocument =
         propertiesCache.getOrPut(file.path) { PropertiesParser.parse(file) }

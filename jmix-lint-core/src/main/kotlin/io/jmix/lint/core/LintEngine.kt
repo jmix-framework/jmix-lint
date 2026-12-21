@@ -60,7 +60,9 @@ class LintEngine(private val rules: List<Rule>) {
         for (rule in activeRules) {
             try {
                 findings += rule.check(context)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Errors too: a stack overflow on a deeply nested file or a class that can't be linked stops
+                // one rule, not the run
                 failures += RuleFailure(rule.info.id, e.toString())
             }
         }
@@ -73,7 +75,7 @@ class LintEngine(private val rules: List<Rule>) {
         for (finding in unique) {
             val suppression = try {
                 suppressions.find(finding)
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 // A file that can't be read suppresses nothing
                 null
             }

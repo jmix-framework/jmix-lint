@@ -275,20 +275,25 @@ class LintContext(
             return null
         }
         if (path.isAbsolute) return path
-        val relative = if (moduleDir.isEmpty()) file else file.removePrefix("$moduleDir/").takeIf { it != file } ?: return null
-        return projectDir.toAbsolutePath().normalize().resolve(relative)
+        val relative = if (moduleDir.isEmpty()) file else ReportPaths.relativize(moduleDir, file) ?: return null
+        return projectDir.toAbsolutePath().normalize().resolve(relative).normalize()
     }
 
     /**
      * Path relative to the root project, with `/` separators, so it is unambiguous in multi-module
-     * builds. Files outside the module keep their absolute path.
+     * builds and doesn't depend on where the project is. A file outside the module, in a source directory
+     * that a build script adds, starts with `..` if it is outside the root project too.
      */
     fun relativePath(path: Path): String {
         val absolute = path.toAbsolutePath().normalize()
         val base = projectDir.toAbsolutePath().normalize()
-        if (!absolute.startsWith(base)) return absolute.toString().replace(File.separatorChar, '/')
-        val relative = base.relativize(absolute).toString().replace(File.separatorChar, '/')
-        return if (moduleDir.isEmpty()) relative else "$moduleDir/$relative"
+        val relative = try {
+            base.relativize(absolute).toString().replace(File.separatorChar, '/')
+        } catch (e: IllegalArgumentException) {
+            // Another drive on Windows: no relative path leads there
+            return absolute.toString().replace(File.separatorChar, '/')
+        }
+        return if (moduleDir.isEmpty()) relative else ReportPaths.normalize("$moduleDir/$relative")
     }
 
     companion object {

@@ -119,6 +119,18 @@ class ResourceParsersTest {
     }
 
     @Test
+    fun `the root element of each XML file is read once, also when it has none`() {
+        val empty = write("menu.xml", "")
+        val resources = ProjectResources(listOf(dir))
+
+        assertEquals(emptyList<XmlDocument>(), resources.xmlDocuments("menu-config"))
+        // Within a run files don't change: one written since is seen as it was
+        Files.writeString(empty.path, "<menu-config/>")
+        assertEquals(emptyList<XmlDocument>(), resources.xmlDocuments("menu-config"))
+        assertEquals("menu-config", ProjectResources(listOf(dir)).xmlDocuments("menu-config").single().root.name)
+    }
+
+    @Test
     fun `XML that starts with a byte order mark is parsed`() {
         write("menu.xml", "\uFEFF<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<menu-config>\n    <item id=\"a\"/>\n</menu-config>")
         val resources = ProjectResources(listOf(dir))

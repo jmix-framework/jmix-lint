@@ -201,7 +201,7 @@ class SeveritiesTest {
             "Component cannot be found in view descriptor" to ERROR,
             "Component cannot be injected because it is located inside of lazy tab" to ERROR,
             "Injected type is incorrect" to ERROR,
-            // Since Jmix 3.0, which the fixtures stand for; an INFO in 2.3 to 2.8 (ViewRulesTest)
+            // Since Jmix 3.0, which the fixtures stand for; an INFO before (ViewRulesTest)
             "MessageBundle should be injected with" to ERROR,
         )
 

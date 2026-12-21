@@ -10,8 +10,8 @@ command line. It is built for AI coding agents and CI.
 
 ## Requirements
 
-- **Jmix 2.2 or later**, Flow UI. Classic UI (Jmix 1.x) isn't supported.
-- **Gradle**: the version the Jmix project uses. Checked with Gradle 8.6 (Jmix 2.2) to 9.8 (Jmix 3.1).
+- **Jmix 2.5 or later**, Flow UI. Classic UI (Jmix 1.x) isn't supported.
+- **Gradle 8.11 or later**, which Jmix 2.5 and later use. Checked with Gradle 8.12 (Jmix 2.5) to 9.8 (Jmix 3.1).
 - **Java 17** or later, as Jmix 2 requires.
 - Java and Kotlin code of the module's `main` source set. Tests aren't checked.
 
@@ -122,7 +122,7 @@ the messages are Studio's. The rules cover:
 Only Jmix-specific mistakes are checked. Generic Java style is left to general-purpose linters.
 
 Rules read the project's Jmix version from the Jmix jars on its classpath, and follow what that version does.
-For example, `IN_LIST` is a property filter operation since Jmix 2.3, and a `MessageBundle` injected with
+For example, `DATE_EQUALS` is a property filter operation since Jmix 2.7, and a `MessageBundle` injected with
 `@Autowired` has no messages since Jmix 3.0. Without Jmix on the classpath, most rules assume the latest
 version.
 
@@ -140,8 +140,8 @@ A finding's severity says what it does when the application runs:
   version ignores.
 
 So the default `failOnSeverity = ERROR` fails on what is broken. A rule that checks several things reports
-each with its own severity, and some severities depend on the project's Jmix version: Jmix ignores `lazy` on a
-tab before 2.3, so a component injected from a lazy tab is an `INFO` there and an `ERROR` since. `jmixLintRules`
+each with its own severity, and some severities depend on the project's Jmix version: Jmix ignores `<icon>`
+elements in the menu before 2.8, so an empty one is an `INFO` there and a `WARNING` since. `jmixLintRules`
 shows the highest severity of each rule; the design doc lists every case
 ([Severity](docs/DESIGN.md#severity)). Severities are Jmix Lint's own: Studio shows most inspections as
 warnings.
@@ -395,6 +395,9 @@ An agent without instructions about Jmix Lint learns about it from Gradle: a fai
 
 - Only the `main` source set is checked: test code often creates entities or drops results on purpose.
 - Rules need compiled classes; a module that doesn't compile can't be checked.
+- Only the classes compiled into the Java classes directory (`build/classes/java/main`) are checked. The
+  `io.jmix` plugin compiles Kotlin there, and since Jmix 3.0 Groovy too; so the Kotlin classes of a module
+  without `io.jmix`, and the Groovy classes of a Jmix 2.x module, aren't checked.
 - Classic UI, BPM and generic Java style aren't checked.
 - A rule's severity can't be changed, and files or packages can't be excluded: turn a rule off with
   `disabledRules`, or suppress single findings.

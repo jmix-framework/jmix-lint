@@ -76,6 +76,29 @@ class LintEngineTest {
     }
 
     @Test
+    fun `records a rule that throws an error, not only an exception`() {
+        val overflowing = crashingRule("JmixOverflowing", StackOverflowError())
+        val unlinked = crashingRule("JmixUnlinked", NoClassDefFoundError("io/jmix/Missing"))
+        val working = fixedRule("JmixWorking", Finding("JmixWorking", Severity.INFO, "still reported"))
+
+        val result = LintEngine(listOf(overflowing, unlinked, working)).run(context)
+
+        assertEquals(
+            listOf(
+                RuleFailure("JmixOverflowing", "java.lang.StackOverflowError"),
+                RuleFailure("JmixUnlinked", "java.lang.NoClassDefFoundError: io/jmix/Missing"),
+            ),
+            result.ruleFailures,
+        )
+        assertEquals(listOf("still reported"), result.findings.map { it.message })
+    }
+
+    private fun crashingRule(id: String, error: Throwable) = object : Rule {
+        override val info = RuleInfo(id, id, "Always fails")
+        override fun check(context: LintContext): List<Finding> = throw error
+    }
+
+    @Test
     fun `selects findings at or above a severity`() {
         val rule = fixedRule(
             "JmixRule",
@@ -102,6 +125,24 @@ class LintEngineTest {
     }
 
     @Test
+    fun `makes the paths of files outside the module relative too, so that they don't depend on the machine`() {
+        val rootDir = Path.of("project").toAbsolutePath()
+        val coreDir = rootDir.resolve("modules/core")
+        val root = LintContext(rootDir, emptyList())
+        val core = LintContext(coreDir, emptyList(), module = ":core", moduleDir = "modules/core")
+        // Source directories that a build script adds: one in the root project, one beside it
+        val shared = rootDir.resolve("shared/src/A.java")
+        val outside = rootDir.resolveSibling("outside/src/A.java")
+
+        assertEquals("shared/src/A.java", core.relativePath(shared))
+        assertEquals("../outside/src/A.java", core.relativePath(outside))
+        assertEquals("../outside/src/A.java", root.relativePath(outside))
+        assertEquals(shared, core.resolve("shared/src/A.java"))
+        assertEquals(outside, core.resolve("../outside/src/A.java"))
+        assertEquals(outside, root.resolve("../outside/src/A.java"))
+    }
+
+    @Test
     fun `resolves the files of locations back to paths`() {
         val rootDir = Path.of("project").toAbsolutePath()
         val coreDir = rootDir.resolve("modules/core")
@@ -109,7 +150,11 @@ class LintEngineTest {
         val file = coreDir.resolve("src/main/java/A.java")
 
         assertEquals(file, core.resolve(core.relativePath(file)))
-        assertEquals(null, core.resolve("other/src/main/java/A.java"))
+        assertEquals(rootDir.resolve("other/src/main/java/A.java"), core.resolve("other/src/main/java/A.java"))
+        // A module outside the root project: the name of the directory above the root isn't known
+        val lib = LintContext(rootDir.resolveSibling("lib/core"), emptyList(), module = ":lib:core", moduleDir = "../lib/core")
+        assertEquals(rootDir.resolveSibling("lib/core/src/A.java"), lib.resolve("../lib/core/src/A.java"))
+        assertEquals(null, lib.resolve("src/A.java"))
     }
 
     @Test

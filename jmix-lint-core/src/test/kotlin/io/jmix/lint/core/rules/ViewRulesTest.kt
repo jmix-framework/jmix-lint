@@ -75,21 +75,9 @@ class ViewRulesTest {
     fun `provided attribute outside fragments`() {
         val findings = assertMatchesExpectations(ProvidedAttributeRule(), "flowviews")
         assertEquals(setOf("Attribute 'provided' makes sense for Fragments only"), findings.map { it.message }.toSet())
-        // Jmix 2.3 and later: "Host data holder is null"
+        // "Host data holder is null"
         assertEquals(setOf(Severity.ERROR), findings.map { it.severity }.toSet())
         assertEquals(setOf(null), findings.map { it.hint }.toSet())
-    }
-
-    @Test
-    fun `provided attribute before Jmix 2_3, an info`(@TempDir dir: Path) {
-        // Jmix 2.2 has no fragments and doesn't read the attribute
-        val classes = RuleFixtures.copyClassesWithout(setOf("io.jmix.flowui.xml.layout.support.DataComponentsLoaderSupport"), dir)
-
-        val findings = RuleFixtures.run(ProvidedAttributeRule(), "flowviews", classes)
-
-        assertEquals(RuleFixtures.run(ProvidedAttributeRule(), "flowviews").map { it.target }, findings.map { it.target })
-        assertEquals(setOf(Severity.INFO), findings.map { it.severity }.toSet())
-        assertEquals(setOf("This Jmix doesn't read `provided`: Jmix 2.3 added it, with fragments."), findings.map { it.hint }.toSet())
     }
 
     @Test
@@ -150,37 +138,6 @@ class ViewRulesTest {
     }
 
     @Test
-    fun `property filter operations before Jmix 2_3`(@TempDir dir: Path) {
-        // Jmix 2.2: no IN_LIST, NOT_IN_LIST, IN_INTERVAL and DATE_EQUALS, no FileRef operations of their own, and no
-        // check of the operation in PropertyFilter
-        val packages = listOf("io.jmix.flowui.component.propertyfilter", "io.jmix.lint.fixtures.flowviews")
-        RuleFixtures.copyClasses(packages, dir, removedFields = setOf("IN_LIST", "NOT_IN_LIST", "IN_INTERVAL", "DATE_EQUALS"))
-        RuleFixtures.writeEmptyClass("io.jmix.flowui.component.propertyfilter.PropertyFilter", dir)
-        RuleFixtures.writeEmptyClass("io.jmix.flowui.component.propertyfilter.PropertyFilterSupport", dir)
-
-        val findings = RuleFixtures.run(PropertyFilterOperationRule(), "flowviews", listOf(dir))
-            .associate { it.message.removePrefix("Non-appropriate operation type ") to (it.severity to it.hint) }
-
-        // Not constants of the enum: Jmix fails to load them
-        val missing = listOf(
-            "\"DATE_EQUALS\" for the property \"customer.birthDate\"", "\"IN_INTERVAL\" for the property \"customer.callTime\"",
-            "\"IN_LIST\" for the property \"customer.callTime\"", "\"IN_LIST\" for the property \"customer\"",
-            "\"LIKE\" for the property \"number\"",
-        )
-        // Constants the property doesn't have: Jmix 2.x doesn't check them, in a generic filter neither
-        val unavailable = listOf(
-            "\"GREATER\" for the property \"number\"", "\"GREATER\" for the property \"customer.active\"",
-            "\"CONTAINS\" for the property \"customer.status\"", "\"IS_COLLECTION_EMPTY\" for the property \"customer\"",
-            "\"EQUAL\" for the property \"lines\"", "\"LESS\" for the property \"number\"",
-        )
-        assertEquals((missing.map { it to Severity.ERROR } + unavailable.map { it to Severity.WARNING }).toMap(), findings.mapValues { it.value.first })
-        assertEquals(
-            "This Jmix has no operation `IN_LIST`. Valid operations for `customer`: `EQUAL`, `IS_SET`, `NOT_EQUAL`.",
-            findings.getValue("\"IN_LIST\" for the property \"customer\"").second,
-        )
-    }
-
-    @Test
     fun `property filter operations before Jmix 2_7`(@TempDir currentJmixDir: Path, @TempDir oldJmixDir: Path) {
         val packages = listOf("io.jmix.flowui.component.propertyfilter", "io.jmix.lint.fixtures.flowviews")
         RuleFixtures.copyClasses(packages, currentJmixDir)
@@ -189,12 +146,19 @@ class ViewRulesTest {
         RuleFixtures.writeEmptyClass("io.jmix.flowui.component.propertyfilter.PropertyFilterSupport", oldJmixDir)
 
         val current = RuleFixtures.run(PropertyFilterOperationRule(), "flowviews", listOf(currentJmixDir)).map { it.message }.toSet()
-        val old = RuleFixtures.run(PropertyFilterOperationRule(), "flowviews", listOf(oldJmixDir)).map { it.message }.toSet()
+        val oldFindings = RuleFixtures.run(PropertyFilterOperationRule(), "flowviews", listOf(oldJmixDir))
+        val old = oldFindings.map { it.message }.toSet()
 
         val dateEquals = "Non-appropriate operation type \"DATE_EQUALS\" for the property \"customer.birthDate\""
         val fileRefEqual = "Non-appropriate operation type \"EQUAL\" for the property \"customer.photo\""
         assertEquals(RuleFixtures.run(PropertyFilterOperationRule(), "flowviews").map { it.message }.toSet(), current)
         assertEquals(current - fileRefEqual + dateEquals, old)
+        // Not a constant of the enum: Jmix fails to load it
+        val missing = oldFindings.single { it.message == dateEquals }
+        assertEquals(Severity.ERROR, missing.severity)
+        assertTrue(missing.hint!!.startsWith("This Jmix has no operation `DATE_EQUALS`. Valid operations for `customer.birthDate`: ")) {
+            missing.hint
+        }
     }
 
     @Test
@@ -321,28 +285,6 @@ class ViewRulesTest {
     }
 
     @Test
-    fun `components in a lazy tab before Jmix 2_3, infos`(@TempDir dir: Path) {
-        // Jmix 2.2 loads every tab with the view
-        val classes = RuleFixtures.copyClassesWithout(setOf("io.jmix.flowui.xml.layout.loader.container.TabSheetLoader\$LazyTabLoader"), dir)
-        val hint = "This Jmix loads every tab with the view: `lazy` takes effect since Jmix 2.3."
-
-        fun severities(rule: io.jmix.lint.core.Rule, fixture: String, classesDirs: List<Path> = RuleFixtures.classesDirs) =
-            RuleFixtures.run(rule, fixture, classesDirs).associate { it.target to (it.severity to it.hint) }
-
-        val handlers = severities(InvalidEventHandlerRule(), "flowviews")
-        val oldHandlers = severities(InvalidEventHandlerRule(), "flowviews", classes)
-        val lazyHandler = "io.jmix.lint.fixtures.flowviews.FvOrderListView#onLazyBtnClick"
-        assertEquals(Severity.ERROR to null, handlers[lazyHandler])
-        assertEquals(handlers + (lazyHandler to (Severity.INFO to hint)), oldHandlers)
-
-        val injects = severities(ScreenControllerInjectsRule(), "flowinjects")
-        val oldInjects = severities(ScreenControllerInjectsRule(), "flowinjects", classes)
-        val lazyFields = listOf("lazyBtn", "plainLazyBtn", "lazyAutowiredBtn").map { "io.jmix.lint.fixtures.flowinjects.FiInjectsView#$it" }
-        assertEquals(lazyFields.map { Severity.ERROR to null }, lazyFields.map { injects[it] })
-        assertEquals(injects + lazyFields.associateWith { Severity.INFO to hint }, oldInjects)
-    }
-
-    @Test
     fun `injected components missing from the descriptor or in a lazy tab`() {
         val messages = assertMatchesExpectations(ScreenControllerInjectsRule(), "flowinjects").associate { it.target to it.message }
 
@@ -410,26 +352,6 @@ class ViewRulesTest {
             listOf("Fragment content type (HorizontalLayout) and XML content type (vbox : VerticalLayout) don't match"),
             fragments.map { it.message },
         )
-    }
-
-    @Test
-    fun `message bundle injected with ViewComponent before Jmix 2_3, an info`(@TempDir oldJmixDir: Path) {
-        RuleFixtures.copyClasses(listOf("io.jmix.flowui.view", "io.jmix.lint.fixtures.flowinjects"), oldJmixDir)
-        // Before Jmix 2.3 the injector of view elements doesn't create message bundles: the view's injector of the
-        // time gives one to an @Autowired field and to a @ViewComponent one. Studio expects @Autowired.
-        RuleFixtures.writeEmptyClass("io.jmix.flowui.sys.autowire.ViewElementsDependencyInjector", oldJmixDir)
-
-        val messages = RuleFixtures.run(ScreenControllerInjectsRule(), "flowinjects", listOf(oldJmixDir))
-            .filter { it.message.startsWith("MessageBundle") }
-
-        assertEquals(
-            listOf(
-                "io.jmix.lint.fixtures.flowinjects.FiInjectsView#messageBundle: " +
-                    "MessageBundle should be injected with @org.springframework.beans.factory.annotation.Autowired: INFO",
-            ),
-            messages.map { "${it.target}: ${it.message}: ${it.severity}" },
-        )
-        assertTrue(messages.single().hint!!.contains("either annotation")) { messages.single().hint }
     }
 
     @Test

@@ -57,6 +57,11 @@ commit `d1b7cfa`, issue #5349, first released in `v3.0.0-RC1`; described as of c
 Consequences for `jmixLint`:
 
 - Read `sourceSets.main.java.classesDirectory` (raw), **never** `sourceSets.main.output.classesDirs`.
+  Only that directory: `io.jmix` compiles Kotlin into it in every supported version (`setupKotlinOutputDir` in
+  2.2, 2.5 and 3.x) and Groovy since 3.0, so the Kotlin classes of a module without `io.jmix` and the Groovy
+  classes of a Jmix 2.x module aren't read. Decided (2026-12-21), from the open question of 2026-11 on Kotlin
+  classes without `io.jmix`, to keep it so, as Studio's modules all apply `io.jmix`; README lists it under
+  "Limitations". Not chosen: reading the classes directory of each language (`java`, `kotlin`, `groovy`) as well.
 - Depend on the compile tasks only, never on `classes`, so linting doesn't trigger enhancement.
 - Classes of other modules and add-on jars on the compile classpath **are** enhanced.
 - Add-on entities can be listed without scanning: add-on jars contain generated `persistence.xml`.
@@ -141,6 +146,19 @@ Javassist, or the enhancer would silently run on ours.
   embeds Kotlin 2.4, which added that overload. Version 2.0 also keeps the plugin's Kotlin metadata
   readable for Kotlin DSL build scripts on those Gradle versions.
 - The published POM and Gradle module metadata declare no dependencies.
+- **Supported versions** (decided 2026-12-21, from the open question of 2026-11 on the minimum Gradle version):
+  Gradle 8.11 and later, Jmix 2.5 and later. Gradle 8.11 is the first to embed Kotlin 2.0, the level the plugin
+  compiles against, so the compiler keeps out any newer standard library call, and no Gradle version matrix is
+  needed for it; Jmix 2.5 projects use Gradle 8.12, Jmix 2.4 ones 8.10. Not chosen: Gradle 8.6 and Jmix 2.2, on
+  which the plugin ran (2026-12-11: Gradle 8.6 with Jmix 2.2.3, Gradle 8.10.2 with Jmix 2.4.4, the Kotlin 1.9 of
+  those Gradle versions), but where only a test run on them would keep a Kotlin 2.0 call out: the build's
+  compiler (Kotlin 2.4.10, Gradle 9.8.2) refuses language version 1.9 ("no longer supported"). It also warns
+  that 2.0 is deprecated and will be removed; then the level and the minimum Gradle rise again, or the build
+  pins an older Kotlin compiler. Checked: Gradle 8.12.1 (petclinic, Jmix 2.5) with all 67 rules, the baseline,
+  `jmixLintRules` and `help --task` (2026-12-21); Gradle 9.8.0 (`jmix-crm`, Jmix 3.1.1); Gradle 9.8.2 (the
+  functional tests). The branches for Jmix 2.2 to 2.4 were removed the same day: the `INFO`s of a lazy tab, of
+  `provided` and of a `MessageBundle` injected with `@ViewComponent` before Jmix 2.3, and the lazy-loading
+  collections of `io.jmix.data.impl` before 2.5.
 - TestKit tests load the shaded jar (`pluginUnderTestMetadata` points at `shadowJar`), so they exercise
   the relocation.
 - `JavassistIsolationTest` resolves the plugin from a local test repository, the way users do, with
@@ -250,7 +268,9 @@ Decided (2026-11-11): **one task and one report per module**, with paths that ma
   `jmixLintAnalyze`), cached and run in
   parallel. Its reports go to `<module>/build/reports/jmix-lint/`.
 - File paths in reports are relative to the **root project** (the console prints them absolute, see "Printed
-  findings"), and every finding
+  findings"), files outside the module too, in a source directory that a build script adds: they start with
+  `..` if they are outside the root project (`LintContext.relativePath`; before 2026-12-21 such a path was
+  absolute, so a baseline recorded on one machine didn't match it on another). Every finding
   carries the module's Gradle path (`"module": ":core"`). SARIF has the module in the run's
   `properties`. In a composite, both are those of the build tree (see "Composite projects").
 - To check every module, run `jmixLintAll` (see "One report for all modules"). Running the modules' `jmixLint`
@@ -328,7 +348,10 @@ On a build's root project, the plugin registers:
   project, which then has `jmixLintAnalyzeBuild`. A build without it fails the composite's run with Gradle's
   own "Task with name 'jmixLintAnalyzeBuild' not found in project ':app'": the including build can't see an
   included build's tasks before the task graph is built. `jmixLint { includedBuilds = [...] }` leaves builds
-  out.
+  out. So a composite that includes a build of convention plugins (`build-logic`) fails by default until it
+  lists its builds. Decided (2026-12-21) to keep all included builds as the default, as Studio's composite
+  projects, the reason for `jmixLintAll` in composites, need no setting then; not chosen: no included build by
+  default.
 - **One plugin version** in the composite: the root reads the included builds' results.
 - Gradle properties (`-PjmixLint.baseline`, `failOnSeverity` and so on) reach the included builds.
 - What the analysis checks stays with each module (`disabledRules`, `dbNameLengths`, `baseline`), so a module
@@ -434,7 +457,11 @@ task, to see only the problems it adds. Weak models can't reliably compare two r
   block. Two real occurrences of the same call on one line are merged too: the column of an instruction
   comes from the source line (the first occurrence of the called name), not from bytecode.
 - A rule reports findings; it never throws to stop the run. If a rule crashes, the engine records a
-  rule failure and continues.
+  rule failure and continues: on any `Throwable`, errors included, such as a stack overflow on a deeply
+  nested file or a class that can't be linked (2026-12-21; before, only an `Exception`, and an error ended
+  the task). A rule failure doesn't fail the build: `jmixLint` prints it as a warning and the report lists it
+  under `ruleFailures`. Decided (2026-12-21) to keep it so; not chosen: failing `jmixLint` on rule failures
+  unless `ignoreFailures` is set.
 - Don't port these Studio inspections as they are:
   - `UnhandledControllerExceptionInspection` is named after view controllers but checks Spring MVC
     controllers.
@@ -449,6 +476,16 @@ How a rule is built:
   below compares with that state.
 - Rules read classes through `ProjectClasses` and the Jmix/JPA helpers in `io.jmix.lint.core.jmix`
   (`isJmixEntity`, `isDtoEntity`, `allMembers`, annotation name constants for `jakarta` and `javax`).
+- Classes are named by constants (`JmixNames.kt`, and some rules' own). A wrong name switches a check off
+  without a test failing, as the test stubs are written from the same names. Checked on 2026-12-21 against
+  real jars: the compile classpaths of petclinic at Jmix 2.2.3 and of the composite `comp311` at 3.1.1, with
+  every Jmix jar of those versions in the Gradle cache, and Studio's group grid jars of 3.1.0. Of 114 names,
+  all are found except the `javax` and `jakarta` alternatives that the project's libraries don't have, Lombok,
+  Hibernate, `jakarta.inject`, the JDK's `javax.annotation.processing.Generated`, and on 2.2.3 the names of
+  later versions, which version-dependent checks expect to be missing (fragments, `ReflectionCacheManager`,
+  `ViewElementsDependencyInjector` and `DataComponentsLoaderSupport` since 2.3, `@JmixEmbedded` since 2.4,
+  `@ThemeUtilityClasses` since 2.5, `IconLoaderSupport` since 2.8, the view templates since 3.0), and the
+  tabbed mode add-on. Check new names the same way.
 - Method bodies are read through `ClassInfo.instructions`: method calls (with whether the result is
   dropped), `new`, stores into instance fields, reads of static fields and lambda creations, with their
   line numbers. Lambda bodies are synthetic methods of the enclosing
@@ -478,7 +515,8 @@ How a rule is built:
   The index reads every class file of the classpath once, jars and class directories, in parallel: its
   constant pool, which tells the class's name, its superclass and whether it names one of the indexed
   annotations (`CLASSPATH_INDEX_ANNOTATIONS`), and the class's annotations only when it does. It is built
-  on first use. On the planted `jmix-crm` copy (387 entries, 112,000 classes) it takes about a second.
+  on first use, by each module that needs it. On the planted `jmix-crm` copy (387 entries, 112,570 classes) it
+  took 1.1 to 1.4 seconds of the 2 to 3.9 that the rules ran, in three runs (2026-12-21).
   A class file that can't be read, such as one cut short, is skipped; the rest of its jar or directory is
   indexed.
 - Generic supertypes are resolved with `ProjectClasses.typeArguments`, through intermediate generic
@@ -489,7 +527,9 @@ How a rule is built:
   recognized by their root element (`menu-config`, `fetchPlans`), not by the application properties
   that list them. A file that isn't well-formed is left out of `xmlDocuments` and listed, with the
   parser's message and line, in `xmlErrors`; `JmixLintMalformedXml` reports those. A rule that reads a new
-  kind of XML file adds its root element to that rule. A UTF-8 byte order mark is accepted.
+  kind of XML file adds its root element to that rule. Files are decoded as UTF-8, whatever their encoding
+  declaration says (`XmlParser.read`; decided 2026-12-21 to keep it so): one in another encoding gets wrong
+  text or a parse error, which `JmixLintMalformedXml` reports. A UTF-8 byte order mark is accepted.
 - Message bundles come from `moduleMessages()`: the `messages` bundle in the package of the
   `@SpringBootApplication` or `@JmixModule` class, plus the packs listed in its `@MessageSourceBasenames`.
 - Findings point at the name of the class, field or method, with line and column. Bytecode has no
@@ -562,9 +602,13 @@ constructors and, for Lombok, the source:
   its parent entities; for a subclass in a `JOINED` hierarchy only its own, those of the mapped superclasses
   right above it (and of the entity it replaces with `@ReplaceEntity`) and the identifier, the others being
   in its parents' tables; for the root of a `SINGLE_TABLE` hierarchy, also those of the module's entities
-  that extend it; no to-many reference, whose join column is in the other table; and the join columns of the
-  module's entities' unidirectional `@OneToMany` references to the entity. Studio's
-  `IndexOfMissingColumnInspection` takes the same attributes on its `feature/jmix-lint` branch (2026-12-04).
+  that extend it; no to-many reference, whose join column is in the other table, and no element collection,
+  whose column is in its collection table (2026-12-21; before, a basic one counted with the `@Column` name or
+  the attribute name, as `isPotentiallyHaveColumn` gives it, though Studio's DDL generation leaves it out of the
+  owner's table and would write an index on it there); and the join columns of the module's entities'
+  unidirectional `@OneToMany` references to the entity. Studio's `IndexOfMissingColumnInspection` takes the
+  same attributes on its `feature/jmix-lint` branch (2026-12-04; element collections by their mapping type
+  `ELEMENT_COLLECTION` since 2026-12-21). Its releases take all attributes.
   An attribute's columns: an `@AttributeOverride` on a class; for the identifier, the
   `@PrimaryKeyJoinColumn` of a `JOINED` subclass, or the columns of an `@EmbeddedId`; the name in
   `@Column` or `@JoinColumn`; else, for an attribute that may have a column (Studio's
@@ -573,8 +617,8 @@ constructors and, for Lombok, the source:
   `_` appended to an SQL reserved word; else the names in `@JoinColumns`; for an `@Embedded`
   attribute, the columns of the embeddable, nested ones included, with the overrides of each level
   (`point.lat` on the outer attribute wins over `lat` on the inner one; an `@AssociationOverride` gives
-  the first of its join columns). Element collections of other than basic and enum types have no
-  column; they are recognized by the field's generic signature. The discriminator column counts too,
+  the first of its join columns). In an embeddable, element collections of other than basic and enum types
+  have no column; they are recognized by the field's generic signature. The discriminator column counts too,
   as Studio's DDL generation sees it (`EntityDesignHelper.mustHaveDiscriminator`): in the table of the
   root entity of a `JOINED` hierarchy that declares `@DiscriminatorColumn` or doesn't use Hibernate, or
   of a `SINGLE_TABLE` one that declares it or has a child entity in the module; `DTYPE` unless named.
@@ -685,6 +729,11 @@ method security and so on): Spring calls it on the proxy, whose injected fields 
   the interface of the JDK proxy. Only an `open` class with a final listener method and a `@Transactional`
   method fails silently: the event throws a `NullPointerException` on an injected field.
 
+- `JmixUnusedSaveResult` isn't reported when the `DataManager` on the project's classpath has no
+  `saveWithoutReload()`: the method was added in Jmix 2.6 (`UnconstrainedDataManager`, jmix commit
+  `2c73991b02`, issue #4377), and before that there is nothing to suggest. Studio's `feature/jmix-lint` branch
+  does the same by the module's Jmix version (`PlatformVersion.jmix_2_6_plus`, 2026-12-21); its releases report
+  from Jmix 2.0 on, with a suggestion and a quick fix that don't compile on 2.0–2.5.
 - `JmixReassignmentInjectVariable` reads the field stores (`putfield`) of all methods, lambdas included,
   and for Kotlin the calls of a property's setter, which is how Kotlin assigns a property that isn't
   private. Left out, because the source has no assignment there: the store of an initializer (in a
@@ -918,18 +967,15 @@ Flow UI descriptors (and, for some checks, their controllers):
   `@Autowired` field the field name. The field's class decides whether it is looked up, in Studio's
   order: a facet, a data container (`InstanceContainer`), a data loader, a data context, an action, a
   Vaadin component (or a class of the maps add-on); only containers, loaders, actions and components are,
-  and a field whose class isn't on the classpath isn't. The annotation of a `MessageBundle` depends on the
-  Jmix version: since 2.3 Jmix injects it into a `@ViewComponent` field. The rule tells that version from
-  the project's `jmix-flowui`, by whether `ViewElementsDependencyInjector` refers to `MessageBundle` (as
-  in 2.4.2 to 3.1.1); without `jmix-flowui` it assumes the latest version. Until 3.0 Jmix also injects it into
-  an `@Autowired` field: `ReflectionCacheManager.getAutowiringAnnotationClass` collects those, deprecated and
-  "only needed for messageBundle bean". Jmix 3.0 removed that (commit `d5e547599f`, "Get rid of deprecated
-  API"), and such a field keeps the bundle Spring creates, without a message group. The rule tells it by
-  whether `ReflectionCacheManager` refers to `Autowired` (2.4.2 to 2.5.0 do, 3.0.2 to 3.1.1 don't; 2.8.0 does
-  by its source) (2026-12-11). Before 2.3 a `MessageBundle` injected with `@ViewComponent` and not `@Autowired`
-  is reported, as Studio does, though Jmix 2.0 to 2.2 inject it into a field with either annotation
-  (`ViewControllerReflectionInspector` collects both, `ViewControllerDependencyInjector` creates the bundle by
-  the field's type). Removed on 2026-12-11, back the same day with Jmix 2.2 as the minimum, as an `INFO`.
+  and a field whose class isn't on the classpath isn't. A `MessageBundle` belongs in a `@ViewComponent` field:
+  `ViewElementsDependencyInjector` creates it. Until 3.0 Jmix also injects it into an `@Autowired` field:
+  `ReflectionCacheManager.getAutowiringAnnotationClass` collects those, deprecated and "only needed for
+  messageBundle bean". Jmix 3.0 removed that (commit `d5e547599f`, "Get rid of deprecated API"), and such a
+  field keeps the bundle Spring creates, without a message group. The rule tells it by whether
+  `ReflectionCacheManager` refers to `Autowired` (2.4.2 to 2.5.0 do, 3.0.2 to 3.1.1 don't; 2.8.0 does by its
+  source) (2026-12-11); without `jmix-flowui` it assumes the latest version. Before 2.3 Jmix injected it into a
+  field with either annotation, and Studio expects `@Autowired` there; the rule reported that case as an `INFO`
+  until Jmix 2.5 became the minimum (2026-12-21).
 - The class an element of a descriptor stands for comes from the UI kits on the compile classpath, as Studio's
   `FlowComponentLibrary` reads them (`ComponentLibrary`, 2026-12-02): the methods of the interfaces annotated
   `@StudioUiKit` (in `jmix-flowui-kit`, the add-ons and the module), annotated `@StudioComponent`,
@@ -1031,7 +1077,10 @@ Flow UI descriptors (and, for some checks, their controllers):
   with two components is reported twice, by its class entry and by the check of a single child, in Studio
   too; the `decal` of the charts kit, limited to one, is a member of the `decals` group of a chart's `aria`
   by its class, so two `decal` there are reported, though Jmix's XSD allows any number (Studio's designer
-  offers one there too). The `ANY_TAG` entries with `maxCount = 0` of `h1` to `h6` and the other HTML
+  offers one there too). And some get no check: three components in a `split`, a button directly in a
+  `tabSheet`, a component inside a `button` or a `textField`, and two loaders or fetch plans in a `collection`
+  aren't reported, by either tool, because the kits of Jmix 3.0.3 say nothing about them (review of 2026-12-03).
+  The `ANY_TAG` entries with `maxCount = 0` of `h1` to `h6` and the other HTML
   components, which do take children, are turned off in Jmix 2.8 and 3.x with `enableInspection = false`.
   Jmix 2.5's kit has no `enableInspection`, so jmix-lint doesn't check such an entry from a kit without it.
   Studio checks it there ("<h2> can not have sub tags" on petclinic's main view); the difference is
@@ -1125,7 +1174,14 @@ Flow UI descriptors (and, for some checks, their controllers):
   component; its `feature/jmix-lint` branch doesn't, in the three inspections
   (`FlowViewDescriptorService.isUnresolvedComponentPart`, 2026-12-03), and checks a part of a grid with
   `includeAll` as jmix-lint does: against the entity's properties, and a declared column without a `property`
-  as missing (`CommonUiDescriptorService.isSkippedElement`, 2026-12-04).
+  as missing (`CommonUiDescriptorService.isSkippedElement`, 2026-12-04). A delegate of such a column has no
+  installation point either, in both tools: Jmix doesn't create the column, as for one the grid doesn't declare
+  (`InvalidInstalledDelegateInspection`, 2026-12-21; before, Studio found it on the column's class, and only
+  its tests, which lacked Vaadin's `Grid`, didn't). Studio's tests of the three inspections have Vaadin's
+  `Grid` on the classpath since 2026-12-21 (`vaadin { grid() }`), as the IDE does: the kit's `columns` group
+  targets that class, so without it the component library has no columns, and a path to a declared column
+  wasn't found. Their `testColumns` cover such paths: fields, handlers and delegates of a column by its
+  property or its key and of an `editorActionsColumn`.
 - The installation point and the parameter types of `JmixInvalidInstalledDelegate` follow Studio's
   `FlowHandlerUtils.findInstalledMethodInstallationPoint`, `FlowInstallPointDescriptionScanner`,
   `findExpectedInstallParameterTypeFqn` and the inspection's `isInvalidInstallationPoint`. The class is the
@@ -1140,7 +1196,10 @@ Flow UI descriptors (and, for some checks, their controllers):
   of a generic class, so a delegate that has the class's type variable in a type argument is raw: the
   `tooltipGenerator` of a `DataGrid` takes an `Object` ("Install handler must accept parameters:
   (java.lang.Object)"), the `validator` of a text field (`Validator<? super V>`) an `Object` too, the
-  `loadDelegate` of a loader a `LoadContext`. A wildcard type argument of the delegate's functional
+  `loadDelegate` of a loader a `LoadContext`. A type variable that is still one, as the `T` of Vaadin's
+  `Grid.Column<T>` whose `tooltipGenerator` a declared column has, is named by its erasure, `java.lang.Object`;
+  Studio's `feature/jmix-lint` branch named it `T` until 2026-12-21 (`FlowComponentLibrary.rawCanonicalText`).
+  A wildcard type argument of the delegate's functional
   interface is its bound, as Java parameterizes the type of a lambda (JLS 9.9), and an unbounded one the
   erasure of the type variable: the `validator` of a password field (`Validator<? super String>`) takes a
   `String`. Studio's releases keep the wildcard, so that a delegate of any type fits and the message names
@@ -1205,7 +1264,8 @@ Flow UI descriptors (and, for some checks, their controllers):
   constants of the project's `PropertyFilter.Operation` and tells the `FileRef` case by whether
   `PropertyFilterSupport` refers to `FileRef` (`ClassInfo.referencedClassNames`); without `jmix-flowui` it
   assumes the latest version (2026-12-17; before, `DATE_EQUALS` alone was told, and a Jmix 2.2 project was
-  offered the 2.3 operations). Element collections aren't checked. Studio's releases treat a primitive as
+  offered the 2.3 operations). Since Jmix 2.5 is the minimum (2026-12-21) only `DATE_EQUALS` and the `FileRef`
+  case differ between the versions it supports; the code reads the constants as before. Element collections aren't checked. Studio's releases treat a primitive as
   an unknown type, lack `DATE_EQUALS`, the time types' `IN_INTERVAL` and the `FileRef` case, and allow the
   value operations on a to-many reference; its check for Flow UI matches since its `feature/jmix-lint`
   branch (2026-11-27 and 2026-11-30), where it tells the versions from the Jmix version of the descriptor's
@@ -1216,7 +1276,8 @@ Flow UI descriptors (and, for some checks, their controllers):
   `Boolean.parseBoolean` and fails with "Host data holder is null" for `true` outside a fragment, on a
   loader as on a container. Studio's releases report the attribute whatever its value, on containers only,
   in any XML file with such elements; its `feature/jmix-lint` branch checks the value `true`, loaders and
-  UI descriptors only. Before Jmix 2.3, which has no fragments, nothing reads the attribute: an `INFO`.
+  UI descriptors only. Before Jmix 2.3, which has no fragments, nothing reads the attribute; the rule reported
+  an `INFO` then until Jmix 2.5 became the minimum (2026-12-21).
 
 Resources:
 
@@ -1282,10 +1343,6 @@ Known differences from Studio:
 
 - Field names containing `$` (compiler-generated, such as Kotlin's `name$delegate`) are ignored by
   `JmixEntityFieldWithoutAnnotation`.
-- `JmixUnusedSaveResult` isn't reported when the `DataManager` on the project's classpath has no
-  `saveWithoutReload()`: the method was added in Jmix 2.6 (`UnconstrainedDataManager`, jmix commit
-  `2c73991b02`, issue #4377), and before that there is nothing to suggest. Studio reports it from Jmix 2.0
-  on, with a suggestion and a quick fix that don't compile on 2.0–2.5.
 - `JmixUnusedSaveResult` also reports a dropped result in a lambda whose interface returns nothing, such
   as `forEach(e -> dataManager.save(e))` or Kotlin's `forEach { dataManager.save(it) }`. Studio treats
   the last expression of a lambda as used, but the reload is wasted just the same.
@@ -1404,7 +1461,6 @@ the default, fails the build on what is broken, and an agent's `WARNING` on what
   - `JmixInvalidEventHandler`: `ERROR` for a target that isn't found, is in a lazy tab or doesn't publish the
     event type (`DevelopmentException` when the view opens); `WARNING` outside a view or fragment and without
     one `EventObject` parameter, which Jmix never calls; `INFO` for a returned value, which it ignores.
-    A target in a lazy tab is an `INFO` before Jmix 2.3, which loads every tab with the view (below).
   - `JmixInvalidInstalledDelegate`, `JmixUiControllerClassAnnotations`: `ERROR`, but `WARNING` outside a view
     or fragment. A `@LookupComponent` whose component isn't found fails only in a view opened for selection
     (a lookup dialog, the lookup action of an entity picker): `StandardListView.getLookupComponent` throws
@@ -1421,9 +1477,7 @@ the default, fails the build on what is broken, and an agent's `WARNING` on what
   - `JmixScreenControllerInjects`: `ERROR` for a component that isn't found or is in a lazy tab (Jmix leaves
     the field null, `AbstractElementsDependencyInjector`) and a type that can't hold it. A `MessageBundle`
     injected with `@Autowired` is an `ERROR` since Jmix 3.0, whose `getMessage` throws "messageGroup is not
-    set" for it, and an `INFO` in 2.3 to 2.8, which still inject it, deprecated. With `@ViewComponent` before
-    2.3 an `INFO`: it works, only Studio expects `@Autowired` (2026-12-11; both a `WARNING` before). A
-    component in a lazy tab is an `INFO` before Jmix 2.3 (below).
+    set" for it, and an `INFO` in Jmix 2.x, which still injects it, deprecated (2026-12-11; a `WARNING` before).
   - `JmixAttributeNotExistsInFetchPlan`: `ERROR` when the first attribute of the path that the fetch plan
     doesn't load is a local one ("Cannot get unfetched attribute", `JmixEntityFetchGroup`); `WARNING` for a
     reference, which Jmix loads lazily (`JpaLazyLoadingListener`), a query for each instance. An attribute
@@ -1470,13 +1524,11 @@ the default, fails the build on what is broken, and an agent's `WARNING` on what
   project's Jmix doesn't have is ignored, so its checks are an `INFO`, with a hint that names the version, and
   keep Studio's message. `FlowUiFeature` tells the features by the bytecode of the project's `jmix-flowui`;
   without it the latest version is assumed:
-  - lazy tabs since 2.3 (`TabSheetLoader.LazyTabLoader`); before, `TabSheetLoader` doesn't read `lazy`;
-  - `provided` data components since 2.3, with fragments (the "Host data holder is null" message of
-    `DataComponentsLoaderSupport`); before, no loader reads the attribute;
   - `<icon>` elements in menus since 2.8 (`MenuConfig` uses `IconLoaderSupport`); before, `MenuConfig` reads
     only the `icon` attribute, and logs "Unknown tag" for an `<icon>` of a `<menu>`.
 
-  The other `ERROR`s hold in 2.2.0: the messages and the code behind them are the same, or the rule finds
+  Lazy tabs and `provided` data components, which Jmix 2.3 added, were features too until Jmix 2.5 became the
+  minimum (2026-12-21). The other `ERROR`s hold in 2.2.0: the messages and the code behind them are the same, or the rule finds
   nothing there (fragments, `@ReportDef`). Duplicate role codes fail at startup in every version:
   `Collectors.toMap` in `AnnotatedResourceRoleProvider` before 3.0.3, `DuplicateRoleCodeException` since.
   Checked with planted problems: all three an `INFO` in petclinic at Jmix 2.2.3; at 2.4.4 the lazy tab and
@@ -1728,17 +1780,4 @@ plugin from Gradle itself. The plugin's README and the skills aren't needed for 
 
 ## Open questions
 
-- **Minimum Gradle version.** Jmix 2.0–2.8 projects use Gradle 8.x, newer ones Gradle 9.x. The Kotlin
-  level (2.0, see "Packaging") sets the floor at Gradle 8.11 for now; going lower means Kotlin 1.9,
-  which the current Kotlin compiler may no longer accept. Data points: the plugin built with Gradle
-  9.8.2 runs on Gradle 8.12.1 (Jmix 2.5) with all 26 rules; on 2026-12-11, version 0.2.0 ran on Gradle
-  8.10.2 (Kotlin 1.9.24), the Gradle of Jmix 2.4, on petclinic at Jmix 2.4.4 with all 67 rules: applied in
-  `plugins { }` next to `io.jmix` 2.4.4, the same findings as on the Jmix 2.5 copy for the same planted
-  problems, the baseline, the options, `jmixLintRules` and `help --task`. The same on Gradle 8.6 (Kotlin
-  1.9.20), the Gradle of Jmix 2.2, on petclinic at Jmix 2.2.3, without the planted fragment (Jmix 2.2 has no
-  fragments); also a Kotlin build script with `jmixLint { }` on Gradle 8.6. Presumably no code that ran calls
-  a standard library function newer than Kotlin 1.9; nothing keeps one out. Decide the range, then add a
-  TestKit version matrix: the `sequenceOf` failure only showed up on a real project.
-- **Kotlin classes without `io.jmix`.** The plugin relies on `io.jmix` redirecting Kotlin output into
-  the Java classes dir. Modules without it would need the Kotlin output dir as well.
 - **Versioning** against Jmix releases. Distribution is decided (see "Packaging").

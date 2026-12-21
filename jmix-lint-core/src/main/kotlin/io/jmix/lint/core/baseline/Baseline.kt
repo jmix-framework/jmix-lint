@@ -19,6 +19,7 @@ package io.jmix.lint.core.baseline
 import io.jmix.lint.core.Finding
 import io.jmix.lint.core.JmixLint
 import io.jmix.lint.core.LintResult
+import io.jmix.lint.core.ReportPaths
 import io.jmix.lint.core.report.Json
 
 /**
@@ -108,7 +109,11 @@ object Baseline {
         val findings = result.findings + result.baseline?.baselined.orEmpty()
         // The reports' paths start with the module's directory
         @Suppress("NAME_SHADOWING")
-        val entries = if (moduleDir.isEmpty()) entries else entries.map { entry -> entry.copy(file = entry.file?.let { "$moduleDir/$it" }) }
+        val entries = if (moduleDir.isEmpty()) {
+            entries
+        } else {
+            entries.map { entry -> entry.copy(file = entry.file?.let { withModuleDir(it, moduleDir) }) }
+        }
         val findingMatched = BooleanArray(findings.size)
         val entryUsed = BooleanArray(entries.size)
         val notes = HashMap<Int, String>()
@@ -183,5 +188,9 @@ object Baseline {
         .replace(JAVA_LAMBDA, "lambda\\$$1")
 
     private fun withoutModuleDir(file: String, moduleDir: String): String =
-        if (moduleDir.isEmpty()) file else file.removePrefix("$moduleDir/")
+        if (moduleDir.isEmpty() || ReportPaths.isAbsolute(file)) file
+        else ReportPaths.relativize(moduleDir, file) ?: file
+
+    private fun withModuleDir(file: String, moduleDir: String): String =
+        if (ReportPaths.isAbsolute(file)) file else ReportPaths.normalize("$moduleDir/$file")
 }

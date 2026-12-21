@@ -20,8 +20,10 @@ import io.jmix.core.metamodel.annotation.JmixEntity;
 import jakarta.persistence.AssociationOverride;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.AttributeOverrides;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.DiscriminatorColumn;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embeddable;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
@@ -40,6 +42,7 @@ import jakarta.persistence.UniqueConstraint;
 
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Set;
 
 @JmixEntity
 @MappedSuperclass
@@ -198,4 +201,36 @@ class Lonely {
     @Id
     @Column(name = "ID")
     private Long id;
+}
+
+/**
+ * The column of an element collection is in its collection table, not in the owner's, as Studio's DDL generation
+ * has it.
+ */
+@JmixEntity
+@Entity(name = "im_Tagged")
+@Table(name = "IM_TAGGED", indexes = {
+        @Index(name = "IDX_IM_TAGGED_NAME", columnList = "NAME"),
+        @Index(name = "IDX_IM_TAGGED_TAGS", columnList = "TAGS"), // expect: JmixIndexOfMissingColumn
+        @Index(name = "IDX_IM_TAGGED_LABEL", columnList = "LABEL_VALUE") // expect: JmixIndexOfMissingColumn
+}, uniqueConstraints = @UniqueConstraint(name = "UK_IM_TAGGED", columnNames = {"NAME", "STAMPS"})) // expect: JmixIndexOfMissingColumn
+class Tagged {
+    @Id
+    @Column(name = "ID")
+    private Long id;
+
+    @Column(name = "NAME")
+    private String name;
+
+    @ElementCollection
+    @CollectionTable(name = "IM_TAGGED_TAGS", joinColumns = @JoinColumn(name = "TAGGED_ID"))
+    private List<String> tags;
+
+    @ElementCollection
+    @CollectionTable(name = "IM_TAGGED_LABELS", joinColumns = @JoinColumn(name = "TAGGED_ID"))
+    @Column(name = "LABEL_VALUE")
+    private List<String> labels;
+
+    @ElementCollection
+    private Set<Integer> stamps;
 }

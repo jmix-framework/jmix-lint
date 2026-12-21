@@ -203,16 +203,10 @@ object RuleFixtures {
 
     /**
      * Copies the compiled classes of [packages] (not of their subpackages) to [targetDir], leaving out the
-     * methods named [removedMethod] and the fields named [removedField] or in [removedFields]: the classes as a Jmix
-     * version without that method or those enum constants has them.
+     * methods named [removedMethod] and the fields named [removedField]: the classes as a Jmix version without that
+     * method or that enum constant has them.
      */
-    fun copyClasses(
-        packages: List<String>,
-        targetDir: Path,
-        removedMethod: String? = null,
-        removedField: String? = null,
-        removedFields: Set<String> = setOfNotNull(removedField),
-    ) {
+    fun copyClasses(packages: List<String>, targetDir: Path, removedMethod: String? = null, removedField: String? = null) {
         val pool = ClassPool(true)
         classesDirs.forEach { pool.insertClassPath(it.toString()) }
         for (packageName in packages) {
@@ -225,7 +219,7 @@ object RuleFixtures {
             for (className in classNames) {
                 val ctClass = pool.get(className)
                 ctClass.declaredMethods.filter { it.name == removedMethod }.forEach(ctClass::removeMethod)
-                ctClass.declaredFields.filter { it.name in removedFields }.forEach(ctClass::removeField)
+                ctClass.declaredFields.filter { it.name == removedField }.forEach(ctClass::removeField)
                 ctClass.writeFile(targetDir.toString())
             }
         }

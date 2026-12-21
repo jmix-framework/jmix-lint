@@ -17,11 +17,14 @@
 package io.jmix.lint.fixtures.indexmissing
 
 import io.jmix.core.metamodel.annotation.JmixEntity
+import jakarta.persistence.CollectionTable
 import jakarta.persistence.Column
+import jakarta.persistence.ElementCollection
 import jakarta.persistence.Entity
 import jakarta.persistence.FetchType
 import jakarta.persistence.Id
 import jakarta.persistence.Index
+import jakarta.persistence.JoinColumn
 import jakarta.persistence.ManyToOne
 import jakarta.persistence.Table
 
@@ -53,4 +56,31 @@ open class IndexedCustomerKt {
     @Id
     @Column(name = "ID")
     var id: Long? = null
+}
+
+@JmixEntity
+@Entity(name = "im_TaggedKt")
+@Table(
+    name = "IM_TAGGED_KT",
+    indexes = [
+        Index(name = "IDX_IM_TAGGED_KT_NAME", columnList = "NAME"),
+        Index(name = "IDX_IM_TAGGED_KT_TAGS", columnList = "TAGS_KT"), // expect: JmixIndexOfMissingColumn
+        Index(name = "IDX_IM_TAGGED_KT_STAMPS", columnList = "STAMPS"), // expect: JmixIndexOfMissingColumn
+    ],
+)
+open class IndexedTaggedKt {
+    @Id
+    @Column(name = "ID")
+    var id: Long? = null
+
+    @Column(name = "NAME")
+    var name: String? = null
+
+    @ElementCollection
+    @CollectionTable(name = "IM_TAGGED_KT_TAGS", joinColumns = [JoinColumn(name = "TAGGED_ID")])
+    @Column(name = "TAGS_KT")
+    var tags: MutableList<String> = mutableListOf()
+
+    @ElementCollection
+    var stamps: MutableSet<Int> = mutableSetOf()
 }
