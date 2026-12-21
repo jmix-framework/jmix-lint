@@ -122,30 +122,32 @@ abstract class JmixLintAllTask : DefaultTask() {
 
         val all = CombinedResults.merge(results, modulePath.get())
         results.forEach { result -> result.warnings.forEach { logger.warn("Jmix Lint ${result.module}: $it") } }
-        ConsoleReporter.findingLines(all, maxPrintedFindings.get(), reportFile.toString()).forEach { logger.lifecycle(it) }
+        ConsoleReporter.findingLines(all, maxPrintedFindings.get(), Path.of(treeRootDirectory.get())).forEach { logger.lifecycle(it) }
         results.forEach { result ->
             result.ruleFailures.forEach { logger.warn("Jmix Lint rule ${it.ruleId} failed in ${result.module}: ${it.message}") }
         }
-        logger.lifecycle(summary(results, all, reportFile.toString()))
+        val threshold = failOnSeverity.get()
+        val failing = all.findings.count { it.severity >= threshold }
+        // At the quiet level when findings reach failOnSeverity, as jmixLint prints it: -q doesn't hide the report
+        val summary = summary(results, all, JmixLintTask.link(reportFile))
+        if (failing > 0) logger.quiet(summary) else logger.lifecycle(summary)
         baselines.zip(results).forEach { (baseline, result) ->
             val fixed = result.baseline?.fixed.orEmpty().size
             if (fixed > 0) {
                 logger.lifecycle(
-                    "Jmix Lint: $fixed finding(s) of the baseline $baseline are no longer found. " +
+                    "Jmix Lint: $fixed finding(s) of the baseline ${baseline?.let { JmixLintTask.link(it) }} are no longer found. " +
                         "Run jmixLintBaselineAll to update it."
                 )
             }
         }
 
-        val threshold = failOnSeverity.get()
-        val failing = all.findings.count { it.severity >= threshold }
         if (failing > 0) {
             val problems = "Jmix Lint found $failing problem(s) with severity $threshold or higher"
             val more = JmixLintTask.moreAbout(rulesTaskPath.get(), taskPath.get())
             if (ignoreFailures.get()) {
-                logger.warn("$problems; not failing because ignoreFailures = true. See $reportFile\n$more")
+                logger.warn("$problems; not failing because ignoreFailures = true.\n$more")
             } else {
-                throw GradleException("$problems. See $reportFile\n$more")
+                throw GradleException("$problems.\n$more")
             }
         }
     }

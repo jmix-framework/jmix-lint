@@ -167,6 +167,7 @@ class JmixLintPlugin : Plugin<Project> {
             projectDirectory.set(moduleDir)
             taskPath.set(taskPath(project, TASK_NAME))
             rulesTaskPath.set(taskPath(project, RULES_TASK_NAME))
+            treeRootDirectory.set(treeRoot(project).absolutePath)
             // 'jmixLintBaseline jmixLint' reports against the new baseline
             mustRunAfter(baselineTask)
             failOnSeverity.set(failOnSeverity(project, extension))

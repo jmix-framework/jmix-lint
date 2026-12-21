@@ -18,11 +18,16 @@ package io.jmix.lint.core.report
 
 import io.jmix.lint.core.Finding
 import io.jmix.lint.core.LintResult
+import io.jmix.lint.core.Severity
+import java.nio.file.Path
 
 /**
  * The findings as `jmixLint` prints them: one line each in the compiler's format, which IDE consoles link and CI
- * problem matchers parse, and its hint on an indented line under it. At most a number of them, so that a project
- * with hundreds of findings doesn't flood the console, and an agent's context, on every run; the reports have all.
+ * problem matchers parse, and its hint on an indented line under it, with an empty line before each finding and
+ * after the last. The file is an absolute path: IntelliJ's Run window and terminal link an absolute path with a line
+ * number, not a path relative to the project. At most a number of them, so that a project with hundreds of
+ * findings doesn't flood the console, and an agent's context, on every run; the reports have all. The backticks
+ * that mark code in hints are left out: they help in the reports, rendered as Markdown, not here.
  */
 object ConsoleReporter {
     /** The findings printed per module unless `maxPrintedFindings` says otherwise. */
@@ -30,29 +35,41 @@ object ConsoleReporter {
 
     /**
      * The lines of the findings of [result]: errors first, then warnings and infos, each by file and line; at most
-     * [maxFindings] of them (0: all), then a line with how many more there are of each rule, most first.
-     *
-     * @param report where the rest is, as the remainder line names it
+     * [maxFindings] of them (0: all), then how many more there are of each severity. [root] is the directory the
+     * paths of the findings are relative to.
      */
-    fun findingLines(result: LintResult, maxFindings: Int, report: String): List<String> {
+    fun findingLines(result: LintResult, maxFindings: Int, root: Path): List<String> {
         // Stable: the engine sorts the findings by file, line and column
         val ordered = result.findings.sortedByDescending { it.severity }
         val printed = if (maxFindings > 0) ordered.take(maxFindings) else ordered
-        val lines = printed.flatMap { finding -> listOfNotNull(format(finding), finding.hint?.let { "    Hint: $it" }) }
+        val lines = printed.flatMap { finding ->
+            listOfNotNull("", format(finding, root), finding.hint?.let { "    Hint: ${plain(it)}" })
+        }.let { if (it.isEmpty()) it else it + "" }
         val rest = ordered.drop(printed.size)
         if (rest.isEmpty()) return lines
-        val byRule = rest.groupingBy { it.ruleId }.eachCount().entries
-            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
-            .joinToString(", ") { "${it.value} ${it.key}" }
-        return lines + "Jmix Lint: ${rest.size} more findings not printed (maxPrintedFindings = $maxFindings): $byRule. See $report"
+        val bySeverity = listOf(Severity.ERROR, Severity.WARNING, Severity.INFO).mapNotNull { severity ->
+            rest.count { it.severity == severity }.takeIf { it > 0 }?.let { "$it ${noun(severity, it)}" }
+        }
+        val remainder = "Jmix Lint: ${rest.size} more findings not printed (maxPrintedFindings = $maxFindings): " +
+            "${bySeverity.joinToString(", ")}."
+        return lines + remainder
     }
 
-    /** `file:line:column: SEVERITY [RuleId] message`, or the target or `<project>` without a file. */
-    fun format(finding: Finding): String {
+    /**
+     * `file:line:column: SEVERITY [RuleId] message` with the file's absolute path under [root], or the target or
+     * `<project>` without a file.
+     */
+    fun format(finding: Finding, root: Path): String {
         val where = finding.location
-            ?.let { listOfNotNull(it.file, it.line, it.column).joinToString(":") }
+            ?.let { listOfNotNull(root.resolve(it.file).toAbsolutePath().normalize(), it.line, it.column) }
+            ?.joinToString(":")
             ?: finding.target
             ?: "<project>"
         return "$where: ${finding.severity} [${finding.ruleId}] ${finding.message}"
     }
+
+    /** A hint without the backticks that mark code. */
+    fun plain(hint: String): String = hint.replace("`", "")
+
+    private fun noun(severity: Severity, count: Int): String = severity.name.lowercase() + if (count == 1) "" else "s"
 }

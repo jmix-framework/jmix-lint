@@ -53,7 +53,12 @@ class JmixLintBaselineFunctionalTest {
     fun `reports and fails only on findings the baseline doesn't record`() {
         val baseline = runner("jmixLintBaseline").build()
 
-        assertTrue(baseline.output.contains("Jmix Lint baseline: 1 findings written to")) { baseline.output }
+        // A file:// URL, which IDE consoles link
+        assertTrue(
+            baseline.output.contains(
+                "Jmix Lint baseline: 1 findings written to " + projectDir.canonicalFile.resolve("jmix-lint-baseline.json").toPath().toUri()
+            )
+        ) { baseline.output }
         val file = projectDir.resolve("jmix-lint-baseline.json").readText()
         assertTrue(file.contains("\"ruleId\": \"JmixMenuItemIcon\""))
         assertTrue(file.contains("\"file\": \"src/main/resources/com/company/menu.xml\""))

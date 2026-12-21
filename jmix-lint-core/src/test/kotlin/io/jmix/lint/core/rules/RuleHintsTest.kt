@@ -104,8 +104,8 @@ class RuleHintsTest {
         assertTrue(hints["autowiredBtn"]!!.startsWith("Did you mean `lazyAutowiredBtn`? Nearest of the 19 component ids: ")) { hints.toString() }
         assertTrue("lazyBtn" !in hints)
         assertEquals(
-            "Jmix creates a `io.jmix.flowui.component.grid.DataGridColumn` for the element: declare the field as " +
-                "`io.jmix.flowui.component.grid.DataGridColumn` or one of its supertypes.",
+            "Declare the field as `io.jmix.flowui.component.grid.DataGridColumn`, the class Jmix creates for the " +
+                "element, or one of its supertypes.",
             hints(ScreenControllerInjectsRule(), "floweditorcolumn")["wrongEditorColumn"],
         )
         // A nested class as written in source
@@ -295,7 +295,7 @@ class RuleHintsTest {
         assertEquals("Jmix uses this one and ignores the fetch plan at line 13.", fetchPlans["io/jmix/lint/fixtures/fetchplans/fetch-plans.xml#customer-full@3"])
 
         val menu = RuleFixtures.run(DuplicatedMenuItemRule(), "menu").map { it.hint }
-        assertTrue("Also at line 8. An item's id is its `id`, else its `view`, else `bean#beanMethod`." in menu) { menu.toString() }
+        assertTrue("Also at line 8. An item's id is its `id` attribute, else its `view` attribute, else `bean#beanMethod`." in menu) { menu.toString() }
         assertTrue("Jmix merges it with the menu at line 40: declare its items in one of them." in menu) { menu.toString() }
     }
 

@@ -187,7 +187,7 @@ class ScreenControllerInjectsRule : Rule {
         val name = Hints.className(injected.name)
         return Problem(
             "Injected type is incorrect (should be ${injected.simpleName})",
-            "Jmix creates a `$name` for the element: declare the field as `$name` or one of its supertypes.",
+            "Declare the field as `$name`, the class Jmix creates for the element, or one of its supertypes.",
         )
     }
 

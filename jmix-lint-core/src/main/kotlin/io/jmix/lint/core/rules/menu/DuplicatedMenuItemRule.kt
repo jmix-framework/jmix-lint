@@ -55,7 +55,7 @@ class DuplicatedMenuItemRule : Rule {
                             if (merged) {
                                 "Jmix merges it with the menu at line $others: declare its items in one of them."
                             } else {
-                                "Also at line $others. An item's id is its `id`, else its `view`, else `bean#beanMethod`."
+                                "Also at line $others. An item's id is its `id` attribute, else its `view` attribute, else `bean#beanMethod`."
                             },
                         )
                     }

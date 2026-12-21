@@ -63,15 +63,20 @@ Then run:
 the most severe first, then a summary:
 
 ```
-src/main/java/com/company/view/OrderListView.java:31:24: ERROR [JmixScreenControllerInjects] Component cannot be found in view descriptor
-    Hint: Did you mean `ordersDataGrid`? Valid component ids: `createBtn`, `editBtn`, `ordersDataGrid`.
-src/main/java/com/company/view/UserDetailView.java:104:18: ERROR [JmixInvalidInstalledDelegate] Unable to find installation point for delegate
-    Hint: Did you mean `validator`? Valid subjects of `io.jmix.flowui.component.textfield.JmixPasswordField`: `statusChangeHandler`, `validator`.
-src/main/java/com/company/entity/Customer.java:12:14: WARNING [JmixDataModelLocalizedMessageMissing] Localized message not found for entity class "Customer"
-    Hint: Add the key `com.company.entity/Customer` to `src/main/resources/com/company/messages_en.properties`.
-src/main/resources/com/company/view/order/order-list-view.xml:32:90: WARNING [JmixPropertyFilterOperation] Non-appropriate operation type "GREATER" for the property "number"
-    Hint: Valid operations for `number`: `CONTAINS`, `ENDS_WITH`, `EQUAL`, `IN_LIST`, `IS_SET`, `NOT_CONTAINS`, `NOT_EQUAL`, `NOT_IN_LIST`, `STARTS_WITH`.
-Jmix Lint: 67 rules, 2 errors, 2 warnings, 0 infos. Report: /home/dev/company/build/reports/jmix-lint/jmix-lint.json
+
+/home/dev/company/src/main/java/com/company/view/OrderListView.java:31:24: ERROR [JmixScreenControllerInjects] Component cannot be found in view descriptor
+    Hint: Did you mean ordersDataGrid? Valid component ids: createBtn, editBtn, ordersDataGrid.
+
+/home/dev/company/src/main/java/com/company/view/UserDetailView.java:104:18: ERROR [JmixInvalidInstalledDelegate] Unable to find installation point for delegate
+    Hint: Did you mean validator? Valid subjects of io.jmix.flowui.component.textfield.JmixPasswordField: statusChangeHandler, validator.
+
+/home/dev/company/src/main/java/com/company/entity/Customer.java:12:14: WARNING [JmixDataModelLocalizedMessageMissing] Localized message not found for entity class "Customer"
+    Hint: Add the key com.company.entity/Customer to src/main/resources/com/company/messages_en.properties.
+
+/home/dev/company/src/main/resources/com/company/view/order/order-list-view.xml:32:90: WARNING [JmixPropertyFilterOperation] Non-appropriate operation type "GREATER" for the property "number"
+    Hint: Valid operations for number: CONTAINS, ENDS_WITH, EQUAL, IN_LIST, IS_SET, NOT_CONTAINS, NOT_EQUAL, NOT_IN_LIST, STARTS_WITH.
+
+Jmix Lint: 67 rules, 2 errors, 2 warnings, 0 infos. Report: file:///home/dev/company/build/reports/jmix-lint/jmix-lint.json
 ```
 
 The build fails if a finding is an error (see "Severity"). A failure ends with where to learn more:
@@ -199,14 +204,22 @@ and names the valid ones.
 
 ## Output
 
-`jmixLint` prints at most `maxPrintedFindings` findings per module, errors first, then a line with how many
-more there are of each rule; the summary line, the failure and the reports count all of them. Each finding is
-one line in the compiler's format, `file:line:column: SEVERITY [RuleId] message`, which IDE consoles link and CI
-problem matchers parse. Paths are relative to the root project.
+Each finding is one line in the compiler's format, `file:line:column: SEVERITY [RuleId] message`, which IDE
+consoles link and CI problem matchers parse, after an empty line; another empty line follows the last finding.
+The console prints the file's absolute path and the report as a `file://` URL, the forms IntelliJ's Run window
+and terminal turn into links; the reports name files relative to the root project.
 
 Where a message doesn't say what a fix needs, the finding has a hint: the valid values ("Did you mean
 `validator`?"), full class names, the exact message key and file, or the Jmix version a feature needs. The
-console prints it under the finding.
+console prints it on a `Hint:` line under the finding, without the backticks that mark code in the reports.
+
+`jmixLint` prints at most `maxPrintedFindings` findings per module, errors first, then a line with how many more
+there are of each severity. The summary line, the failure and the reports count all of them:
+
+```
+Jmix Lint: 200 more findings not printed (maxPrintedFindings = 50): 10 errors, 102 warnings, 88 infos.
+Jmix Lint: 67 rules, 60 errors, 102 warnings, 88 infos, 6 suppressed. Report: file:///home/dev/company/build/reports/jmix-lint/jmix-lint.json
+```
 
 Each module writes its reports to `<module>/build/reports/jmix-lint/`:
 
@@ -290,8 +303,7 @@ on and the add-ons on its classpath, as Studio compares a file with its module's
 
 In a composite project (Studio's composite projects join builds with `includeBuild`), declare the plugin in
 every build: the root that includes the others, and each included build's root project. Paths in reports are
-relative to the directory you run Gradle in, and modules are named by their path in the composite
-(`:alpha:alpha`).
+relative to the root of the composite, and modules are named by their path in the composite (`:alpha:alpha`).
 
 ```groovy
 // build.gradle of the composite's root

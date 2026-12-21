@@ -53,10 +53,11 @@ an element of a descriptor its view's descriptor extends, and its smaller observ
 with `includeAll` and the columns of a `JOINED` subclass's table; from the eighteenth, item 46 on the type of
 an `editorActionsColumn`; from the nineteenth, item 8 on a cap on printed findings, item 47 on the matching of
 the baseline, and its smaller observations on the hints of grids with `includeAll` and of built-in fetch plans
-and on the docs; and from the twentieth, item 48 on the fetch plans of add-ons and the attributes Jmix always
+and on the docs; from the twentieth, item 48 on the fetch plans of add-ons and the attributes Jmix always
 loads, and its notes on the severities of a duplicated entity name, of `@LookupComponent` and of a component
-that isn't found) are described in [DESIGN.md](DESIGN.md) and not repeated here. Items keep their
-numbers when others are deleted.
+that isn't found; and from the twenty-first, item 49 on the report of a quiet run, and its smaller observations
+on the path of a baseline, the hint of a duplicated menu item and a comment line) are described in
+[DESIGN.md](DESIGN.md) and not repeated here. Items keep their numbers when others are deleted.
 
 State of the code these notes describe: for items 6 and 7, commit `cf8b4ab` plus the split into
 `jmixLintAnalyze` and `jmixLint`; for the data model notes, commit `16a2bb6` plus the uncommitted batch of

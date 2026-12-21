@@ -27,6 +27,7 @@ import io.jmix.lint.core.suppression.SuppressedFinding
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import java.nio.file.Path
 
 class ReportersTest {
 
@@ -82,7 +83,7 @@ class ReportersTest {
     }
 
     @Test
-    fun `console prints errors first, at most the given number, then how many more of each rule`() {
+    fun `console prints errors first, at most the given number, then how many more of each severity`() {
         fun finding(ruleId: String, severity: Severity, file: String, line: Int, hint: String? = null) =
             Finding(ruleId, severity, "m", Location(file, line, 1), hint = hint)
         val result = LintResult(
@@ -97,20 +98,38 @@ class ReportersTest {
             emptyList(),
         )
 
+        // Absolute paths, which IDE consoles link
         assertEquals(
             listOf(
-                "B.java:5:1: ERROR [JmixB] m",
-                "A.java:1:1: WARNING [JmixZ] m",
+                "",
+                "${at("B.java")}:5:1: ERROR [JmixB] m",
+                "",
+                "${at("A.java")}:1:1: WARNING [JmixZ] m",
                 "    Hint: h",
-                "Jmix Lint: 3 more findings not printed (maxPrintedFindings = 2): 2 JmixZ, 1 JmixC. See report.json",
+                "",
+                "Jmix Lint: 3 more findings not printed (maxPrintedFindings = 2): 2 warnings, 1 info.",
             ),
-            ConsoleReporter.findingLines(result, 2, "report.json"),
+            ConsoleReporter.findingLines(result, 2, ROOT),
         )
-        // 0 prints all, as does a number at least as large; the hint is a line of its own
-        assertEquals(6, ConsoleReporter.findingLines(result, 0, "report.json").size)
-        assertEquals(ConsoleReporter.findingLines(result, 0, "report.json"), ConsoleReporter.findingLines(result, 5, "report.json"))
-        assertEquals("C.java:2:1: WARNING [JmixZ] m", ConsoleReporter.findingLines(result, 0, "report.json")[3])
+        // 0 prints all, as does a number at least as large; the hint is a line of its own, and an empty line
+        // comes before each finding and after the last
+        assertEquals(12, ConsoleReporter.findingLines(result, 0, ROOT).size)
+        assertEquals(ConsoleReporter.findingLines(result, 0, ROOT), ConsoleReporter.findingLines(result, 5, ROOT))
+        assertEquals("${at("C.java")}:2:1: WARNING [JmixZ] m", ConsoleReporter.findingLines(result, 0, ROOT)[6])
     }
+
+    @Test
+    fun `console prints hints without backticks`() {
+        val hinted = Finding("JmixH", Severity.ERROR, "m", Location("B.java", 1, 1), hint = "Did you mean `name`?")
+
+        assertEquals(
+            listOf("", "${at("B.java")}:1:1: ERROR [JmixH] m", "    Hint: Did you mean name?", ""),
+            ConsoleReporter.findingLines(LintResult(emptyList(), listOf(hinted), emptyList()), 0, ROOT),
+        )
+    }
+
+    /** The absolute path of a file of the project at [ROOT], as the console prints it. */
+    private fun at(file: String): String = ROOT.resolve(file).toAbsolutePath().normalize().toString()
 
     @Test
     fun `combined reports of several modules`() {
@@ -161,5 +180,9 @@ class ReportersTest {
 
     private fun assertContains(text: String, expected: String) {
         assertTrue(text.contains(expected)) { "Expected to find\n$expected\nin\n$text" }
+    }
+
+    private companion object {
+        val ROOT: Path = Path.of("project")
     }
 }

@@ -67,7 +67,7 @@ abstract class JmixLintBaselineAllTask : DefaultTask() {
                 ?: continue
             file.parent?.let { Files.createDirectories(it) }
             Files.writeString(file, Baseline.render(module.result, module.moduleDir))
-            logger.lifecycle("Jmix Lint baseline: ${module.result.findings.size} findings of ${module.result.module} written to $file")
+            logger.lifecycle("Jmix Lint baseline: ${module.result.findings.size} findings of ${module.result.module} written to ${JmixLintTask.link(file)}")
         }
     }
 }

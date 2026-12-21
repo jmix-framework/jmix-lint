@@ -46,9 +46,17 @@ class JmixLintAllFunctionalTest {
         assertTrue(result.output.contains("core/src/main/resources/com/company/menu.xml:3:")) { result.output }
         assertTrue(result.output.contains("web/src/main/resources/com/company/menu.xml:3:")) { result.output }
         assertTrue(result.output.contains("Jmix Lint: 2 modules, ")) { result.output }
-        assertTrue(result.output.contains(" 0 errors, 2 warnings, 0 infos. Report: ")) { result.output }
+        assertTrue(
+            result.output.contains(
+                " 0 errors, 2 warnings, 0 infos. Report: " + projectDir.canonicalFile.resolve("build/reports/jmix-lint-all/jmix-lint.json").toPath().toUri() + "\n"
+            )
+        ) { result.output }
         assertTrue(result.output.contains("Jmix Lint found 2 problem(s) with severity WARNING or higher")) { result.output }
         assertEquals(listOf(":jmixLintAll"), result.tasks.filter { it.outcome == TaskOutcome.FAILED }.map { it.path })
+        // -q hides the findings, but not the summary line with the report
+        val quiet = runner(projectDir, "jmixLintAll", "-q").withPluginClasspath().buildAndFail()
+        assertTrue(quiet.output.contains("Jmix Lint: 2 modules, ")) { quiet.output }
+        assertFalse(quiet.output.contains("menu.xml:3:")) { quiet.output }
         // The modules' own tasks don't run
         assertNull(result.task(":core:jmixLint"))
         val json = projectDir.resolve("build/reports/jmix-lint-all/jmix-lint.json").readText()
@@ -78,7 +86,12 @@ class JmixLintAllFunctionalTest {
 
         val baselines = runner(projectDir, "jmixLintBaselineAll").withPluginClasspath().build()
 
-        assertTrue(baselines.output.contains("Jmix Lint baseline: 1 findings of :core written to")) { baselines.output }
+        assertTrue(
+            baselines.output.contains(
+                "Jmix Lint baseline: 1 findings of :core written to " +
+                    projectDir.canonicalFile.resolve("core/jmix-lint-baseline.json").toPath().toUri()
+            )
+        ) { baselines.output }
         val file = projectDir.resolve("core/jmix-lint-baseline.json").readText()
         assertTrue(file.contains("\"file\": \"src/main/resources/com/company/menu.xml\"")) { file }
         val all = runner(projectDir, "jmixLintAll").withPluginClasspath().build()
@@ -138,7 +151,7 @@ class JmixLintAllFunctionalTest {
 
         assertEquals(1, Regex("""\[JmixMenuItemIcon]""").findAll(result.output).count()) { result.output }
         assertTrue(
-            result.output.contains("Jmix Lint: 1 more findings not printed (maxPrintedFindings = 1): 1 JmixMenuItemIcon.")
+            result.output.contains("Jmix Lint: 1 more findings not printed (maxPrintedFindings = 1): 1 warning.\n")
         ) { result.output }
     }
 

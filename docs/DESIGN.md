@@ -249,7 +249,8 @@ Decided (2026-11-11): **one task and one report per module**, with paths that ma
 - Every module that applies the plugin and the Java plugin gets its own `jmixLint` (with its
   `jmixLintAnalyze`), cached and run in
   parallel. Its reports go to `<module>/build/reports/jmix-lint/`.
-- File paths in reports and console output are relative to the **root project**, and every finding
+- File paths in reports are relative to the **root project** (the console prints them absolute, see "Printed
+  findings"), and every finding
   carries the module's Gradle path (`"module": ":core"`). SARIF has the module in the run's
   `properties`. In a composite, both are those of the build tree (see "Composite projects").
 - To check every module, run `jmixLintAll` (see "One report for all modules"). Running the modules' `jmixLint`
@@ -1634,8 +1635,8 @@ Known differences from IntelliJ:
 
 ## Output and agent usage
 
-- Console: a summary line plus one line per finding (`file:line:column: SEVERITY [RuleId] message`,
-  then `    Hint: ...` if it has one; see "Printed findings"),
+- Console: a summary line plus one line per finding (`file:line:column: SEVERITY [RuleId] message` after an
+  empty line, then `    Hint: ...` if it has one, and an empty line after the last; see "Printed findings"),
   printed by `jmixLint` on every run, also when the analysis is up to date or comes from the build
   cache. Configuration warnings come first; the summary line ends with ", N suppressed" if any are.
 - JSON: small, stable format for agents (`module`; `summary` with counts per severity and `suppressed`, and
@@ -1663,14 +1664,39 @@ findings and 63 hints, now 50 findings and a line for the rest (78 lines in all)
 
 - **Order** (`ConsoleReporter`): errors first, then warnings and infos, each by file and line, so that a cap
   never hides an error behind warnings. A hint is printed under its finding and doesn't count.
-- **The rest** is one line with how many more there are of each rule, most first, and the report's path:
-  `Jmix Lint: 141 more findings not printed (maxPrintedFindings = 50): 25 JmixFlowViewDescriptor, ...`. An agent
-  knows what it didn't see without reading the JSON report.
+- **The rest** is one line with how many more there are of each severity:
+  `Jmix Lint: 200 more findings not printed (maxPrintedFindings = 50): 10 errors, 102 warnings, 88 infos.` The
+  JSON report says which rules they are. Until 2026-12-18 the line named every rule with its count, about 1,500
+  characters on the planted `jmix-crm`; a second line naming the three rules with the most was tried that day
+  and dropped.
 - **Not capped:** the summary line, the failure decision, the reports and the baseline. With a baseline,
   only new findings are printed, so the cap mostly matters on a first run.
 - **Format:** one line per finding in the compiler's format, which IDE consoles link and CI problem matchers
-  parse. Not chosen: grouping findings under their file's path, which repeats the path less but isn't
-  recognised by them; findings of a file are adjacent anyway.
+  parse: `file:line:column: SEVERITY [RuleId] message`, with an empty line before each finding, so that a finding
+  and its hint read as one block, and one after the last, before Jmix Lint's own lines. The hint follows on a
+  `    Hint:` line, without the backticks that mark code (`ConsoleReporter.plain`): they help in the reports,
+  rendered as Markdown, not in a terminal. The report's path is printed once, in the summary line; the remainder
+  line and the failure no longer repeat it (2026-12-18; before, findings followed each other without a break,
+  and the report's path was printed up to three times).
+- **Links** (2026-12-18): the console prints a finding's file as an absolute path, and the report and a baseline as
+  a `file://` URL (`JmixLintTask.link`), because those are the forms IntelliJ links. Checked in its Run window and
+  terminal with a probe that printed one finding of the planted `jmix-crm` in several forms: a path relative to
+  the project isn't a link, an absolute path is when a line number follows it, and `file://` and `file:/` URLs
+  are, with a line number or without. Kotlin's `e: file:///path:line:column message` is a link too, and the Run
+  window also lists it in its build tree, as a compiler error; not taken, as it is how IntelliJ reads Kotlin's
+  output rather than a contract, and the line would lose the severity and the rule ID. The JSON and SARIF reports
+  and the baseline keep paths relative to the root project, so that they don't depend on where the project is.
+- **Quiet runs** (2026-12-18, from REVIEW.md item 49): when findings reach `failOnSeverity`, the summary line,
+  which names the report, is printed at Gradle's quiet level, with `ignoreFailures` too, so that `-q`, which
+  agents use to keep Gradle's output short, still says where the findings are; the failure doesn't name the
+  report. Otherwise it is printed at the lifecycle level, and a quiet run that passes prints nothing. The
+  findings stay at the lifecycle level: `-q` asks for less output, and the report has them. Not chosen: naming
+  the report in the failure again, which repeats it on every failing run.
+- Not chosen (2026-12-08 and 2026-12-18): grouping findings under their file's path, ESLint's "stylish", which
+  repeats the path less but whose lines IDE consoles and problem matchers don't link; grouping by rule, where a
+  line no longer says its severity and rule; javac's `file:line:column: error: message [RuleId]`, and findings
+  indented under Jmix Lint's own lines, both tried and reverted on 2026-12-18; colours, which would reach agents
+  and CI logs as escape codes.
 
 ## Self-description
 

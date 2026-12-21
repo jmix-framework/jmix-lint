@@ -123,7 +123,17 @@ class JmixLintPluginFunctionalTest {
         for (result in listOf(first, second, third)) {
             assertEquals(TaskOutcome.SUCCESS, result.task(":jmixLint")?.outcome)
             assertTrue(MENU_WARNING.containsMatchIn(result.output)) { result.output }
-            assertTrue(result.output.contains("0 errors, 1 warnings, 0 infos. Report: "))
+            // A file:// URL, which IDE consoles link
+            assertTrue(
+                result.output.contains(
+                    "0 errors, 1 warnings, 0 infos. Report: " +
+                        projectDir.canonicalFile.resolve("build/reports/jmix-lint/jmix-lint.json").toPath().toUri() + "\n"
+                )
+            ) { result.output }
+            // The finding's file as an absolute path, which they link too
+            assertTrue(result.output.contains("\n" + projectDir.canonicalFile.resolve("src/main/resources/com/company/menu.xml").absolutePath + ":3:")) {
+                result.output
+            }
         }
     }
 
@@ -142,6 +152,23 @@ class JmixLintPluginFunctionalTest {
         assertEquals(TaskOutcome.FAILED, second.task(":jmixLint")?.outcome)
         assertTrue(second.output.contains("[JmixMenuItemIcon]"))
         assertTrue(second.output.contains("Jmix Lint found 1 problem(s) with severity WARNING or higher"))
+    }
+
+    @Test
+    fun `a quiet run names the report when findings reach failOnSeverity`() {
+        writeMenuWithWarning()
+        val report = projectDir.canonicalFile.resolve("build/reports/jmix-lint/jmix-lint.json").toPath().toUri()
+
+        // -q hides the findings, but not the summary line with the report, which the failure doesn't name
+        val failing = runner("jmixLint", "-q", "--fail-on-severity=WARNING").buildAndFail()
+        assertTrue(failing.output.contains("0 errors, 1 warnings, 0 infos. Report: $report\n")) { failing.output }
+        assertFalse(failing.output.contains("[JmixMenuItemIcon]")) { failing.output }
+        // The same when the build doesn't fail, which -q would otherwise leave silent
+        val ignored = runner("jmixLint", "-q", "--fail-on-severity=WARNING", "--ignore-failures").build()
+        assertTrue(ignored.output.contains("Report: $report\n")) { ignored.output }
+        // Below failOnSeverity a quiet run is quiet
+        val passing = runner("jmixLint", "-q").build()
+        assertFalse(passing.output.contains("Report: ")) { passing.output }
     }
 
     @Test
@@ -309,7 +336,7 @@ class JmixLintPluginFunctionalTest {
 
         assertEquals(50, printed(capped)) { capped.output }
         assertTrue(
-            capped.output.contains("Jmix Lint: 2 more findings not printed (maxPrintedFindings = 50): 2 JmixMenuItemIcon. See ")
+            capped.output.contains("Jmix Lint: 2 more findings not printed (maxPrintedFindings = 50): 2 warnings.\n")
         ) { capped.output }
         assertTrue(capped.output.contains("0 errors, 52 warnings, 0 infos")) { capped.output }
         val json = projectDir.resolve("build/reports/jmix-lint/jmix-lint.json").readText()
@@ -683,7 +710,9 @@ class JmixLintPluginFunctionalTest {
         val result = runner("jmixLint").build()
 
         val hint = "Did you mean `NAME`? Valid columns of the table: `ID`, `NAME`."
-        assertTrue(result.output.contains("[JmixIndexOfMissingColumn] Index points to a non-existent column: NAEM\n    Hint: $hint")) {
+        // The console leaves out the backticks that mark code; the reports keep them
+        val printedHint = hint.replace("`", "")
+        assertTrue(result.output.contains("[JmixIndexOfMissingColumn] Index points to a non-existent column: NAEM\n    Hint: $printedHint")) {
             result.output
         }
         val json = projectDir.resolve("build/reports/jmix-lint/jmix-lint.json").readText()

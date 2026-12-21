@@ -36,6 +36,7 @@ import org.gradle.api.tasks.TaskAction
 import org.gradle.api.tasks.UntrackedTask
 import org.gradle.api.tasks.options.Option
 import java.nio.file.Files
+import java.nio.file.Path
 
 /**
  * Applies the baseline to the result of [JmixLintAnalyzeTask], writes the JSON and SARIF reports, prints the
@@ -77,6 +78,10 @@ abstract class JmixLintTask : DefaultTask() {
 
     @get:Internal
     abstract val rulesTaskPath: Property<String>
+
+    /** The root directory of the outermost build, to which the paths of findings are relative. */
+    @get:Internal
+    abstract val treeRootDirectory: Property<String>
 
     /** The module's directory, with which the reports' paths start and the baseline's don't. */
     @get:Input
@@ -127,35 +132,45 @@ abstract class JmixLintTask : DefaultTask() {
         Files.writeString(reportsPath.resolve(SarifReporter.FILE_NAME), SarifReporter.render(result))
 
         result.warnings.forEach { logger.warn("Jmix Lint: $it") }
-        ConsoleReporter.findingLines(result, maxPrintedFindings.get(), reportFile.toString()).forEach { logger.lifecycle(it) }
+        ConsoleReporter.findingLines(result, maxPrintedFindings.get(), Path.of(treeRootDirectory.get())).forEach { logger.lifecycle(it) }
         result.ruleFailures.forEach { logger.warn("Jmix Lint rule ${it.ruleId} failed: ${it.message}") }
         val baselined = result.baseline?.let { ", ${it.baselined.size} in baseline" }.orEmpty()
         val suppressed = if (result.suppressed.isNotEmpty()) ", ${result.suppressed.size} suppressed" else ""
-        logger.lifecycle(
+        val threshold = failOnSeverity.get()
+        val failing = result.findings.count { it.severity >= threshold }
+        summary(
+            failing,
             "Jmix Lint: ${result.rules.size} rules, ${result.count(Severity.ERROR)} errors, " +
                 "${result.count(Severity.WARNING)} warnings, ${result.count(Severity.INFO)} infos$baselined$suppressed. " +
-                "Report: $reportFile"
+                "Report: ${link(reportFile)}",
         )
         val fixed = result.baseline?.fixed.orEmpty().size
         if (fixed > 0) {
             logger.lifecycle(
-                "Jmix Lint: $fixed finding(s) of the baseline $baseline are no longer found. " +
+                "Jmix Lint: $fixed finding(s) of the baseline ${link(baseline!!)} are no longer found. " +
                     "Run jmixLintBaseline to update it."
             )
         }
 
-        val threshold = failOnSeverity.get()
-        val failing = result.findings.count { it.severity >= threshold }
         if (failing > 0) {
             val problems = "Jmix Lint found $failing problem(s) with severity $threshold or higher"
             val more = moreAbout(rulesTaskPath.get(), taskPath.get())
             // Says that failOnSeverity matched, which a successful build otherwise hides
             if (ignoreFailures.get()) {
-                logger.warn("$problems; not failing because ignoreFailures = true. See $reportFile\n$more")
+                logger.warn("$problems; not failing because ignoreFailures = true.\n$more")
             } else {
-                throw GradleException("$problems. See $reportFile\n$more")
+                throw GradleException("$problems.\n$more")
             }
         }
+    }
+
+    /**
+     * Prints the summary line, which names the report: at the quiet level when [failing] findings reach
+     * `failOnSeverity`, so that `-q`, which agents use to keep Gradle's output short, doesn't hide where the findings
+     * are; the failure doesn't repeat the report.
+     */
+    private fun summary(failing: Int, line: String) {
+        if (failing > 0) logger.quiet(line) else logger.lifecycle(line)
     }
 
     internal companion object {
@@ -171,6 +186,12 @@ abstract class JmixLintTask : DefaultTask() {
             "records aren't reported. It must exist; jmixLintBaseline --baseline writes it. For this run: overrides " +
             "the Gradle property jmixLint.baseline and baseline in jmixLint { }; without either, " +
             "jmix-lint-baseline.json if it exists."
+
+        /**
+         * [file] as the console names it: a `file://` URL, which IntelliJ's Run window and terminal link; they don't
+         * link a path without a line number, absolute or not.
+         */
+        fun link(file: Path): String = file.toAbsolutePath().normalize().toUri().toString()
 
         /** Where to learn more, as the last line of a failure: the rules task and this task's options. */
         fun moreAbout(rulesTaskPath: String, taskPath: String): String =
