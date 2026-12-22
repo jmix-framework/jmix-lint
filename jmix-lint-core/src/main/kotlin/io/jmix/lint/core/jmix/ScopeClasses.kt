@@ -78,10 +78,9 @@ fun LintContext.scopeEntities(): List<ScopeClass> =
  * one's inheritance strategy is `JOINED` or `TABLE_PER_CLASS`. Null otherwise: a `SINGLE_TABLE` child is stored in
  * the table of its root, and a DTO entity has none.
  *
- * Studio's `EntityUtil.getTable` gives the same, except for an entity without `@Table` that replaces its parent
- * (`@ReplaceEntity`): it gives that one the parent's `@Table` whatever the strategy, which is wrong for `JOINED`
- * and `TABLE_PER_CLASS`. Jmix does nothing with tables for `@ReplaceEntity`; such an entity is stored like any
- * other child.
+ * Studio's `EntityUtil.getTable` gives the same, except for a `SINGLE_TABLE` child without `@Table` that replaces
+ * its parent (`@ReplaceEntity`): it gives that one the parent's `@Table`, the table it is stored in. Jmix does
+ * nothing with tables for `@ReplaceEntity`; such an entity is stored like any other child.
  */
 fun ProjectClasses.tableName(entity: ClassInfo): String? {
     entity.annotation(*Jpa.TABLE)?.string("name")?.takeIf { it.isNotBlank() }?.let { return it }

@@ -600,15 +600,17 @@ constructors and, for Lombok, the source:
   attributes in its table, as Studio's DDL generation sees it (`LiquibaseGeneratorManager.getTableAttributes`,
   since 2026-12-04; before, the attributes of the entity and its parent entities): those of the entity and
   its parent entities; for a subclass in a `JOINED` hierarchy only its own, those of the mapped superclasses
-  right above it (and of the entity it replaces with `@ReplaceEntity`) and the identifier, the others being
-  in its parents' tables; for the root of a `SINGLE_TABLE` hierarchy, also those of the module's entities
+  right above it and the identifier, the others being in its parents' tables, also for one that replaces its
+  parent with `@ReplaceEntity` (2026-12-22; before, the replaced entity's counted, as in Studio's DDL
+  generation then); for the root of a `SINGLE_TABLE` hierarchy, also those of the module's entities
   that extend it; no to-many reference, whose join column is in the other table, and no element collection,
   whose column is in its collection table (2026-12-21; before, a basic one counted with the `@Column` name or
   the attribute name, as `isPotentiallyHaveColumn` gives it, though Studio's DDL generation leaves it out of the
   owner's table and would write an index on it there); and the join columns of the module's entities'
   unidirectional `@OneToMany` references to the entity. Studio's `IndexOfMissingColumnInspection` takes the
   same attributes on its `feature/jmix-lint` branch (2026-12-04; element collections by their mapping type
-  `ELEMENT_COLLECTION` since 2026-12-21). Its releases take all attributes.
+  `ELEMENT_COLLECTION` since 2026-12-21; not the replaced entity's since 2026-12-22). Its releases take all
+  attributes.
   An attribute's columns: an `@AttributeOverride` on a class; for the identifier, the
   `@PrimaryKeyJoinColumn` of a `JOINED` subclass, or the columns of an `@EmbeddedId`; the name in
   `@Column` or `@JoinColumn`; else, for an attribute that may have a column (Studio's
@@ -681,11 +683,15 @@ Entities compared with those of the module's compile classpath (see "How a rule 
 - The table of an entity without `@Table` follows JPA inheritance: its entity name, for a JPA entity whose
   nearest parent entity is stored with `JOINED` or `TABLE_PER_CLASS`, or that has none; none for a
   `SINGLE_TABLE` child, which is stored in its root's table. Only entities with `@Table` are reported, at
-  its `name`, as in Studio.
+  its `name`, as in Studio. An entity that replaces its parent (`@ReplaceEntity`) is stored as any other child:
+  Jmix does nothing with tables for the annotation. Studio's releases give it the parent's `@Table` whatever the
+  strategy, so they miss a `@Table` with the name of such an entity; its `feature/jmix-lint` branch does so for
+  `SINGLE_TABLE` only (`EntityDesignHelper.isStoredInReplacedTable`, 2026-12-22), in `EntityUtil.getTable` and in
+  its Liquibase changelogs.
 - Table names that aren't quoted are compared ignoring case, as databases fold them to one case; a quoted
   name (with `"`, `'` or `` ` ``) is the same only with the same spelling. Studio's releases compare the
   names with their case; its `feature/jmix-lint` branch ignores it the same way (2026-12-01).
-- An entity isn't compared with its own parents and children: an entity that replaces another
+- An entity isn't compared with its own parents and children: a `SINGLE_TABLE` child that replaces its parent
   (`@ReplaceEntity`) is stored in its table by design. Studio's releases report the replaced entity then,
   as `EntityUtil.getTable` gives the replacing one the replaced one's `@Table`; its `feature/jmix-lint`
   branch skips the entity's hierarchy too (2026-12-01). Neither tool reports a `JOINED` child that names
@@ -1354,10 +1360,6 @@ Known differences from Studio:
   Studio's `JmixDesignTimeRoleAbsentScreenInspection` reports a role that names it.
 - The classpath rules check every class of the module; Studio's entity name check looks at the top-level
   classes of a file.
-- Studio's `EntityUtil.getTable` gives an entity without `@Table` that replaces its parent the parent's
-  `@Table`, whatever the inheritance strategy. With `JOINED` or `TABLE_PER_CLASS` JPA stores it in a table
-  named after the entity, as jmix-lint has it, so jmix-lint reports a `@Table` with that entity name and
-  Studio doesn't. Studio's method is shared with its database tools and isn't changed.
 - `JmixDuplicatedMenuItem` checks each menu file on its own. Studio merges the files listed in
   `jmix.ui.menu-config`. Items without an id, view or bean (for example `class` items) aren't
   compared; Studio groups them all under an empty identifier.

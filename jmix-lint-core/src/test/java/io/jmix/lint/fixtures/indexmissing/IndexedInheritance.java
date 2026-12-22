@@ -16,6 +16,7 @@
 
 package io.jmix.lint.fixtures.indexmissing;
 
+import io.jmix.core.entity.annotation.ReplaceEntity;
 import io.jmix.core.metamodel.annotation.JmixEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -42,6 +43,9 @@ class Machine {
 
     @Column(name = "MACHINE_CODE")
     private String code;
+
+    @Column(name = "SERIAL_NUMBER")
+    private String serialNumber;
 }
 
 @JmixEntity
@@ -64,6 +68,19 @@ class PoweredMachine extends Machine {
 class Drill extends PoweredMachine {
     @Column(name = "SPEED")
     private Integer speed;
+}
+
+/** A `JOINED` subclass that replaces its parent is stored as any other: its table doesn't have its parent's columns. */
+@JmixEntity
+@Entity(name = "im_ExtMachine")
+@Table(name = "IM_EXT_MACHINE", indexes = {
+        @Index(name = "IDX_IM_EXT_MACHINE_COLOR", columnList = "ID, COLOR"),
+        @Index(name = "IDX_IM_EXT_MACHINE_SERIAL", columnList = "SERIAL_NUMBER") // expect: JmixIndexOfMissingColumn
+})
+@ReplaceEntity(Machine.class)
+class ExtMachine extends Machine {
+    @Column(name = "COLOR")
+    private String color;
 }
 
 /** The root of a `SINGLE_TABLE` hierarchy: its table has its subclasses' columns too. */

@@ -125,6 +125,7 @@ class DataModelRulesTest {
                 "Index points to a non-existent column: ABSENT_COLUMN",
                 "Index points to a non-existent column: MISSING_KT",
                 "Index points to a non-existent column: MACHINE_CODE",
+                "Index points to a non-existent column: SERIAL_NUMBER",
                 "Index points to a non-existent column: INVOICE_ID",
                 "Index points to a non-existent column: TAGS",
                 "Index points to a non-existent column: LABEL_VALUE",

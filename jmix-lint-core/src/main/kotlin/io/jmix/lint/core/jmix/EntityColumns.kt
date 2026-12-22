@@ -37,8 +37,8 @@ import io.jmix.lint.core.bytecode.ProjectClasses
  *   adds them).
  *
  * The attributes are those of the entity and its parent entities, inherited ones first. For a subclass in a
- * `JOINED` hierarchy, only its own, those of the mapped superclasses right above it (and of the entity it
- * replaces, with `@ReplaceEntity`) and the identifier: the others are in its parents' tables. For the root of a
+ * `JOINED` hierarchy, only its own, those of the mapped superclasses right above it and the identifier: the
+ * others are in its parents' tables, also if it replaces its parent (`@ReplaceEntity`). For the root of a
  * `SINGLE_TABLE` hierarchy, also those of the module's entities that extend it. To-many references have no
  * column in the table. The join columns of the unidirectional `@OneToMany` references of the module's entities
  * to the entity are in its table.
@@ -99,17 +99,10 @@ private fun ProjectClasses.attributeColumns(
 
 /**
  * The classes of a `JOINED` subclass's chain whose attributes are in its table (Studio's
- * `getMappedSuperClassAttributes` and `getAttributesOfReplacedParent`): the subclass, the mapped superclasses
- * right above it, and with `@ReplaceEntity` the entity it replaces and the mapped superclasses right above that.
+ * `getMappedSuperClassAttributes`): the subclass and the mapped superclasses right above it.
  */
-private fun joinedTableClasses(chain: List<ClassInfo>): Set<ClassInfo> {
-    fun withMappedSuperclasses(from: Int): List<ClassInfo> =
-        listOf(chain[from]) + chain.drop(from + 1).takeWhile { it.isMappedSuperclass }
-    val own = withMappedSuperclasses(0)
-    val replaces = chain.first().hasAnnotation(Jmix.REPLACE_ENTITY) && chain.size > 1
-    val replaced = if (replaces) withMappedSuperclasses(1) else emptyList()
-    return (own + replaced).toSet()
-}
+private fun joinedTableClasses(chain: List<ClassInfo>): Set<ClassInfo> =
+    (listOf(chain.first()) + chain.drop(1).takeWhile { it.isMappedSuperclass }).toSet()
 
 /**
  * The join columns of the module's entities' unidirectional `@OneToMany` references to [entity], in its table
