@@ -33,6 +33,8 @@ plugins {
 }
 ```
 
+Use the latest release as the `io.jmix.lint` version, for example `id('io.jmix.lint') version '0.2.0'`.
+
 In a build with several modules, apply it to the root project too, so that it has `jmixLintAll` (see "Multi-module
 builds and composite projects"):
 
@@ -50,8 +52,7 @@ subprojects {
 With `buildscript { }`, as in Studio's add-on projects, put `io.jmix.lint:jmix-lint-gradle-plugin` on its classpath
 and apply the plugin the same way.
 
-Releases go to the Gradle Plugin Portal, as those of the `io.jmix` plugin do. Until the first release, try the
-plugin from a local clone: see [AGENTS.md](AGENTS.md#build-and-test).
+Releases go to the Gradle Plugin Portal, as those of the `io.jmix` plugin do.
 
 Then run:
 
